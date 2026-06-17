@@ -1,0 +1,30 @@
+# Python virtual environment
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# macOS junk
+.DS_Store
+.AppleDouble
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Large / generated files
+outputs/*.html
+outputs/*.png
+outputs/*.pdf
+
+# Keep CSVs and GeoJSON tracked but ignore very large intermediaries
+data/clean/nodes.csv
+data/clean/edges.csv
+
+# Editor
+.vscode/
+.idea/

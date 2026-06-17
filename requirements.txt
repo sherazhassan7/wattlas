@@ -1,0 +1,8 @@
+geopandas>=0.14
+networkx>=3.2
+pandas>=2.1
+matplotlib>=3.8
+folium>=0.15
+shapely>=2.0
+pyproj>=3.6
+fiona>=1.9
