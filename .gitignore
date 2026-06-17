@@ -21,9 +21,6 @@ outputs/*.html
 outputs/*.png
 outputs/*.pdf
 
-# Keep CSVs and GeoJSON tracked but ignore very large intermediaries
-data/clean/nodes.csv
-data/clean/edges.csv
 
 # Editor
 .vscode/
