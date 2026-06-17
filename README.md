@@ -7,15 +7,15 @@ immediately see the effect on supply, demand, and transmission capacity.
 
 ---
 
-## Current status — topology foundation complete
+## Current status
 
-**Topology coverage: 78.7 % of mapped transmission km in one connected backbone.**
+**Topology:** 78.7 % of mapped transmission km in one connected backbone (5 open
+sources evaluated — see Source Inventory). Remaining fragmentation (21.3 %) is
+a genuine OSM data gap; NTDC/TSEP proprietary data would fix it.
 
-This is the ceiling achievable from open data alone. Five public sources were
-evaluated; none beats the OSM + substation-snap pipeline (see Source Inventory).
-Remaining fragmentation (21.3 %) reflects genuinely unmapped regional sub-grids
-in OSM — not a pipeline deficiency. NTDC/TSEP authoritative data would fix it
-but is not publicly available.
+**Demand model:** LSTM trained on Bangladesh hourly load (2015–2025) wins the
+three-model benchmark with MAE 231.5 MW / MAPE 2.13 % on a held-out test set.
+⚠ Bangladesh → Pakistan transfer = temporal-shape approximation only (see §Demand model).
 
 ---
 
@@ -118,6 +118,60 @@ The **Matiari–Lahore ±660 kV HVDC line** (887.5 km, 5 segments) is shown on t
 final map as a dashed purple layer but is **excluded from the AC graph**. HVDC
 connects to the AC system only at its two converter stations; it does not share
 intermediate nodes with AC transmission lines.
+
+---
+
+## Demand model (Step 6)
+
+Trained on `bd_demand_weather_ml.csv` — 88,046 hourly rows, Bangladesh national
+grid, Apr 2015 → Jun 2025.
+
+### Data cleaning choices
+
+| Decision | Value | Reason |
+|---|---|---|
+| Lower filter bound | 1,500 MW | Bangladesh never drops below ~3,000 MW; values of 6–1,500 MW are sensor/entry errors |
+| Upper filter bound | 18,000 MW | All-time BD peak ~17,000 MW; 7 rows exceed 18k (up to 121k) are clearly corrupt |
+| Rows dropped | 50 (0.057 %) | |
+| Gap interpolation | Linear, gaps ≤ 6 h only | 566 rows filled; flagged `gap_filled=True` |
+| Large gaps | Left as NaN | 539 rows; 517-hour Jan–Feb 2017 outage never interpolated |
+| Cyclical encoding | sin/cos for hour (24), month (12), day-of-week (7) | Avoids "hour 23 is far from hour 0" artifact |
+
+**Split (time-ordered, NO shuffling):**
+- Train: 2015-04-19 → 2022-06-10 (62,101 valid rows)
+- Val: 2022-06-11 → 2023-12-13 (13,224 rows)
+- Test: 2023-12-14 → 2025-06-17 (13,237 rows)
+- Scaler fitted on training data only, applied to val/test.
+
+### Benchmark results (held-out test set)
+
+| Model | MAE | RMSE | MAPE |
+|---|---|---|---|
+| Naive baseline (same hour −1 week) | 1,208 MW | 1,774 MW | 10.62 % |
+| GBT (sklearn HistGradientBoosting) | 342 MW | 516 MW | 2.90 % |
+| **LSTM (1L, 64h, 168h window)** | **232 MW** | **329 MW** | **2.13 %** |
+
+**Winner: LSTM** beats the naive baseline by 977 MW MAE (81 %) and GBT by
+110 MW MAE. No model is degenerate — all outperform the mean-predict baseline
+by at least 40 % (LSTM 88 %).
+
+Saved:
+- `models/lstm_demand_model.pt` — winning model state dict + scaler params
+- `models/gbt_demand_model.pkl` — GBT model for reference
+- `outputs/forecast_metrics.json` — all metrics
+- `outputs/demand_forecast_week.png` — predicted vs actual over 1 test week
+
+### ⚠ Bangladesh → Pakistan transfer label
+
+This model is trained on Bangladesh data and transfers to Pakistan as a
+**labelled approximation of temporal demand shape** only:
+- Daily peak/trough timing and weekly seasonality are broadly transferable.
+- Absolute MW levels are NOT directly usable — Pakistani demand is ~3× lower in
+  total but its shape patterns (morning ramp, afternoon peak, night trough) are
+  similar across South Asian grids.
+- Correct use: scale the model's output to match Pakistan's known demand range
+  from NTDC/NEPRA data before using in GridTwin simulations.
+- This transfer limitation is noted in every downstream script.
 
 ---
 
