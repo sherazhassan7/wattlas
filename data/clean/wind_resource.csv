@@ -1,0 +1,2 @@
+site,latitude,longitude,height_m,mean_wind_speed_ms,power_density_wm2,est_capacity_factor,note
+Gharo/Jhimpir corridor,24.7967,67.5055,100,6.67,259,0.3,GWA mean wind speed & power density; capacity factor is derived estimate

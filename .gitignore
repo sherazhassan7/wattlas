@@ -16,10 +16,16 @@ __pycache__/
 .ipynb_checkpoints/
 *.ipynb
 
-# Large / generated files
+# Large / generated outputs
 outputs/*.html
 outputs/*.pdf
 
+# Raw source data — NOT committed (too large / re-downloadable)
+# To regenerate: see README "Raw data sources" section
+data/raw/
+
+# External cloned repos — re-clone with: git clone https://github.com/proggy/ptgm data/external/ptgm
+data/external/ptgm/
 
 # Editor
 .vscode/
