@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="186" viewBox="0 0 240 186">
+  <defs></defs>
+  <g transform="translate(75,14) scale(0.9)"><polygon points="50,12 86,38 72,81 28,81 14,38" fill="none" stroke="#E8A13C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polygon>
+  <g stroke="#E8A13C" stroke-width="3" stroke-linecap="round"><line x1="50" y1="50" x2="50" y2="12"></line><line x1="50" y1="50" x2="86" y2="38"></line><line x1="50" y1="50" x2="72" y2="81"></line><line x1="50" y1="50" x2="28" y2="81"></line><line x1="50" y1="50" x2="14" y2="38"></line></g>
+  <g fill="#E8A13C"><circle cx="50" cy="12" r="5"></circle><circle cx="86" cy="38" r="5"></circle><circle cx="72" cy="81" r="5"></circle><circle cx="28" cy="81" r="5"></circle><circle cx="14" cy="38" r="5"></circle><circle cx="50" cy="50" r="7"></circle></g></g>
+  <text x="120" y="170" text-anchor="middle" font-family="'Space Grotesk',sans-serif" font-weight="700" font-size="44" letter-spacing="-1.2" fill="#1A1A17">Wattlas</text>
+</svg>

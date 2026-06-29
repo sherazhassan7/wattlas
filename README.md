@@ -7,6 +7,23 @@ immediately see the effect on supply, demand, and transmission capacity.
 
 ---
 
+## Website (Wattlas front-end)
+
+The public website + interactive console lives in **[`web/`](web/)** — a
+Next.js + TypeScript + Tailwind app with a live MapLibre map.
+
+**To run it:** see **[`web/README.md`](web/README.md)**. Quick version:
+
+```bash
+cd web
+npm install     # needs Node.js 18.18+ (LTS recommended)
+npm run dev     # → http://localhost:3000
+```
+
+There is also an earlier Streamlit map prototype in [`app/`](app/) (Python).
+
+---
+
 ## Current status
 
 **Topology:** 78.7 % of mapped transmission km in one connected backbone (5 open
