@@ -25,7 +25,9 @@ interface Props {
   onSelect: (s: Selection) => void;
 }
 
-/* Fuel → colour (matches the Streamlit map, tuned for a light basemap).
+/* Fuel → colour. Tuned to sit in Wattlas's warm "paper" register: renewables
+   keep the brand amber/teal, fossil fuels are muted and earthy so nothing
+   fights the basemap.
    Typed loosely — MapLibre's expression types are very strict and these are
    valid runtime expressions. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -33,12 +35,12 @@ const FUEL_COLOR: any = [
   "match",
   ["get", "fuel"],
   "solar", "#E8A13C",
-  "hydro", "#2979B9",
-  "wind", "#159C8C",
-  "gas", "#E0772E",
-  "oil", "#7A8691",
-  "coal", "#3A3A3A",
-  "nuclear", "#8E44AD",
+  "hydro", "#3E7CA8",
+  "wind", "#2E9E8B",
+  "gas", "#D9772E",
+  "oil", "#8A8275",
+  "coal", "#4A4640",
+  "nuclear", "#7E57A6",
   /* other */ "#A99A7C",
 ];
 
@@ -56,13 +58,22 @@ const lineWidth = (w: number): any => [
   "interpolate", ["linear"], ["zoom"], 4, w * 0.6, 8, w * 1.9,
 ];
 
+/* Luminous gold "current" that runs along the backbone — directly the brand
+   amber-light, so the map's motion reads as Wattlas energy. The 220 kV tier
+   gets a warmer, dimmer current so the two arteries read as a hierarchy. */
+const FLOW_COLOR = "#FFE3A8";
+const FLOW_COLOR_220 = "#F2C879";
+
+/* Voltage → colour. A warm heat-scale anchored to the brand: the 220 kV tier
+   is the Wattlas amber itself, the rest are muted so the palette feels designed
+   rather than a rainbow. */
 type LineDef = { id: string; voltage: string; color: string; width: number };
 const LINE_DEFS: LineDef[] = [
   { id: "line-unknown", voltage: "unknown", color: "#B6AE9C", width: 0.6 },
-  { id: "line-66", voltage: "66 kV", color: "#2E9E6B", width: 0.8 },
-  { id: "line-132", voltage: "132 kV", color: "#3D7EA6", width: 1.0 },
-  { id: "line-220", voltage: "220 kV", color: "#D98A2B", width: 1.5 },
-  { id: "line-500", voltage: "500 kV", color: "#D1495B", width: 2.2 },
+  { id: "line-66", voltage: "66 kV", color: "#6F8F6A", width: 0.8 },
+  { id: "line-132", voltage: "132 kV", color: "#5E7C8E", width: 1.0 },
+  { id: "line-220", voltage: "220 kV", color: "#C47E25", width: 1.5 },
+  { id: "line-500", voltage: "500 kV", color: "#B23A2E", width: 2.2 },
 ];
 
 export function GridMap({ layers, onSelect }: Props) {
@@ -83,8 +94,11 @@ export function GridMap({ layers, onSelect }: Props) {
     };
     set("plants-core", !!cur.plants);
     set("plants-glow", !!cur.plants);
+    set("plants-pulse", !!cur.plants);
     set("line-500", !!cur["500"]);
+    set("line-500-flow", !!cur["500"]);
     set("line-220", !!cur["220"]);
+    set("line-220-flow", !!cur["220"]);
     set("line-132", !!cur["132"]);
     set("line-66", !!cur["66"]);
     set("line-unknown", !!cur.unknown);
@@ -166,6 +180,38 @@ export function GridMap({ layers, onSelect }: Props) {
         });
       }
 
+      // luminous "current" running along the 500 kV backbone — the dash is
+      // marched along the line in the animation loop to read as energy flow.
+      map.addLayer({
+        id: "line-500-flow",
+        type: "line",
+        source: "lines",
+        filter: ["==", ["get", "voltage"], "500 kV"] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": FLOW_COLOR,
+          "line-opacity": 0.9,
+          "line-width": lineWidth(1.1),
+          "line-dasharray": [0, 4, 3],
+        },
+      });
+
+      // a second, dimmer current on the 220 kV tier (the secondary backbone),
+      // marched at a different pace so the two don't pulse in lockstep.
+      map.addLayer({
+        id: "line-220-flow",
+        type: "line",
+        source: "lines",
+        filter: ["==", ["get", "voltage"], "220 kV"] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": FLOW_COLOR_220,
+          "line-opacity": 0.6,
+          "line-width": lineWidth(0.65),
+          "line-dasharray": [0, 4, 3],
+        },
+      });
+
       // glowing halo + solid core for plants
       map.addLayer({
         id: "plants-glow",
@@ -176,6 +222,21 @@ export function GridMap({ layers, onSelect }: Props) {
           "circle-radius": GLOW_RADIUS,
           "circle-blur": 1,
           "circle-opacity": 0.45,
+        },
+      });
+      // expanding "ping" ring — radius grows and fades out on a loop (animation
+      // loop drives it). Transparent fill, coloured stroke = a clean ripple.
+      map.addLayer({
+        id: "plants-pulse",
+        type: "circle",
+        source: "plants",
+        paint: {
+          "circle-color": "rgba(0,0,0,0)",
+          "circle-radius": CORE_RADIUS,
+          "circle-stroke-color": FUEL_COLOR,
+          "circle-stroke-width": 1.4,
+          "circle-stroke-opacity": 0,
+          "circle-opacity": 0,
         },
       });
       map.addLayer({
@@ -233,16 +294,62 @@ export function GridMap({ layers, onSelect }: Props) {
         });
       }
 
-      // gentle "breathing" pulse on the glow — disabled for reduced-motion
+      // Keep the network "alive": plants breathe + ping, the backbone flows.
+      // All disabled for users who prefer reduced motion.
       const reduce = window.matchMedia(
         "(prefers-reduced-motion: reduce)"
       ).matches;
       if (!reduce) {
-        const animate = () => {
-          const t = performance.now() / 1000;
-          const o = 0.32 + 0.2 * (0.5 + 0.5 * Math.sin(t * 1.7));
-          if (map.getLayer("plants-glow"))
-            map.setPaintProperty("plants-glow", "circle-opacity", o);
+        // dash patterns stepped through to march the current along the backbone
+        const DASH_SEQ: number[][] = [
+          [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5],
+          [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+          [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5],
+          [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5],
+        ];
+        const start = performance.now();
+        let dashStep = -1;
+        let dashStep220 = -1;
+
+        const animate = (now: number) => {
+          const t = (now - start) / 1000;
+          const breath = 0.5 + 0.5 * Math.sin(t * 1.6); // 0..1
+
+          // halo breathes in opacity + size — the "alive" pulse
+          if (map.getLayer("plants-glow")) {
+            map.setPaintProperty("plants-glow", "circle-opacity", 0.26 + 0.22 * breath);
+            map.setPaintProperty("plants-glow", "circle-radius", ["*", GLOW_RADIUS, 0.92 + 0.16 * breath] as any);
+          }
+
+          // expanding ring radiates out from each node and fades (~3s loop)
+          const p = (t % 3) / 3; // 0..1
+          if (map.getLayer("plants-pulse")) {
+            map.setPaintProperty("plants-pulse", "circle-radius", ["*", CORE_RADIUS, 1 + 1.9 * p] as any);
+            map.setPaintProperty("plants-pulse", "circle-stroke-opacity", 0.5 * Math.pow(1 - p, 1.5));
+          }
+
+          // march the dash along the 500 kV backbone → current flowing
+          const step = Math.floor(now / 55) % DASH_SEQ.length;
+          if (step !== dashStep && map.getLayer("line-500-flow")) {
+            map.setPaintProperty("line-500-flow", "line-dasharray", DASH_SEQ[step]);
+            dashStep = step;
+          }
+          // 220 kV current — slower march so it reads as a distinct artery
+          const step220 = Math.floor(now / 85) % DASH_SEQ.length;
+          if (step220 !== dashStep220 && map.getLayer("line-220-flow")) {
+            map.setPaintProperty("line-220-flow", "line-dasharray", DASH_SEQ[step220]);
+            dashStep220 = step220;
+          }
+
+          // the dense 132/66 kV networks just shimmer in opacity — a gentle
+          // sign of life, no marching dashes (which would crowd the map).
+          if (map.getLayer("line-132")) {
+            map.setPaintProperty("line-132", "line-opacity", 0.7 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.05)));
+          }
+          if (map.getLayer("line-66")) {
+            map.setPaintProperty("line-66", "line-opacity", 0.7 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.4 + 2)));
+          }
+
           raf = requestAnimationFrame(animate);
         };
         raf = requestAnimationFrame(animate);

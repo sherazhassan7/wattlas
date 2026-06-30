@@ -15,90 +15,101 @@ export function Nav() {
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-base/80 backdrop-blur-md">
-      <nav
-        className="container-wide flex h-16 items-center justify-between"
-        aria-label="Primary"
-      >
-        <Link href="/" className="flex items-center" aria-label="Wattlas home">
-          <Logo className="h-7 w-auto" />
-        </Link>
-
-        {/* Desktop links */}
-        <ul className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => (
-            <li key={link.href}>
-              <Link
-                href={link.href}
-                aria-current={isActive(link.href) ? "page" : undefined}
-                className={`relative rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
-                  isActive(link.href)
-                    ? "text-amber"
-                    : "text-muted hover:text-fg"
-                }`}
-              >
-                {link.label}
-                {isActive(link.href) && (
-                  <span className="absolute inset-x-3 -bottom-px h-px bg-amber" />
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-
-        <div className="hidden md:block">
-          <Link href="/explore" className="btn-primary text-sm">
-            Launch console
-            <ArrowUpRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        {/* Mobile toggle */}
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-fg md:hidden"
-          aria-expanded={open}
-          aria-controls="mobile-menu"
-          aria-label={open ? "Close menu" : "Open menu"}
+    // Floating "plateau": a sleek, rounded, dark bar that hovers on the page
+    // rather than a full-width border. The transparent header reserves the gap.
+    <header className="pointer-events-none sticky top-0 z-50 px-3 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4">
+      <div className="container-wide">
+        <nav
+          className="pointer-events-auto relative flex h-14 items-center justify-between gap-3 rounded-2xl border border-white/10 bg-ink/90 px-3 shadow-[0_14px_34px_-16px_rgba(26,24,18,0.7)] backdrop-blur-md sm:px-4"
+          aria-label="Primary"
         >
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
-      </nav>
+          <Link
+            href="/"
+            className="flex items-center pl-1"
+            aria-label="Wattlas home"
+          >
+            <Logo className="h-7 w-auto" inverted />
+          </Link>
 
-      {/* Mobile menu */}
-      {open && (
-        <div id="mobile-menu" className="border-t border-line bg-base md:hidden">
-          <ul className="container-wide flex flex-col gap-1 py-3">
+          {/* Desktop links */}
+          <ul className="hidden items-center gap-0.5 md:flex">
             {NAV_LINKS.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  onClick={() => setOpen(false)}
                   aria-current={isActive(link.href) ? "page" : undefined}
-                  className={`block rounded-lg px-3 py-3 text-sm ${
+                  className={`relative rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
                     isActive(link.href)
-                      ? "bg-elevated text-amber"
-                      : "text-muted hover:text-fg"
+                      ? "text-amber-light"
+                      : "text-white/65 hover:text-white"
                   }`}
                 >
                   {link.label}
+                  {isActive(link.href) && (
+                    <span className="absolute inset-x-3 -bottom-0.5 h-px bg-amber-light" />
+                  )}
                 </Link>
               </li>
             ))}
-            <li className="pt-1">
-              <Link
-                href="/explore"
-                onClick={() => setOpen(false)}
-                className="btn-primary w-full text-sm"
-              >
-                Launch console
-                <ArrowUpRight className="h-4 w-4" />
-              </Link>
-            </li>
           </ul>
-        </div>
-      )}
+
+          <div className="hidden md:block">
+            <Link href="/explore" className="btn-primary text-sm">
+              Launch console
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          {/* Mobile toggle */}
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white md:hidden"
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? "Close menu" : "Open menu"}
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+
+          {/* Mobile menu — drops out of the plateau as a matching dark sheet */}
+          {open && (
+            <div
+              id="mobile-menu"
+              className="absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-2xl border border-white/10 bg-ink/95 p-2 shadow-[0_18px_40px_-18px_rgba(26,24,18,0.8)] backdrop-blur-md md:hidden"
+            >
+              <ul className="flex flex-col gap-1">
+                {NAV_LINKS.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      onClick={() => setOpen(false)}
+                      aria-current={isActive(link.href) ? "page" : undefined}
+                      className={`block rounded-lg px-3 py-3 text-sm ${
+                        isActive(link.href)
+                          ? "bg-white/10 text-amber-light"
+                          : "text-white/70 hover:bg-white/5 hover:text-white"
+                      }`}
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+                <li className="px-1 pb-1 pt-1">
+                  <Link
+                    href="/explore"
+                    onClick={() => setOpen(false)}
+                    className="btn-primary w-full text-sm"
+                  >
+                    Launch console
+                    <ArrowUpRight className="h-4 w-4" />
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          )}
+        </nav>
+      </div>
     </header>
   );
 }

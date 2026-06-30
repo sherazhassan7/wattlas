@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Mail, Github, MessageSquare } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { ContactForm } from "@/components/contact-form";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -16,19 +17,14 @@ const CHANNELS = [
 
 export default function ContactPage() {
   return (
-    <div className="container-wide py-16 lg:py-24">
-      <Reveal>
-        <span className="eyebrow">Contact</span>
-        <h1 className="mt-3 max-w-2xl font-display text-4xl font-bold tracking-tight text-fg sm:text-5xl">
-          Let&apos;s plan the grid together.
-        </h1>
-        <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
-          Researcher, planner, utility or just curious? Tell us what you&apos;d
-          like to model and we&apos;ll get back to you.
-        </p>
-      </Reveal>
+    <>
+      <PageHeader eyebrow="Contact" title="Let's plan the grid together.">
+        Researcher, planner, utility or just curious? Tell us what you&apos;d
+        like to model and we&apos;ll get back to you.
+      </PageHeader>
 
-      <div className="mt-12 grid gap-8 lg:grid-cols-[1fr_360px]">
+      <div className="container-wide py-16 lg:py-24">
+      <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
         <Reveal>
           <ContactForm />
         </Reveal>
@@ -59,6 +55,7 @@ export default function ContactPage() {
           </aside>
         </Reveal>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

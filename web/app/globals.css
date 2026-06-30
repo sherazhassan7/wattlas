@@ -96,6 +96,40 @@
   }
 }
 
+/* Faint topographic contour lines for DARK sections (white lines on ink).
+   Mirror of body::before but inverted, so dark page headers share the atlas
+   identity. Apply with the `bg-contour-light` class + an opacity utility. */
+.bg-contour-light {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='760'%20height='760'%3E%3Cfilter%20id='c'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.0075'%20numOctaves='2'%20seed='11'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA%20type='discrete'%20tableValues='0%200%200%200%200%201%200%200%200%200%200%200%200%200%201%200%200%200%200%200'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20fill='%23ffffff'%20filter='url(%23c)'/%3E%3C/svg%3E");
+  background-size: 760px 760px;
+}
+
+/* ── MapLibre controls, retuned to the Wattlas paper theme ───────────────── */
+.maplibregl-ctrl-group {
+  background: #fcfaf4 !important;
+  border: 1px solid #e6e0d2 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 2px rgba(26, 24, 18, 0.06),
+    0 10px 24px -14px rgba(26, 24, 18, 0.3) !important;
+  overflow: hidden;
+}
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid #e6e0d2 !important;
+}
+.maplibregl-ctrl button:hover {
+  background: #fbf0db !important;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: rgba(252, 250, 244, 0.9) !important;
+  border-radius: 8px !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: #57534a !important;
+}
+.maplibregl-ctrl-attrib-button {
+  background-color: rgba(196, 126, 37, 0.12) !important;
+}
+
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
   *,

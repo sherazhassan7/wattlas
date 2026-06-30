@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Database, GitBranch, Brain, AlertTriangle } from "lucide-react";
 import { Reveal } from "@/components/reveal";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = {
   title: "Methodology",
@@ -56,21 +57,19 @@ function Stat({ value, label }: { value: string; label: string }) {
 
 export default function MethodologyPage() {
   return (
-    <div className="container-wide py-16 lg:py-24">
-      <Reveal>
-        <span className="eyebrow">Methodology</span>
-        <h1 className="mt-3 max-w-3xl font-display text-4xl font-bold tracking-tight text-fg sm:text-5xl">
-          Built on open data — with the uncertainty made visible.
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">
-          Accuracy matters more than speed. Wattlas never fabricates grid
-          topology, capacities or demand figures. Every value carries a label so
-          you always know what you are looking at.
-        </p>
-      </Reveal>
+    <>
+      <PageHeader
+        eyebrow="Methodology"
+        title="Built on open data — with the uncertainty made visible."
+      >
+        Accuracy matters more than speed. Wattlas never fabricates grid
+        topology, capacities or demand figures. Every value carries a label so
+        you always know what you are looking at.
+      </PageHeader>
 
+      <div className="container-wide py-16 lg:py-24">
       {/* How we label data */}
-      <section className="mt-16">
+      <section>
         <Reveal>
           <h2 className="font-display text-2xl font-bold tracking-tight text-fg">
             How we label every value
@@ -234,6 +233,7 @@ export default function MethodologyPage() {
           ))}
         </ul>
       </section>
-    </div>
+      </div>
+    </>
   );
 }

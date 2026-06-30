@@ -4,7 +4,14 @@ import Image from "next/image";
  * Wattlas wordmark: the pentagon mark + "Wattlas" rendered as live text in
  * Source Serif 4 (so it matches the type system and adapts to the theme).
  */
-export function Logo({ className = "" }: { className?: string }) {
+export function Logo({
+  className = "",
+  inverted = false,
+}: {
+  className?: string;
+  /** Render the wordmark light, for use on dark surfaces (e.g. the navbar). */
+  inverted?: boolean;
+}) {
   return (
     <span className={`flex items-center gap-2.5 ${className}`}>
       <Image
@@ -16,7 +23,11 @@ export function Logo({ className = "" }: { className?: string }) {
         priority
         className="h-7 w-7"
       />
-      <span className="font-display text-2xl font-bold leading-none tracking-[-0.015em] text-fg">
+      <span
+        className={`font-display text-2xl font-bold leading-none tracking-[-0.015em] ${
+          inverted ? "text-white" : "text-fg"
+        }`}
+      >
         Wattlas
       </span>
     </span>
