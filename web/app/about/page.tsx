@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { Target, Compass, ShieldCheck, Users } from "lucide-react";
+import Image from "next/image";
+import { Target, Compass, ShieldCheck } from "lucide-react";
 import { Reveal } from "@/components/reveal";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = {
   title: "About",
@@ -34,9 +36,10 @@ const AUDIENCE = [
   "Investors",
 ];
 
-// Placeholder team — to be replaced with the real team once finalized.
 // A two-person team — broad roles, lots of overlap.
-const TEAM = [
+// To add a real photo: drop the file in web/public/team/ and set `photo`,
+// e.g. photo: "/team/sami.jpg". Until then a clean initials placeholder shows.
+const TEAM: { name: string; role: string; photo?: string }[] = [
   { name: "Sami Shahid", role: "Front-end, product & design" },
   { name: "Sheraz", role: "Back-end, data & modelling" },
 ];
@@ -51,34 +54,31 @@ const initials = (name: string) =>
 
 export default function AboutPage() {
   return (
-    <div className="container-wide py-16 lg:py-24">
-      {/* Mission */}
-      <Reveal>
-        <span className="eyebrow">About</span>
-        <h1 className="mt-3 max-w-3xl font-display text-4xl font-bold tracking-tight text-fg sm:text-5xl">
-          A command center for the energy transition.
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">
-          Wattlas is an interactive digital twin of Pakistan&apos;s electricity
-          generation and transmission system. It brings the grid, demand and
-          scenario simulation into one place — so the people planning the
-          country&apos;s power future can test ideas before they are built.
-        </p>
-      </Reveal>
+    <>
+      <PageHeader
+        eyebrow="About"
+        title="A command center for the energy transition."
+      >
+        Wattlas is an interactive digital twin of Pakistan&apos;s electricity
+        generation and transmission system. It brings the grid, demand and
+        scenario simulation into one place — so the people planning the
+        country&apos;s power future can test ideas before they are built.
+      </PageHeader>
 
-      {/* Audience */}
-      <Reveal delay={0.05}>
-        <div className="mt-8 flex flex-wrap gap-2">
-          {AUDIENCE.map((a) => (
-            <span key={a} className="pill text-muted">
-              {a}
-            </span>
-          ))}
-        </div>
-      </Reveal>
+      <div className="container-wide py-16 lg:py-24">
+        {/* Audience */}
+        <Reveal>
+          <div className="flex flex-wrap gap-2">
+            {AUDIENCE.map((a) => (
+              <span key={a} className="pill text-muted">
+                {a}
+              </span>
+            ))}
+          </div>
+        </Reveal>
 
-      {/* Principles */}
-      <section className="mt-16">
+        {/* Principles */}
+        <section className="mt-16">
         <div className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line md:grid-cols-3">
           {PRINCIPLES.map((p, i) => (
             <Reveal key={p.title} delay={i * 0.05}>
@@ -97,52 +97,85 @@ export default function AboutPage() {
       </section>
 
       {/* Story */}
-      <section className="mt-16 grid gap-10 lg:grid-cols-[1fr_1fr]">
+      <section className="mx-auto mt-16 max-w-2xl">
         <Reveal>
-          <div>
-            <h2 className="font-display text-2xl font-bold tracking-tight text-fg">
-              Why we built it
-            </h2>
-            <div className="mt-4 space-y-4 text-muted">
-              <p>
-                Pakistan&apos;s power system faces hard questions: where to add
-                renewables, which corridors will congest, how much storage is
-                needed, and how demand will grow over the next decade.
-              </p>
-              <p>
-                Answering them usually means stitching together scattered datasets
-                and proprietary tools. Wattlas pulls the grid into a single,
-                explorable model — and makes the assumptions behind every number
-                visible instead of hidden.
-              </p>
-            </div>
-          </div>
-        </Reveal>
-        <Reveal delay={0.05}>
-          <div className="panel p-7">
-            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-fg">
-              <Users className="h-5 w-5 text-amber" strokeWidth={1.75} />
-              The team
-            </h2>
-            <p className="mt-1.5 text-sm text-muted">
-              Two people — we help each other across the stack.
+          <h2 className="font-display text-2xl font-bold tracking-tight text-fg">
+            Why we built it
+          </h2>
+          <div className="mt-4 space-y-4 text-muted">
+            <p>
+              Pakistan&apos;s power system faces hard questions: where to add
+              renewables, which corridors will congest, how much storage is
+              needed, and how demand will grow over the next decade.
             </p>
-            <ul className="mt-5 space-y-3">
-              {TEAM.map((m, i) => (
-                <li key={i} className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-elevated text-xs font-semibold text-amber">
-                    {initials(m.name)}
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium text-fg">{m.name}</p>
-                    <p className="text-xs text-muted">{m.role}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <p>
+              Answering them usually means stitching together scattered datasets
+              and proprietary tools. Wattlas pulls the grid into a single,
+              explorable model — and makes the assumptions behind every number
+              visible instead of hidden.
+            </p>
           </div>
         </Reveal>
       </section>
-    </div>
+
+      {/* Team */}
+      <section className="mt-20 text-center">
+        <Reveal>
+          <span className="eyebrow">The team</span>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+            Two people, one grid.
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-muted">
+            Broad roles, lots of overlap — we help each other across the whole
+            stack, from the data pipeline to the pixels.
+          </p>
+        </Reveal>
+
+        <div className="mt-12 flex flex-wrap justify-center gap-x-16 gap-y-12">
+          {TEAM.map((m, i) => (
+            <Reveal key={m.name} delay={i * 0.08}>
+              <figure className="flex w-56 flex-col items-center">
+                <div className="relative h-40 w-40 overflow-hidden rounded-full border border-line bg-elevated shadow-panel sm:h-48 sm:w-48">
+                  {m.photo ? (
+                    <Image
+                      src={m.photo}
+                      alt={m.name}
+                      fill
+                      sizes="192px"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <span className="grid h-full w-full place-items-center font-display text-4xl font-bold text-amber">
+                      {initials(m.name)}
+                    </span>
+                  )}
+                  {/* soft amber inner ring to tie into the brand */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full"
+                    style={{
+                      boxShadow:
+                        "inset 0 0 0 1px rgba(196,126,37,0.25), inset 0 0 30px -14px rgba(196,126,37,0.6)",
+                    }}
+                  />
+                </div>
+                <figcaption className="mt-5">
+                  <p className="font-display text-xl font-semibold text-fg">
+                    {m.name}
+                  </p>
+                  <p className="mt-1 text-sm text-muted">{m.role}</p>
+                </figcaption>
+              </figure>
+            </Reveal>
+          ))}
+        </div>
+
+        <p className="mx-auto mt-10 max-w-md text-xs leading-relaxed text-faint">
+          Photo placeholders for now — drop your images into web/public/team/ and
+          set each member&apos;s photo path to swap in the real shots.
+        </p>
+      </section>
+      </div>
+    </>
   );
 }

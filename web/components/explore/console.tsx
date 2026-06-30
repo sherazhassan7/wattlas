@@ -47,10 +47,10 @@ type ViewId = (typeof VIEWS)[number]["id"];
 
 const LAYERS = [
   { id: "plants", label: "Power plants", swatch: "#E8A13C", count: 231 },
-  { id: "500", label: "500 kV lines", swatch: "#D1495B", count: 223 },
-  { id: "220", label: "220 kV lines", swatch: "#D98A2B", count: 299 },
-  { id: "132", label: "132 kV lines", swatch: "#3D7EA6", count: 1388 },
-  { id: "66", label: "66 kV lines", swatch: "#2E9E6B", count: 123 },
+  { id: "500", label: "500 kV lines", swatch: "#B23A2E", count: 223 },
+  { id: "220", label: "220 kV lines", swatch: "#C47E25", count: 299 },
+  { id: "132", label: "132 kV lines", swatch: "#5E7C8E", count: 1388 },
+  { id: "66", label: "66 kV lines", swatch: "#6F8F6A", count: 123 },
   { id: "unknown", label: "Other / unlabelled", swatch: "#B6AE9C", count: 1891 },
 ];
 
@@ -91,18 +91,34 @@ export function ExploreConsole() {
 
   return (
     <div className="container-wide py-6">
-      {/* header */}
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span className="eyebrow">Console</span>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg">
-            Grid explorer
-          </h1>
+      {/* dark console header band — the page's grounded darker element */}
+      <div className="relative isolate mb-4 overflow-hidden rounded-2xl border border-white/10 bg-ink px-5 py-4 sm:px-6">
+        <div
+          aria-hidden="true"
+          className="bg-contour-light pointer-events-none absolute inset-0 opacity-[0.05]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(60% 140% at 0% 0%, rgba(232,161,60,0.16), transparent 60%)",
+          }}
+        />
+        <div className="relative flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <span className="font-sans text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
+              Console
+            </span>
+            <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
+              Grid explorer
+            </h1>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-sans text-[10px] font-semibold uppercase tracking-wider text-white/75">
+            <span className="h-1.5 w-1.5 rounded-full bg-ok" />
+            Live data · OSM 2026 · OpenGridPK
+          </span>
         </div>
-        <span className="pill">
-          <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-          Live data · OSM 2026 · OpenGridPK
-        </span>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[260px_1fr_300px]">
@@ -213,6 +229,16 @@ export function ExploreConsole() {
           {/* Map */}
           <div className="panel relative h-[440px] overflow-hidden sm:h-[520px] lg:h-[600px]">
             <GridMap layers={layers} onSelect={setSelected} />
+
+            {/* warm inset frame — ties the map into the paper console */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[6] rounded-xl"
+              style={{
+                boxShadow:
+                  "inset 0 0 0 1px rgba(196,126,37,0.14), inset 0 0 70px -30px rgba(196,126,37,0.55)",
+              }}
+            />
 
             {/* corner readouts */}
             <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm">
