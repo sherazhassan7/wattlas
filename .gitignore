@@ -27,6 +27,10 @@ data/raw/
 # External cloned repos — re-clone with: git clone https://github.com/proggy/ptgm data/external/ptgm
 data/external/ptgm/
 
+# Gridfinder global dataset — 724 MB, download from https://zenodo.org/records/3538890
+# Pakistan clip (19 MB) is committed as data/external/gridfinder/pakistan_mv_predicted.geojson
+data/external/gridfinder/grid.gpkg
+
 # Editor
 .vscode/
 .idea/
