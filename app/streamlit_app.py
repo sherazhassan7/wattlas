@@ -1,67 +1,76 @@
 """
-GridTwin — Pakistan electricity grid map
-========================================
+GridTwin — Pakistan electricity grid map + live scenario engine
+================================================================
+Interactive map with live province-level energy-balance scenarios.
 
-A simple interactive map built with Streamlit + pydeck.
+Map layers: power plants, HV transmission lines (measured), estimated MV
+distribution (gridfinder, visual only — not in any math).
 
-It shows two things on a map of Pakistan:
-  * Power plants  -> dots, coloured by fuel, sized by capacity (MW)
-  * Transmission network -> lines, coloured by voltage (kV)
+Scenario engine (src/regional_balance.py — imported directly):
+  Add plant / Retire plant / Raise demand → before/after province table + narrative.
 
-Use the checkboxes on the left to show or hide each layer.
+All values are labeled:
+  generation = measured (OpenGridPK nameplate MW)
+  availability factors = assumption (NEPRA SOIR-2024 / IGCEP-2024 Annex B-5)
+  demand shares = estimated (PTGM 2015 population proxy)
+  SYSTEM view = assumes full national interconnection (not power-flow validated)
 
-Run it from the project ROOT folder with:
+Run from project root:
     streamlit run app/streamlit_app.py
-
-This file only READS data from ../data/. It never changes your teammate's files.
 """
 
-from pathlib import Path
+from __future__ import annotations
+
 import json
 import math
+import sys
+from pathlib import Path
 
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-# ---------------------------------------------------------------------------
-# 1. Where the data lives
-# ---------------------------------------------------------------------------
-# This file is .../gridtwin/app/streamlit_app.py
-#   .parent        -> .../gridtwin/app
-#   .parent.parent -> .../gridtwin   (the project root)
-# Building the path this way means the app works no matter which folder you
-# launch it from.
-ROOT = Path(__file__).resolve().parent.parent
+# ─────────────────────────────────────────────────────────────────────────────
+# Paths + engine import
+# ─────────────────────────────────────────────────────────────────────────────
+ROOT  = Path(__file__).resolve().parent.parent
 CLEAN = ROOT / "data" / "clean"
+sys.path.insert(0, str(ROOT / "src"))
 
-# ---------------------------------------------------------------------------
-# 2. Colours
-# ---------------------------------------------------------------------------
-# A colour is just [Red, Green, Blue], each from 0 to 255. pydeck draws with it.
+from regional_balance import (           # noqa: E402
+    AVAIL,
+    DEMAND_SCENARIOS,
+    PROVINCES,
+    ScenarioResult,
+    apply_regional_scenario,
+    compute_regional_balance,
+    load_regional_state,
+    province_label,
+)
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Visual constants
+# ─────────────────────────────────────────────────────────────────────────────
 VOLTAGE_COLORS = {
-    "66 kV":           [ 46, 204, 113],   # green
-    "132 kV":          [ 52, 152, 219],   # blue
-    "220 kV":          [230, 126,  34],   # orange
-    "500 kV":          [231,  76,  60],   # red
-    "Unknown / other": [150, 150, 150],   # grey
+    "66 kV":           [ 46, 204, 113],
+    "132 kV":          [ 52, 152, 219],
+    "220 kV":          [230, 126,  34],
+    "500 kV":          [231,  76,  60],
+    "Unknown / other": [150, 150, 150],
 }
 
 FUEL_COLORS = {
-    "solar":   [241, 196,  15],   # yellow
-    "hydro":   [ 41, 128, 185],   # blue
-    "wind":    [ 26, 188, 156],   # turquoise
-    "gas":     [230, 126,  34],   # orange
-    "oil":     [127, 140, 141],   # grey
-    "coal":    [ 44,  62,  80],   # near-black
-    "nuclear": [155,  89, 182],   # purple
-    "other":   [200, 200, 200],   # light grey (mixed / unknown fuels)
+    "solar":   [241, 196,  15],
+    "hydro":   [ 41, 128, 185],
+    "wind":    [ 26, 188, 156],
+    "gas":     [230, 126,  34],
+    "oil":     [127, 140, 141],
+    "coal":    [ 44,  62,  80],
+    "nuclear": [155,  89, 182],
+    "other":   [200, 200, 200],
 }
 
-# Muted lavender — visually distinct from every HV voltage colour, dim enough
-# not to compete with the real transmission network.
-MV_LINE_COLOR = [160, 130, 210, 65]   # [R, G, B, A]  (A=65 ≈ 25% opacity)
+MV_LINE_COLOR = [160, 130, 210, 65]
 
 MV_DISCLAIMER = (
     "Modeled/predicted medium-voltage lines from satellite + population data "
@@ -70,60 +79,66 @@ MV_DISCLAIMER = (
     "all balance/scenario calculations."
 )
 
-# ---------------------------------------------------------------------------
-# 3. Load + prepare the data
-# ---------------------------------------------------------------------------
-# @st.cache_data tells Streamlit: "run this once, then remember the result".
-# Without it, the files would be re-read every time you tick a checkbox.
+SCENARIO_LABEL = {
+    "peak":       "Peak (30,150 MW — Aug daytime, measured)",
+    "night_peak": "Night peak (15,927 MW — Jan ~20:00, measured)",
+    "average":    "Annual average (12,557 MW, measured)",
+}
 
+CITY_PRESETS: dict[str, tuple[float, float] | None] = {
+    "Multan (Punjab)":           (30.19,  71.47),
+    "Lahore (Punjab)":           (31.55,  74.34),
+    "Faisalabad (Punjab)":       (31.42,  73.09),
+    "Rawalpindi (Punjab)":       (33.60,  73.04),
+    "Islamabad (ICT)":           (33.72,  73.04),
+    "Karachi (Sindh)":           (24.86,  67.01),
+    "Hyderabad (Sindh)":         (25.40,  68.37),
+    "Jhimpir corridor (Sindh)":  (24.93,  67.73),
+    "Thar (Sindh)":              (24.45,  69.80),
+    "Quetta (Balochistan)":      (30.19,  67.00),
+    "Gwadar (Balochistan)":      (25.12,  62.32),
+    "Peshawar (KPK)":            (34.01,  71.57),
+    "Muzaffarabad (AJK/GB)":     (34.37,  73.47),
+    "Enter lat / lon manually":  None,
+}
+
+FUEL_OPTIONS = ["solar", "wind", "hydro", "gas", "coal", "nuclear", "oil", "biomass"]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Data loaders
+# ─────────────────────────────────────────────────────────────────────────────
 @st.cache_data
-def load_plants():
+def load_plants() -> pd.DataFrame:
     df = pd.read_csv(CLEAN / "plants_master.csv")
-
-    # Keep only rows that actually have coordinates to place on the map.
     df = df.dropna(subset=["lat", "lon"]).copy()
 
-    # Tidy the fuel label: lowercase it, and put anything unusual in "other".
-    def clean_fuel(value):
-        if not isinstance(value, str):
+    def clean_fuel(v):
+        if not isinstance(v, str):
             return "other"
-        name = value.strip().lower()
-        return name if name in FUEL_COLORS else "other"
+        n = v.strip().lower()
+        return n if n in FUEL_COLORS else "other"
 
     df["fuel_clean"] = df["fuel"].apply(clean_fuel)
-    df["color"] = df["fuel_clean"].map(FUEL_COLORS)
-
-    # Size each dot by capacity. Square-root keeps the biggest plant from
-    # dwarfing everything. Plants with no capacity get a small default size.
-    def radius(cap):
-        if pd.isna(cap):
-            return 2500.0
-        return 2000.0 + math.sqrt(max(cap, 0.0)) * 600.0
-
-    df["radius"] = df["capacity_mw"].apply(radius)
-
-    # pydeck wants each point's location as a [longitude, latitude] pair.
+    df["color"]      = df["fuel_clean"].map(FUEL_COLORS)
+    df["radius"]     = df["capacity_mw"].apply(
+        lambda c: 2000.0 + math.sqrt(max(c, 0.0)) * 600.0 if pd.notna(c) else 2500.0
+    )
     df["position"] = df[["lon", "lat"]].values.tolist()
-
-    # The text that appears when you hover over a dot.
-    def tip(row):
-        cap = "unknown capacity" if pd.isna(row["capacity_mw"]) else f"{row['capacity_mw']:.0f} MW"
-        return f"{row['name']}  ·  {row['fuel_clean']}  ·  {cap}"
-
-    df["tip"] = df.apply(tip, axis=1)
+    df["tip"] = df.apply(
+        lambda r: (
+            f"{r['name']}  ·  {r['fuel_clean']}  ·  "
+            + ("unknown capacity" if pd.isna(r["capacity_mw"]) else f"{r['capacity_mw']:.0f} MW")
+        ),
+        axis=1,
+    )
     return df
 
 
 @st.cache_data
-def load_edges():
+def load_edges() -> pd.DataFrame:
     nodes = pd.read_csv(CLEAN / "nodes.csv")
     edges = pd.read_csv(CLEAN / "edges.csv")
-
-    # An edge only stores two node IDs ("connect node A to node B"). To draw a
-    # line we need the coordinates of A and B, which live in nodes.csv. So we
-    # look each end up by its node_id.
     coords = nodes.set_index("node_id")[["longitude", "latitude"]]
-
     edges = edges.join(
         coords.rename(columns={"longitude": "from_lon", "latitude": "from_lat"}),
         on="from_node",
@@ -132,36 +147,27 @@ def load_edges():
         coords.rename(columns={"longitude": "to_lon", "latitude": "to_lat"}),
         on="to_node",
     )
-    # Drop any line where we couldn't find a coordinate (none, for this data).
     edges = edges.dropna(subset=["from_lon", "from_lat", "to_lon", "to_lat"]).copy()
 
-    # Group the raw voltage number into a clean, readable label.
     def bucket(v):
         try:
             v = float(v)
         except (TypeError, ValueError):
             return "Unknown / other"
-        if v in (66, 132, 220, 500):
-            return f"{int(v)} kV"
-        return "Unknown / other"   # covers -1 (unknown) and rare values
+        return f"{int(v)} kV" if v in (66, 132, 220, 500) else "Unknown / other"
 
     edges["volt_label"] = edges["voltage_kv"].apply(bucket)
-    edges["color"] = edges["volt_label"].map(VOLTAGE_COLORS)
-
-    # Draw higher-voltage lines a little thicker.
-    width = {"500 kV": 3.0, "220 kV": 2.0, "132 kV": 1.2, "66 kV": 1.0, "Unknown / other": 0.6}
-    edges["width"] = edges["volt_label"].map(width)
-
-    # pydeck wants each line's two ends as [longitude, latitude] pairs.
-    edges["source"] = edges[["from_lon", "from_lat"]].values.tolist()
-    edges["target"] = edges[["to_lon", "to_lat"]].values.tolist()
-    edges["tip"] = edges["volt_label"] + " line"
+    edges["color"]      = edges["volt_label"].map(VOLTAGE_COLORS)
+    width_map = {"500 kV": 3.0, "220 kV": 2.0, "132 kV": 1.2, "66 kV": 1.0, "Unknown / other": 0.6}
+    edges["width"]      = edges["volt_label"].map(width_map)
+    edges["source"]     = edges[["from_lon", "from_lat"]].values.tolist()
+    edges["target"]     = edges[["to_lon", "to_lat"]].values.tolist()
+    edges["tip"]        = edges["volt_label"] + " line"
     return edges
 
 
 @st.cache_data
-def load_mv_lines():
-    """Load predicted MV distribution lines (gridfinder). Visual layer only."""
+def load_mv_lines() -> dict | None:
     mv_path = ROOT / "data" / "external" / "gridfinder" / "pakistan_mv_predicted.geojson"
     if not mv_path.exists():
         return None
@@ -169,30 +175,51 @@ def load_mv_lines():
         return json.load(f)
 
 
-# ---------------------------------------------------------------------------
-# 4. The page
-# ---------------------------------------------------------------------------
+@st.cache_resource
+def get_engine_state():
+    return load_regional_state(
+        plants_path=str(CLEAN / "plants_master.csv"),
+        weights_path=str(CLEAN / "pk_spatial_weights.csv"),
+    )
 
-st.set_page_config(page_title="GridTwin — Pakistan grid map", layout="wide")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Page + session state
+# ─────────────────────────────────────────────────────────────────────────────
+st.set_page_config(
+    page_title="GridTwin — Pakistan grid map",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 st.title("⚡ GridTwin — Pakistan electricity grid")
-st.caption("Power plants and the transmission network. Use the controls on the left to show or hide layers.")
+st.caption(
+    "Power plants, transmission network, and live energy-balance scenarios. "
+    "Use the sidebar to toggle map layers or run a scenario."
+)
+
+if "scenario_result" not in st.session_state:
+    st.session_state.scenario_result = None
+if "scenario_error" not in st.session_state:
+    st.session_state.scenario_error = None
 
 plants = load_plants()
-edges = load_edges()
+edges  = load_edges()
+state  = get_engine_state()
 
-# ---- Sidebar: the checkboxes ----------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Sidebar — Layers
+# ─────────────────────────────────────────────────────────────────────────────
 st.sidebar.header("Layers")
-
 show_plants = st.sidebar.checkbox("Power plants", value=True)
 
 st.sidebar.markdown("**Transmission lines (by voltage)**")
 voltage_order = ["500 kV", "220 kV", "132 kV", "66 kV", "Unknown / other"]
-show_voltage = {}
+show_voltage: dict[str, bool] = {}
 for label in voltage_order:
     count = int((edges["volt_label"] == label).sum())
-    # Unknown lines start hidden so the map isn't too busy on first view.
-    default_on = label != "Unknown / other"
-    show_voltage[label] = st.sidebar.checkbox(f"{label}   ({count})", value=default_on)
+    show_voltage[label] = st.sidebar.checkbox(
+        f"{label}   ({count:,})", value=(label != "Unknown / other")
+    )
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("**Estimated distribution (modeled)**")
@@ -204,14 +231,113 @@ show_mv = st.sidebar.checkbox(
 if show_mv:
     st.sidebar.info(MV_DISCLAIMER, icon="⚠️")
 
-# ---- Build the map layers from whatever is currently ticked ---------------
-layers = []
+# ─────────────────────────────────────────────────────────────────────────────
+# Sidebar — Scenario engine
+# ─────────────────────────────────────────────────────────────────────────────
+st.sidebar.markdown("---")
+st.sidebar.header("Scenario")
 
-# MV estimated layer goes in FIRST so it renders beneath the real HV network.
+scenario_ctx = st.sidebar.selectbox(
+    "Demand context",
+    options=list(SCENARIO_LABEL.keys()),
+    format_func=lambda k: SCENARIO_LABEL[k],
+    index=0,
+)
+
+action_type = st.sidebar.radio(
+    "Action",
+    options=["Add plant", "Retire plant", "Raise demand"],
+    horizontal=True,
+)
+
+action: dict = {}
+
+# ── Add plant ────────────────────────────────────────────────────────────────
+if action_type == "Add plant":
+    fuel = st.sidebar.selectbox("Fuel", FUEL_OPTIONS, index=0)
+    cap  = st.sidebar.number_input("Capacity (MW)", min_value=1, max_value=20_000,
+                                   value=500, step=50)
+    city = st.sidebar.selectbox("Location", list(CITY_PRESETS.keys()), index=0)
+
+    if CITY_PRESETS[city] is not None:
+        lat_v, lon_v = CITY_PRESETS[city]
+        prov_preview = province_label(lat_v, lon_v)
+        st.sidebar.caption(f"Coordinates: {lat_v}, {lon_v} → **{prov_preview}**")
+    else:
+        c1, c2 = st.sidebar.columns(2)
+        lat_v = c1.number_input("Lat", value=30.19, format="%.4f")
+        lon_v = c2.number_input("Lon", value=71.47, format="%.4f")
+        prov_preview = province_label(lat_v, lon_v)
+        st.sidebar.caption(f"→ Province: **{prov_preview}**")
+
+    if fuel == "solar" and scenario_ctx == "night_peak":
+        st.sidebar.warning("Solar contributes 0 MW at night_peak — zero balance impact.")
+
+    action = {
+        "type": "ADD_PLANT",
+        "fuel": fuel,
+        "capacity_mw": float(cap),
+        "lat": lat_v,
+        "lon": lon_v,
+        "name": f"Proposed {cap:.0f} MW {fuel} ({prov_preview})",
+    }
+
+# ── Retire plant ─────────────────────────────────────────────────────────────
+elif action_type == "Retire plant":
+    plant_df = state.plants_df[state.plants_df["capacity_mw"].notna()].copy()
+    plant_df = plant_df.sort_values("capacity_mw", ascending=False)
+    plant_labels = [
+        f"{row['name']}  ({row.get('fuel','?')}, {row['capacity_mw']:.0f} MW)"
+        for _, row in plant_df.iterrows()
+        if pd.notna(row.get("name"))
+    ]
+    selected_label = st.sidebar.selectbox("Plant to retire", plant_labels, index=0)
+    plant_name = selected_label.split("  (")[0].strip()
+    action = {"type": "RETIRE_PLANT", "plant_ref": plant_name}
+
+# ── Raise demand ─────────────────────────────────────────────────────────────
+elif action_type == "Raise demand":
+    target_prov = st.sidebar.selectbox("Province", PROVINCES, index=0)
+    delta_mode  = st.sidebar.radio("Specify as", ["MW", "% of provincial demand"],
+                                   horizontal=True)
+    if delta_mode == "MW":
+        delta_mw = float(st.sidebar.number_input(
+            "Additional demand (MW)", min_value=1, max_value=20_000, value=1000, step=100
+        ))
+    else:
+        pct = st.sidebar.number_input("% increase", min_value=1, max_value=200, value=10)
+        prov_share = state.province_dem_share.get(target_prov, 0.0)
+        base_mw    = DEMAND_SCENARIOS[scenario_ctx]["mw"] * prov_share
+        delta_mw   = base_mw * pct / 100.0
+        st.sidebar.caption(
+            f"{pct}% of {target_prov} base demand "
+            f"({base_mw:,.0f} MW) = **{delta_mw:,.0f} MW**"
+        )
+    action = {"type": "ADD_DEMAND", "demand_mw": delta_mw, "province": target_prov}
+
+# ── Run / clear buttons ───────────────────────────────────────────────────────
+if st.sidebar.button("▶ Run scenario", type="primary", use_container_width=True):
+    try:
+        result = apply_regional_scenario(state, action, scenario=scenario_ctx)
+        st.session_state.scenario_result = result
+        st.session_state.scenario_error  = None
+    except Exception as exc:
+        st.session_state.scenario_result = None
+        st.session_state.scenario_error  = str(exc)
+
+if st.sidebar.button("✕ Clear results", use_container_width=True):
+    st.session_state.scenario_result = None
+    st.session_state.scenario_error  = None
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Map
+# ─────────────────────────────────────────────────────────────────────────────
+map_layers: list = []
+
 if show_mv:
     mv_data = load_mv_lines()
-    if mv_data is not None:
-        layers.append(
+    if mv_data:
+        map_layers.append(
             pdk.Layer(
                 "GeoJsonLayer",
                 data=mv_data,
@@ -222,10 +348,10 @@ if show_mv:
             )
         )
 
-selected_volts = [label for label, on in show_voltage.items() if on]
-edges_shown = edges[edges["volt_label"].isin(selected_volts)]
+selected_volts = [v for v, on in show_voltage.items() if on]
+edges_shown    = edges[edges["volt_label"].isin(selected_volts)]
 if not edges_shown.empty:
-    layers.append(
+    map_layers.append(
         pdk.Layer(
             "LineLayer",
             data=edges_shown,
@@ -239,7 +365,7 @@ if not edges_shown.empty:
     )
 
 if show_plants:
-    layers.append(
+    map_layers.append(
         pdk.Layer(
             "ScatterplotLayer",
             data=plants,
@@ -253,21 +379,121 @@ if show_plants:
         )
     )
 
-# Start the map centred on Pakistan.
-view = pdk.ViewState(latitude=30.4, longitude=69.3, zoom=4.6)
-
 st.pydeck_chart(
     pdk.Deck(
-        layers=layers,
-        initial_view_state=view,
-        map_provider="carto",   # free basemap, no account/token needed
+        layers=map_layers,
+        initial_view_state=pdk.ViewState(latitude=30.4, longitude=69.3, zoom=4.6),
+        map_provider="carto",
         map_style="light",
         tooltip={"html": "{tip}", "style": {"backgroundColor": "#333", "color": "white"}},
     )
 )
 
-# ---- A small legend so the colours mean something -------------------------
-def swatch(color, label):
+# ─────────────────────────────────────────────────────────────────────────────
+# Scenario results panel
+# ─────────────────────────────────────────────────────────────────────────────
+if st.session_state.scenario_error:
+    st.error(f"Scenario error: {st.session_state.scenario_error}")
+
+if st.session_state.scenario_result is not None:
+    res: ScenarioResult = st.session_state.scenario_result
+    ctx_label = SCENARIO_LABEL[res.scenario]
+    nat_mw    = DEMAND_SCENARIOS[res.scenario]["mw"]
+
+    st.markdown("---")
+    st.subheader(f"Scenario results — {ctx_label}")
+
+    for w in res.warnings:
+        st.warning(w)
+
+    # System KPIs
+    sign_delta = "+" if res.delta_sys >= 0 else ""
+    col_b, col_a, col_d = st.columns(3)
+    col_b.metric(
+        "System balance before",
+        f"{res.before_sys:+,.0f} MW",
+        help="National available generation minus national demand, before this action.",
+    )
+    col_a.metric(
+        "System balance after",
+        f"{res.after_sys:+,.0f} MW",
+        delta=f"{sign_delta}{res.delta_sys:,.0f} MW",
+        help="National balance after applying the action.",
+    )
+    col_d.metric(
+        "National demand",
+        f"{nat_mw:,} MW",
+        help=DEMAND_SCENARIOS[res.scenario]["label"],
+    )
+
+    # Narrative
+    st.info(res.narrative)
+
+    # Province table
+    st.markdown("**Province-level balance — before → after**")
+
+    table_rows = []
+    for prov in PROVINCES + ["SYSTEM"]:
+        if prov not in res.before_prov.index:
+            continue
+        b = res.before_prov.loc[prov]
+        a = res.after_prov.loc[prov]
+        delta = round(a["balance_mw"] - b["balance_mw"], 1)
+        table_rows.append({
+            "Province":            prov,
+            "Avail before (MW)":   b["avail_mw"],
+            "Demand (MW)":         b["demand_mw"],
+            "Balance before (MW)": b["balance_mw"],
+            "Balance after (MW)":  a["balance_mw"],
+            "Δ balance (MW)":      delta,
+            "Status":              a["status"],
+        })
+
+    df_disp = pd.DataFrame(table_rows)
+
+    def _col_balance(val):
+        if isinstance(val, float):
+            return "color: #27ae60" if val >= 0 else "color: #c0392b"
+        return ""
+
+    def _col_delta(val):
+        if isinstance(val, float):
+            if val > 0.5:
+                return "color: #27ae60; font-weight: 600"
+            if val < -0.5:
+                return "color: #c0392b; font-weight: 600"
+        return "color: #999"
+
+    def _bold_system(row):
+        style = "font-weight: 700; border-top: 2px solid #ccc"
+        return [style if row["Province"] == "SYSTEM" else ""] * len(row)
+
+    styled = (
+        df_disp.style
+        .format({
+            "Avail before (MW)":   "{:,.0f}",
+            "Demand (MW)":         "{:,.0f}",
+            "Balance before (MW)": "{:+,.0f}",
+            "Balance after (MW)":  "{:+,.0f}",
+            "Δ balance (MW)":      "{:+,.0f}",
+        })
+        .map(_col_balance, subset=["Balance before (MW)", "Balance after (MW)"])
+        .map(_col_delta, subset=["Δ balance (MW)"])
+        .apply(_bold_system, axis=1)
+    )
+    st.dataframe(styled, use_container_width=True, hide_index=True)
+
+    st.caption(
+        "Labels: generation = **measured** (OpenGridPK nameplate MW)  ·  "
+        "availability factors = **assumption** (NEPRA SOIR-2024 / IGCEP-2024 Annex B-5)  ·  "
+        "demand shares = **estimated** (PTGM 2015 population proxy)  ·  "
+        "SYSTEM view assumes full national interconnection — not power-flow validated."
+    )
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Legend
+# ─────────────────────────────────────────────────────────────────────────────
+def swatch(color: list, label: str) -> str:
     r, g, b = color[:3]
     box = (
         f"<span style='display:inline-block;width:12px;height:12px;"
@@ -275,15 +501,17 @@ def swatch(color, label):
     )
     return box + label
 
+
 col1, col2 = st.columns(2)
 with col1:
     st.markdown("**Plant fuel**")
-    st.markdown("<br>".join(swatch(c, f) for f, c in FUEL_COLORS.items()), unsafe_allow_html=True)
+    st.markdown("<br>".join(swatch(c, f) for f, c in FUEL_COLORS.items()),
+                unsafe_allow_html=True)
 with col2:
     st.markdown("**Line voltage**")
-    st.markdown("<br>".join(swatch(c, v) for v, c in VOLTAGE_COLORS.items()), unsafe_allow_html=True)
+    entries = [swatch(c, v) for v, c in VOLTAGE_COLORS.items()]
     if show_mv:
-        st.markdown(
-            swatch(MV_LINE_COLOR[:3], "Est. MV dist. (gridfinder, modeled — not measured)"),
-            unsafe_allow_html=True,
+        entries.append(
+            swatch(MV_LINE_COLOR[:3], "Est. MV dist. (gridfinder, modeled — not measured)")
         )
+    st.markdown("<br>".join(entries), unsafe_allow_html=True)
