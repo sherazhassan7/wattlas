@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 const SOURCES = [
   ["OSM 2026 (Overpass)", "Jun 2026", "Full network", "Primary topology"],
   ["OpenGridPK", "May 2026", "OSM + cleanup", "Substation centroids + plants"],
+  ["gridfinder (Arderne et al., Zenodo 3538890)", "2019", "Predicted MV lines", "Visual density layer only — not in balance/scenarios"],
   ["PTGM (Nisar et al.)", "2015", "40-node model", "Evaluated · not used"],
   ["World Bank", "2017", "OSM extract", "Evaluated · not used"],
 ];
@@ -44,6 +45,7 @@ const LIMITATIONS = [
   "38 plants snap more than 5 km from any mapped line — mostly micro-hydro in Gilgit-Baltistan and upper KPK.",
   "Capacity figures are installed nameplate capacity, not available or dispatched capacity; seasonal derating is not yet modelled.",
   "Demand data covers historical system load, not disaggregated by substation; spatial allocation uses a nearest-neighbour proxy.",
+  "The estimated MV distribution layer (gridfinder) has ~75% global accuracy and the dataset explicitly flags Pakistan as a weak case due to limited ground-truth validation. It is shown for spatial density intuition only and is excluded from every balance and scenario calculation.",
 ];
 
 function Stat({ value, label }: { value: string; label: string }) {

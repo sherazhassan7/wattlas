@@ -17,6 +17,7 @@ This file only READS data from ../data/. It never changes your teammate's files.
 """
 
 from pathlib import Path
+import json
 import math
 
 import pandas as pd
@@ -57,6 +58,17 @@ FUEL_COLORS = {
     "nuclear": [155,  89, 182],   # purple
     "other":   [200, 200, 200],   # light grey (mixed / unknown fuels)
 }
+
+# Muted lavender — visually distinct from every HV voltage colour, dim enough
+# not to compete with the real transmission network.
+MV_LINE_COLOR = [160, 130, 210, 65]   # [R, G, B, A]  (A=65 ≈ 25% opacity)
+
+MV_DISCLAIMER = (
+    "Modeled/predicted medium-voltage lines from satellite + population data "
+    "(gridfinder, ~75% global accuracy; the source flags Pakistan as a weak case). "
+    "Not measured infrastructure. Shown for spatial density only; excluded from "
+    "all balance/scenario calculations."
+)
 
 # ---------------------------------------------------------------------------
 # 3. Load + prepare the data
@@ -147,6 +159,16 @@ def load_edges():
     return edges
 
 
+@st.cache_data
+def load_mv_lines():
+    """Load predicted MV distribution lines (gridfinder). Visual layer only."""
+    mv_path = ROOT / "data" / "external" / "gridfinder" / "pakistan_mv_predicted.geojson"
+    if not mv_path.exists():
+        return None
+    with open(mv_path) as f:
+        return json.load(f)
+
+
 # ---------------------------------------------------------------------------
 # 4. The page
 # ---------------------------------------------------------------------------
@@ -172,8 +194,33 @@ for label in voltage_order:
     default_on = label != "Unknown / other"
     show_voltage[label] = st.sidebar.checkbox(f"{label}   ({count})", value=default_on)
 
+st.sidebar.markdown("---")
+st.sidebar.markdown("**Estimated distribution (modeled)**")
+show_mv = st.sidebar.checkbox(
+    "Est. MV distribution (gridfinder)   (78,086)",
+    value=False,
+    help=MV_DISCLAIMER,
+)
+if show_mv:
+    st.sidebar.info(MV_DISCLAIMER, icon="⚠️")
+
 # ---- Build the map layers from whatever is currently ticked ---------------
 layers = []
+
+# MV estimated layer goes in FIRST so it renders beneath the real HV network.
+if show_mv:
+    mv_data = load_mv_lines()
+    if mv_data is not None:
+        layers.append(
+            pdk.Layer(
+                "GeoJsonLayer",
+                data=mv_data,
+                get_line_color=MV_LINE_COLOR,
+                line_width_min_pixels=0.5,
+                line_width_max_pixels=1.5,
+                pickable=False,
+            )
+        )
 
 selected_volts = [label for label, on in show_voltage.items() if on]
 edges_shown = edges[edges["volt_label"].isin(selected_volts)]
@@ -235,3 +282,8 @@ with col1:
 with col2:
     st.markdown("**Line voltage**")
     st.markdown("<br>".join(swatch(c, v) for v, c in VOLTAGE_COLORS.items()), unsafe_allow_html=True)
+    if show_mv:
+        st.markdown(
+            swatch(MV_LINE_COLOR[:3], "Est. MV dist. (gridfinder, modeled — not measured)"),
+            unsafe_allow_html=True,
+        )
