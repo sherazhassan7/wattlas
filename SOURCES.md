@@ -1,0 +1,119 @@
+# GridTwin — Data Sources Evaluated
+
+This document records every external dataset evaluated for GridTwin, including those that were
+**not used**, with the reason why. This ensures reproducibility and prevents re-evaluating the
+same sources in the future.
+
+---
+
+## Sources Used in the Pipeline
+
+| Source | Files | Used for |
+|--------|-------|----------|
+| OSM Overpass export (Jun 2026) | `data/raw/export.geojson` | Primary transmission topology |
+| OpenGridPK (May 2026) | `data/external/opengridpk/` | Substation centroids + plant/generation data |
+| PTGM (Nisar et al., 2015) | `data/external/ptgm/` | City→substation demand allocation (43M people) |
+| Bangladesh NTDC hourly load | `data/clean/bd_demand_weather_ml.csv` | Demand model training (temporal shape only) |
+
+---
+
+## Sources Evaluated — Not Used for Topology
+
+### World Bank 2017 OSM Extract
+- **Files:** `data/raw/pakistantransmissionnetwork.geojson`, `data/raw/pointfiletransmissionnetwork.geojson`
+- **Vintage:** 2017
+- **Result:** 242 connected components, 12.3% km in largest component — worse than our 2026 OSM export
+- **Reason not used:** Older OSM extract (shares 385/570 IDs with our data); same fragmentation problem
+  but with a 9-year-old snapshot. Only 21 actual substations in the point file.
+
+### mapyourgrid.org / Awesome-Electrical-Grid-Mapping list
+- **Assessed:** Jun 2026
+- **Result:** No machine-readable Pakistan transmission geodata; PDF reports only
+- **Reason not used:** No usable data format found for Pakistan.
+
+---
+
+## Sources Evaluated — Not Used for Demand Model
+
+### LUMS PRECON Dataset
+- **Location in repo:** `PRECON/` (42 CSV files, ~1 GB)
+- **What it is:** Smart meter electricity consumption data from 42 individual Pakistani households
+  in Lahore. Appliance-level sub-metering (AC, UPS, kitchen, refrigerator, etc.).
+- **Resolution:** 1-minute intervals
+- **Time range:** June 2018 – May 2019 (~1 year)
+- **Geography:** Lahore only (all 42 houses confirmed via metadata)
+- **Scale:** kW (household level, ~0.5–3 kW per house)
+- **Citation:** LUMS Energy Institute, lei.lums.edu.pk/publications_datasets.html
+- **License:** No explicit license file present; standard academic citation required.
+  Check lei.lums.edu.pk for terms before commercial use.
+- **Reason not used:** Wrong scale for GridTwin. Pakistan's national grid peak is ~30,000 MW.
+  These 42 houses collectively draw ~50–150 kW. Cannot aggregate to grid-level demand.
+  No mechanism to upscale 42 smart meters to national peak with any defensible method.
+
+### LUMS REWDP Dataset (Residential Energy and Weather Data for Pakistan)
+- **Location in repo:** `rewdp_dataset/` (59 CSV files across 6 city folders, ~530 MB)
+- **What it is:** Extended multi-city version of PRECON. 10 houses per city across 6 cities
+  (Lahore, Multan, Peshawar, Karachi, Islamabad, Skardu). Paired with city-level weather data.
+  `metadata_ultimate.xlsx` (65 rows) contains household survey (building type, appliances, etc.).
+- **Resolution:** 1-minute intervals
+- **Time range:** July/November 2023 – October 2024 (~1 year)
+- **Geography:** 6 Pakistani cities (Lahore, Multan, Peshawar, Karachi, Islamabad, Skardu)
+- **Scale:** kW (household level)
+- **Citation:** LUMS Energy Institute, lei.lums.edu.pk/publications_datasets.html
+- **License:** No explicit license file; check lei.lums.edu.pk before commercial use.
+- **Reason not used:** Same scale problem as PRECON. 10 houses per city ≠ city-level demand.
+  Not statistically representative. Cannot use to replace Bangladesh proxy.
+
+### LUMS REWDP Weather Dataset (KEPT — future use)
+- **Location in repo:** `rewdp_dataset/weather_dataset/` (6 CSV files, ~5.5 MB total)
+- **What it is:** Hourly weather for 6 Pakistani cities (Islamabad, Karachi, Lahore, Multan,
+  Peshawar, Skardu). Columns: Temperature, Humidity, Dew, Precipitation, Wind Speed,
+  Wind Direction, Pressure, Solar Radiation, Solar Energy, UV Index.
+- **Resolution:** Hourly
+- **Time range:** July 2023 – November 2024 (~17 months)
+- **Status:** RETAINED for future use. Too short to train demand model from scratch (17 months),
+  but useful for: (a) validating that Pakistani weather-demand patterns resemble Bangladesh,
+  (b) feature input once real Pakistani hourly load data is obtained.
+
+### `metadata.csv .pdf` (in repo root)
+- **What it is:** A PDF document (magic bytes `%PDF-1.3`). The double extension is a naming error.
+- **Content:** Not fully parsed; likely a LUMS citation/metadata guide.
+- **Status:** Not used; open in Preview to read.
+
+---
+
+## Reference Figures Extracted — Pakistani National Demand
+
+Extracted from three PDFs in the project (read-only; not integrated into model yet):
+
+| PDF | What it contains |
+|-----|-----------------|
+| `Pakistan_Electricity_Review_2025` | Actual FY24 figures: peak 30.15 GW, generation 137 TWh, sold 110 TWh |
+| `IGCEP_2024-34` | 10-year demand forecasts (Low/Medium/High scenarios), sectoral GWh breakdown |
+| `TSEP_2024-34` | Spatial demand modeling, DISCO-wise load flow cases, winter peak spot values |
+
+**Clean extracted figures:** `data/clean/pk_demand_reference.csv` (49 rows, citable to page/table)
+
+Key figures:
+- **National peak (Aug 2024):** 30,150 MW — *Pakistan Electricity Review 2025, p.36*
+- **FY24 generation:** 137,000 GWh — *PER25, p.4*
+- **FY24 electricity sold:** 110,000 GWh — *PER25, p.4*
+- **FY24 T&D losses:** 18.3% actual vs 11.8% allowed — *PER25, p.19*
+- **IGCEP Medium Scenario FY33-34:** 213,390 GWh / 42,708 MW — *IGCEP Table 4-7*
+- **Sectoral split (FY22, NTDC only):** Domestic 49%, Industrial 26%, Agricultural 10%, Commercial 7%
+
+---
+
+## Gaps Remaining
+
+1. **No hourly Pakistani load data** — The demand model still uses Bangladesh as a temporal-shape
+   proxy. NTDC/CPPA-G hourly system load data is not publicly available. NEPRA monthly reports
+   contain totals but not hourly profiles.
+
+2. **No DISCO-level demand in MW** — The TSEP uses DISCO-wise power flow base cases internally,
+   but these are not published as tabular data. PTGM city population serves as a proxy for
+   spatial allocation.
+
+3. **No sub-annual seasonal breakdown in tabular form** — PER25 shows a monthly generation chart
+   (Jul–Jun) but the chart values are only partially text-extractable. The summer/winter ratio
+   (~1.6:1) is inferred from TSEP spot-year load summaries.

@@ -1,0 +1,50 @@
+metric,value,unit,fiscal_year,scenario,source_doc,source_location,notes
+national_peak_demand,30150,MW,FY25 (Aug 2024),actual,Pakistan_Electricity_Review_2025,"p.36, body text","Highest ever recorded; historically June was peak, now shifting to August due to rooftop solar"
+installed_capacity,46200,MW,FY24,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights",NTDC + K-Electric system; +0.6% YoY; three new 50 MW solar plants added
+electricity_generated,137000,GWh,FY24,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights","-0.1% YoY; hydel led with 40 TWh (29%), RLNG 31 TWh (22%)"
+electricity_transmitted,134000,GWh,FY24,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights",+1.4% YoY; T&T losses within permissible limits
+electricity_sold,110000,GWh,FY24,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights",-2.8% YoY; second consecutive year of decline despite 2.4% GDP growth
+electricity_sold,113200,GWh,FY23,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights (implied: 110/0.972)",Derived from FY24 figure and -2.8% YoY growth rate; not stated explicitly
+electricity_sold,125000,GWh,FY22,actual,Pakistan_Electricity_Review_2025,"p.18, chart (units sold FY20-FY24)",Chart value; approximate; peak year before consecutive declines
+electricity_sold,110000,GWh,FY20,actual,Pakistan_Electricity_Review_2025,"p.18, chart (units sold FY20-FY24)",Chart value; approximate
+td_losses_actual,18.3,pct,FY24,actual,Pakistan_Electricity_Review_2025,"p.19, T&D losses chart",System total T&D losses; allowed limit is 11.8%; contributed PKR 276B to circular debt
+td_losses_allowed,11.8,pct,FY24,actual,Pakistan_Electricity_Review_2025,"p.19, T&D losses chart",NEPRA-allowed limit; all DISCOs exceed this
+winter_peak_fraction_of_summer,60,pct,FY27 (approx),actual_model,TSEP_2024-34,"p.49, Table 5-8 (Jan 2027 vs July 2026 system summaries)","Jan 2027 NTDC+DISCO load=15,927 MW; July 2026 summer peak ~26-27 GW estimated; ratio ~60%"
+winter_peak_load_ntdc_discos,15927,MW,Jan 2027,power_flow_model,TSEP_2024-34,"p.49, Table 5-8",NTDC/DISCOs load in winter peak January 2027 load flow case; excludes K-Electric
+winter_peak_load_ntdc_discos,18350,MW,Jan 2029,power_flow_model,TSEP_2024-34,"p.89, Table 6-5",NTDC/DISCOs load in winter peak January 2029 load flow case; excludes K-Electric
+country_energy_generated,138795,GWh,FY22-23,actual,IGCEP_2024-34,"Table 4-5, Low Scenario base year","NTDC=120,438 GWh + KE=18,357 GWh; * = actual historical, not forecast"
+country_peak_demand,26269,MW,FY22-23,actual,IGCEP_2024-34,"Table 4-5, Low Scenario base year","NTDC=22,615 MW + KE=3,654 MW country-wide peak; * = actual historical"
+country_energy_generated,144409,GWh,FY22-23,actual,IGCEP_2024-34,"Table 4-7, Medium Scenario base year",Used as base for Medium/High scenarios; slight difference from Low scenario baseline
+country_peak_demand,26902,MW,FY22-23,actual,IGCEP_2024-34,"Table 4-7 / 4-6, Medium+High base year",Country-wide peak demand actual; used as base for Medium and High scenarios
+country_energy_forecast_medium,150115,GWh,FY23-24,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=128,240 + KE=21,874; CAGR to 2033-34 = 3.6%/yr"
+country_peak_forecast_medium,28563,MW,FY23-24,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=24,812 + KE=4,168"
+country_energy_forecast_medium,152981,GWh,FY24-25,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=131,012 + KE=21,969"
+country_peak_forecast_medium,29377,MW,FY24-25,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=25,579 + KE=4,290"
+country_energy_forecast_medium,157792,GWh,FY25-26,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=135,536 + KE=22,256"
+country_peak_forecast_medium,30550,MW,FY25-26,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=26,706 + KE=4,404"
+country_energy_forecast_medium,163906,GWh,FY26-27,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=141,361 + KE=22,545"
+country_peak_forecast_medium,32002,MW,FY26-27,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=28,112 + KE=4,522"
+country_energy_forecast_medium,171698,GWh,FY27-28,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=148,822 + KE=22,877"
+country_peak_forecast_medium,33806,MW,FY27-28,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=29,872 + KE=4,631"
+country_energy_forecast_medium,177440,GWh,FY28-29,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=154,340 + KE=23,100"
+country_peak_forecast_medium,35037,MW,FY28-29,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=31,059 + KE=4,768"
+country_energy_forecast_medium,213390,GWh,FY33-34,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),"NTDC=188,234 + KE=25,156; CAGR 3.6%/yr"
+country_peak_forecast_medium,42708,MW,FY33-34,medium_scenario,IGCEP_2024-34,Table 4-7 (p.33),CAGR 4.1%/yr
+country_peak_forecast_low,27303,MW,FY23-24,low_scenario,IGCEP_2024-34,Table 4-5 (p.31-32),
+country_peak_forecast_low,37224,MW,FY33-34,low_scenario,IGCEP_2024-34,Table 4-5 (p.31-32),CAGR 3.1%/yr
+country_peak_forecast_high,30562,MW,FY23-24,high_scenario,IGCEP_2024-34,Table 4-6 (p.32),
+country_peak_forecast_high,47271,MW,FY33-34,high_scenario,IGCEP_2024-34,Table 4-6 (p.32),CAGR 4.5%/yr
+sector_domestic_gwh,52407,GWh,FY22,actual,IGCEP_2024-34,Annexure A-6 (p.110),"NTDC only (excludes K-Electric); total NTDC FY22 = 107,866 GWh"
+sector_industrial_gwh,28115,GWh,FY22,actual,IGCEP_2024-34,Annexure A-6 (p.110),NTDC only; includes large industrial consumers
+sector_agricultural_gwh,10922,GWh,FY22,actual,IGCEP_2024-34,Annexure A-6 (p.110),NTDC only
+sector_commercial_gwh,7387,GWh,FY22,actual,IGCEP_2024-34,Annexure A-6 (p.110),NTDC only
+sector_bulk_gwh,5382,GWh,FY22,actual,IGCEP_2024-34,Annexure A-6 (p.110),NTDC only
+sector_total_ntdc_gwh,107866,GWh,FY22,actual,IGCEP_2024-34,Annexure A-6 (p.110),NTDC only; excludes K-Electric
+sector_domestic_gwh,46153,GWh,FY23,actual,IGCEP_2024-34,Annexure A-6 (p.111),NTDC only; large drop vs FY22 due to tariff increases and load-shedding
+sector_industrial_gwh,25738,GWh,FY23,actual,IGCEP_2024-34,Annexure A-6 (p.111),NTDC only
+sector_agricultural_gwh,9477,GWh,FY23,actual,IGCEP_2024-34,Annexure A-6 (p.111),NTDC only
+sector_commercial_gwh,7074,GWh,FY23,actual,IGCEP_2024-34,Annexure A-6 (p.111),NTDC only
+sector_total_ntdc_gwh,97338,GWh,FY23,actual,IGCEP_2024-34,Annexure A-6 (p.111),NTDC only; -10% vs FY22
+ke_installed_capacity,3310,MW,Jun 2023,actual,IGCEP_2024-34,"p.16, Section 2.2","K-Electric system; 96.2% thermal, 3.8% RE"
+ke_energy,18357,GWh,FY22-23,actual,IGCEP_2024-34,Table 4-5 base year,K-Electric annual energy served
+ke_peak,3654,MW,FY22-23,actual,IGCEP_2024-34,Table 4-5 base year,K-Electric peak demand; serves Karachi
