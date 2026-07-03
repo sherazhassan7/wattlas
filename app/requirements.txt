@@ -1,0 +1,5 @@
+# Front-end (map / dashboard) dependencies for the app/ folder.
+# Kept separate from the project's top-level requirements.txt on purpose.
+streamlit>=1.30
+pandas>=1.5
+pydeck>=0.8

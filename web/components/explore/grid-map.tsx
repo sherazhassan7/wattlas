@@ -1,0 +1,440 @@
+"use client";
+
+import "maplibre-gl/dist/maplibre-gl.css";
+import maplibregl from "maplibre-gl";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, AlertTriangle } from "lucide-react";
+
+/* Free CARTO light basemap — no API token required */
+const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+
+export type Selection =
+  | {
+      kind: "plant";
+      name: string;
+      fuel: string;
+      capacity_mw: number | null;
+      lon: number;
+      lat: number;
+    }
+  | { kind: "line"; voltage: string }
+  | null;
+
+interface Props {
+  layers: Record<string, boolean>;
+  onSelect: (s: Selection) => void;
+}
+
+/* Fuel → colour. Tuned to sit in Wattlas's warm "paper" register: renewables
+   keep the brand amber/teal, fossil fuels are muted and earthy so nothing
+   fights the basemap.
+   Typed loosely — MapLibre's expression types are very strict and these are
+   valid runtime expressions. */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const FUEL_COLOR: any = [
+  "match",
+  ["get", "fuel"],
+  "solar", "#E8A13C",
+  "hydro", "#3E7CA8",
+  "wind", "#2E9E8B",
+  "gas", "#D9772E",
+  "oil", "#8A8275",
+  "coal", "#4A4640",
+  "nuclear", "#7E57A6",
+  /* other */ "#A99A7C",
+];
+
+const CORE_RADIUS: any = [
+  "interpolate", ["linear"], ["coalesce", ["get", "capacity_mw"], 0],
+  0, 3, 100, 6, 500, 10, 1500, 15, 3500, 22,
+];
+
+const GLOW_RADIUS: any = [
+  "interpolate", ["linear"], ["coalesce", ["get", "capacity_mw"], 0],
+  0, 9, 100, 15, 500, 24, 1500, 34, 3500, 48,
+];
+
+const lineWidth = (w: number): any => [
+  "interpolate", ["linear"], ["zoom"], 4, w * 0.6, 8, w * 1.9,
+];
+
+/* Luminous gold "current" that runs along the backbone — directly the brand
+   amber-light, so the map's motion reads as Wattlas energy. The 220 kV tier
+   gets a warmer, dimmer current so the two arteries read as a hierarchy. */
+const FLOW_COLOR = "#FFE3A8";
+const FLOW_COLOR_220 = "#F2C879";
+
+/* Voltage → colour. A warm heat-scale anchored to the brand: the 220 kV tier
+   is the Wattlas amber itself, the rest are muted so the palette feels designed
+   rather than a rainbow. */
+type LineDef = { id: string; voltage: string; color: string; width: number };
+const LINE_DEFS: LineDef[] = [
+  { id: "line-unknown", voltage: "unknown", color: "#B6AE9C", width: 0.6 },
+  { id: "line-66", voltage: "66 kV", color: "#6F8F6A", width: 0.8 },
+  { id: "line-132", voltage: "132 kV", color: "#5E7C8E", width: 1.0 },
+  { id: "line-220", voltage: "220 kV", color: "#C47E25", width: 1.5 },
+  { id: "line-500", voltage: "500 kV", color: "#B23A2E", width: 2.2 },
+];
+
+export function GridMap({ layers, onSelect }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const loadedRef = useRef(false);
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  const mvLoadedRef = useRef(false);
+  const mvLoadingRef = useRef(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  function applyVisibility() {
+    const map = mapRef.current;
+    if (!map || !loadedRef.current) return;
+    const cur = layersRef.current;
+    const set = (id: string, on: boolean) => {
+      if (map.getLayer(id))
+        map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    };
+    set("mv-lines", !!cur.mv);
+    set("plants-core", !!cur.plants);
+    set("plants-glow", !!cur.plants);
+    set("plants-pulse", !!cur.plants);
+    set("line-500", !!cur["500"]);
+    set("line-500-flow", !!cur["500"]);
+    set("line-220", !!cur["220"]);
+    set("line-220-flow", !!cur["220"]);
+    set("line-132", !!cur["132"]);
+    set("line-66", !!cur["66"]);
+    set("line-unknown", !!cur.unknown);
+  }
+
+  // init once
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: STYLE,
+      center: [69.3, 30.4],
+      zoom: 4.4,
+      minZoom: 3,
+      maxZoom: 12,
+      attributionControl: { compact: true },
+    });
+    mapRef.current = map;
+    console.info("[wattlas map] created");
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: false }),
+      "top-right"
+    );
+
+    // Keep the canvas sized to its container. Critical when the map lives in a
+    // grid/flex cell or a lazily-mounted component: the size often isn't settled
+    // when MapLibre first measures it, leaving the canvas 0×0 (blank).
+    const ro = new ResizeObserver(() => map.resize());
+    if (containerRef.current) ro.observe(containerRef.current);
+
+    map.on("error", (e) => {
+      // tile/style errors are non-fatal but worth surfacing in the console
+      console.error("[wattlas map]", (e as { error?: unknown }).error ?? e);
+    });
+
+    let raf = 0;
+    // if the style never loads (e.g. no network), show a fallback
+    const failTimer = setTimeout(() => {
+      if (!loadedRef.current) setStatus("error");
+    }, 10000);
+
+    map.on("load", async () => {
+      clearTimeout(failTimer);
+      map.resize(); // guard against a 0-size container at init
+      requestAnimationFrame(() => map.resize());
+      setTimeout(() => map.resize(), 300);
+      console.info("[wattlas map] style loaded");
+      const data = await fetch("/data/grid.json").then((r) => r.json());
+
+      const plantsGeo: any = {
+        type: "FeatureCollection",
+        features: data.plants.map((p: any) => ({
+          type: "Feature",
+          properties: {
+            name: p.name,
+            fuel: p.fuel,
+            capacity_mw: p.capacity_mw,
+          },
+          geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+        })),
+      };
+      map.addSource("plants", { type: "geojson", data: plantsGeo });
+      map.addSource("lines", { type: "geojson", data: data.lines });
+
+      // transmission lines (drawn under the plants)
+      for (const d of LINE_DEFS) {
+        map.addLayer({
+          id: d.id,
+          type: "line",
+          source: "lines",
+          filter: ["==", ["get", "voltage"], d.voltage] as any,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": d.color,
+            "line-opacity": 0.82,
+            "line-width": lineWidth(d.width),
+          },
+        });
+      }
+
+      // luminous "current" running along the 500 kV backbone — the dash is
+      // marched along the line in the animation loop to read as energy flow.
+      map.addLayer({
+        id: "line-500-flow",
+        type: "line",
+        source: "lines",
+        filter: ["==", ["get", "voltage"], "500 kV"] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": FLOW_COLOR,
+          "line-opacity": 0.9,
+          "line-width": lineWidth(1.1),
+          "line-dasharray": [0, 4, 3],
+        },
+      });
+
+      // a second, dimmer current on the 220 kV tier (the secondary backbone),
+      // marched at a different pace so the two don't pulse in lockstep.
+      map.addLayer({
+        id: "line-220-flow",
+        type: "line",
+        source: "lines",
+        filter: ["==", ["get", "voltage"], "220 kV"] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": FLOW_COLOR_220,
+          "line-opacity": 0.6,
+          "line-width": lineWidth(0.65),
+          "line-dasharray": [0, 4, 3],
+        },
+      });
+
+      // glowing halo + solid core for plants
+      map.addLayer({
+        id: "plants-glow",
+        type: "circle",
+        source: "plants",
+        paint: {
+          "circle-color": FUEL_COLOR,
+          "circle-radius": GLOW_RADIUS,
+          "circle-blur": 1,
+          "circle-opacity": 0.45,
+        },
+      });
+      // expanding "ping" ring — radius grows and fades out on a loop (animation
+      // loop drives it). Transparent fill, coloured stroke = a clean ripple.
+      map.addLayer({
+        id: "plants-pulse",
+        type: "circle",
+        source: "plants",
+        paint: {
+          "circle-color": "rgba(0,0,0,0)",
+          "circle-radius": CORE_RADIUS,
+          "circle-stroke-color": FUEL_COLOR,
+          "circle-stroke-width": 1.4,
+          "circle-stroke-opacity": 0,
+          "circle-opacity": 0,
+        },
+      });
+      map.addLayer({
+        id: "plants-core",
+        type: "circle",
+        source: "plants",
+        paint: {
+          "circle-color": FUEL_COLOR,
+          "circle-radius": CORE_RADIUS,
+          "circle-stroke-color": "#FFFFFF",
+          "circle-stroke-width": 1.2,
+          "circle-stroke-opacity": 0.9,
+          "circle-opacity": 0.95,
+        },
+      });
+
+      loadedRef.current = true;
+      applyVisibility();
+      setStatus("ready");
+
+      // interactions
+      map.on("click", "plants-core", (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        const coords = (f.geometry as any).coordinates as [number, number];
+        const props = f.properties as Record<string, unknown>;
+        onSelect({
+          kind: "plant",
+          name: String(props.name),
+          fuel: String(props.fuel),
+          capacity_mw:
+            props.capacity_mw == null ? null : Number(props.capacity_mw),
+          lon: coords[0],
+          lat: coords[1],
+        });
+      });
+
+      const lineIds = LINE_DEFS.map((d) => d.id);
+      for (const id of [...lineIds, "plants-core"]) {
+        map.on("mouseenter", id, () => {
+          map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", id, () => {
+          map.getCanvas().style.cursor = "";
+        });
+      }
+      for (const id of lineIds) {
+        map.on("click", id, (e) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          onSelect({
+            kind: "line",
+            voltage: String((f.properties as Record<string, unknown>).voltage),
+          });
+        });
+      }
+
+      // Keep the network "alive": plants breathe + ping, the backbone flows.
+      // All disabled for users who prefer reduced motion.
+      const reduce = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      if (!reduce) {
+        // dash patterns stepped through to march the current along the backbone
+        const DASH_SEQ: number[][] = [
+          [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5],
+          [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+          [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5],
+          [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5],
+        ];
+        const start = performance.now();
+        let dashStep = -1;
+        let dashStep220 = -1;
+
+        const animate = (now: number) => {
+          const t = (now - start) / 1000;
+          const breath = 0.5 + 0.5 * Math.sin(t * 1.6); // 0..1
+
+          // halo breathes in opacity + size — the "alive" pulse
+          if (map.getLayer("plants-glow")) {
+            map.setPaintProperty("plants-glow", "circle-opacity", 0.26 + 0.22 * breath);
+            map.setPaintProperty("plants-glow", "circle-radius", ["*", GLOW_RADIUS, 0.92 + 0.16 * breath] as any);
+          }
+
+          // expanding ring radiates out from each node and fades (~3s loop)
+          const p = (t % 3) / 3; // 0..1
+          if (map.getLayer("plants-pulse")) {
+            map.setPaintProperty("plants-pulse", "circle-radius", ["*", CORE_RADIUS, 1 + 1.9 * p] as any);
+            map.setPaintProperty("plants-pulse", "circle-stroke-opacity", 0.5 * Math.pow(1 - p, 1.5));
+          }
+
+          // march the dash along the 500 kV backbone → current flowing
+          const step = Math.floor(now / 55) % DASH_SEQ.length;
+          if (step !== dashStep && map.getLayer("line-500-flow")) {
+            map.setPaintProperty("line-500-flow", "line-dasharray", DASH_SEQ[step]);
+            dashStep = step;
+          }
+          // 220 kV current — slower march so it reads as a distinct artery
+          const step220 = Math.floor(now / 85) % DASH_SEQ.length;
+          if (step220 !== dashStep220 && map.getLayer("line-220-flow")) {
+            map.setPaintProperty("line-220-flow", "line-dasharray", DASH_SEQ[step220]);
+            dashStep220 = step220;
+          }
+
+          // the dense 132/66 kV networks just shimmer in opacity — a gentle
+          // sign of life, no marching dashes (which would crowd the map).
+          if (map.getLayer("line-132")) {
+            map.setPaintProperty("line-132", "line-opacity", 0.7 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.05)));
+          }
+          if (map.getLayer("line-66")) {
+            map.setPaintProperty("line-66", "line-opacity", 0.7 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.4 + 2)));
+          }
+
+          raf = requestAnimationFrame(animate);
+        };
+        raf = requestAnimationFrame(animate);
+      }
+    });
+
+    return () => {
+      clearTimeout(failTimer);
+      if (raf) cancelAnimationFrame(raf);
+      ro.disconnect();
+      map.remove();
+      mapRef.current = null;
+      loadedRef.current = false;
+    };
+  }, [onSelect]);
+
+  // react to layer toggles; lazy-load MV GeoJSON on first enable
+  useEffect(() => {
+    const map = mapRef.current;
+    if (
+      layers.mv &&
+      map &&
+      loadedRef.current &&
+      !mvLoadedRef.current &&
+      !mvLoadingRef.current
+    ) {
+      mvLoadingRef.current = true;
+      fetch("/data/mv.geojson")
+        .then((r) => r.json())
+        .then((data) => {
+          if (mapRef.current !== map) return; // map was replaced
+          map.addSource("mv-lines-src", { type: "geojson", data });
+          map.addLayer(
+            {
+              id: "mv-lines",
+              type: "line",
+              source: "mv-lines-src",
+              layout: { "line-cap": "butt", "line-join": "bevel" },
+              paint: {
+                "line-color": "#A082D2",
+                "line-opacity": 0.28,
+                "line-width": 0.45,
+              },
+            },
+            "line-unknown" // insert beneath all HV layers
+          );
+          mvLoadedRef.current = true;
+          mvLoadingRef.current = false;
+          applyVisibility();
+        })
+        .catch(() => {
+          mvLoadingRef.current = false;
+        });
+    }
+    applyVisibility();
+  }, [layers]);
+
+  return (
+    <>
+      <div
+        ref={containerRef}
+        // Inline styles so MapLibre's own `.maplibregl-map { position: relative }`
+        // can't override them and collapse the container to 0 height.
+        style={{ position: "absolute", inset: 0 }}
+        role="application"
+        aria-label="Interactive map of Pakistan's electricity grid"
+      />
+      {status !== "ready" && (
+        <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center px-6 text-center">
+          {status === "loading" ? (
+            <span className="flex items-center gap-2 text-sm text-muted">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Initializing map…
+            </span>
+          ) : (
+            <span className="flex items-center gap-2 text-sm text-muted">
+              <AlertTriangle className="h-4 w-4 text-warn" />
+              Map couldn&apos;t load. Check your internet connection, then reload.
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
