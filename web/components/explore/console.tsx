@@ -46,12 +46,19 @@ const VIEWS = [
 type ViewId = (typeof VIEWS)[number]["id"];
 
 const LAYERS = [
-  { id: "plants", label: "Power plants", swatch: "#E8A13C", count: 231 },
-  { id: "500", label: "500 kV lines", swatch: "#B23A2E", count: 223 },
-  { id: "220", label: "220 kV lines", swatch: "#C47E25", count: 299 },
-  { id: "132", label: "132 kV lines", swatch: "#5E7C8E", count: 1388 },
-  { id: "66", label: "66 kV lines", swatch: "#6F8F6A", count: 123 },
-  { id: "unknown", label: "Other / unlabelled", swatch: "#B6AE9C", count: 1891 },
+  { id: "plants", label: "Power plants", swatch: "#E8A13C", count: 231, estimated: false },
+  { id: "500", label: "500 kV lines", swatch: "#B23A2E", count: 223, estimated: false },
+  { id: "220", label: "220 kV lines", swatch: "#C47E25", count: 299, estimated: false },
+  { id: "132", label: "132 kV lines", swatch: "#5E7C8E", count: 1388, estimated: false },
+  { id: "66", label: "66 kV lines", swatch: "#6F8F6A", count: 123, estimated: false },
+  { id: "unknown", label: "Other / unlabelled", swatch: "#B6AE9C", count: 1891, estimated: false },
+  {
+    id: "mv",
+    label: "Est. distribution (gridfinder, modeled)",
+    swatch: "#A082D2",
+    count: 78086,
+    estimated: true,
+  },
 ];
 
 const SCENARIO_TOOLS = [
@@ -82,6 +89,7 @@ export function ExploreConsole() {
     "132": true,
     "66": false,
     unknown: false,
+    mv: false,
   });
 
   const toggle = (id: string) =>
@@ -375,16 +383,24 @@ export function ExploreConsole() {
               {LAYERS.filter((l) => layers[l.id]).map((l) => (
                 <li key={l.id} className="flex items-center gap-2.5">
                   <span
-                    className="h-2.5 w-2.5 rounded-full"
+                    className={`h-2.5 w-2.5 rounded-full ${l.estimated ? "opacity-40" : ""}`}
                     style={{ backgroundColor: l.swatch }}
                   />
-                  {l.label}
+                  <span className={l.estimated ? "text-faint" : ""}>{l.label}</span>
                 </li>
               ))}
               {LAYERS.every((l) => !layers[l.id]) && (
                 <li className="text-xs text-faint">All layers hidden.</li>
               )}
             </ul>
+            {layers.mv && (
+              <p className="mt-3 rounded-md border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-relaxed text-faint">
+                Modeled/predicted medium-voltage lines from satellite + population
+                data (gridfinder, ~75% global accuracy; the source flags Pakistan
+                as a weak case). Not measured infrastructure. Shown for spatial
+                density only; excluded from all balance/scenario calculations.
+              </p>
+            )}
           </section>
         </aside>
       </div>

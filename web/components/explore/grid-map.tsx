@@ -82,6 +82,8 @@ export function GridMap({ layers, onSelect }: Props) {
   const loadedRef = useRef(false);
   const layersRef = useRef(layers);
   layersRef.current = layers;
+  const mvLoadedRef = useRef(false);
+  const mvLoadingRef = useRef(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   function applyVisibility() {
@@ -92,6 +94,7 @@ export function GridMap({ layers, onSelect }: Props) {
       if (map.getLayer(id))
         map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     };
+    set("mv-lines", !!cur.mv);
     set("plants-core", !!cur.plants);
     set("plants-glow", !!cur.plants);
     set("plants-pulse", !!cur.plants);
@@ -366,8 +369,44 @@ export function GridMap({ layers, onSelect }: Props) {
     };
   }, [onSelect]);
 
-  // react to layer toggles
+  // react to layer toggles; lazy-load MV GeoJSON on first enable
   useEffect(() => {
+    const map = mapRef.current;
+    if (
+      layers.mv &&
+      map &&
+      loadedRef.current &&
+      !mvLoadedRef.current &&
+      !mvLoadingRef.current
+    ) {
+      mvLoadingRef.current = true;
+      fetch("/data/mv.geojson")
+        .then((r) => r.json())
+        .then((data) => {
+          if (mapRef.current !== map) return; // map was replaced
+          map.addSource("mv-lines-src", { type: "geojson", data });
+          map.addLayer(
+            {
+              id: "mv-lines",
+              type: "line",
+              source: "mv-lines-src",
+              layout: { "line-cap": "butt", "line-join": "bevel" },
+              paint: {
+                "line-color": "#A082D2",
+                "line-opacity": 0.28,
+                "line-width": 0.45,
+              },
+            },
+            "line-unknown" // insert beneath all HV layers
+          );
+          mvLoadedRef.current = true;
+          mvLoadingRef.current = false;
+          applyVisibility();
+        })
+        .catch(() => {
+          mvLoadingRef.current = false;
+        });
+    }
     applyVisibility();
   }, [layers]);
 
