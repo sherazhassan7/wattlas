@@ -1,0 +1,687 @@
+"""
+regional_balance.py — Step 9b: Province-level zonal energy balance + scenario engine
+
+REFRAME (replaces Step 9 component-based model)
+-----------------------------------------------
+The 360 OSM graph components are a DATA ARTIFACT — missing lines in the OSM export,
+not real electrical islands. Pakistan runs as ONE synchronous AC grid (NTDC backbone +
+K-Electric in Karachi, synchronized since 2009). Modeling balance per OSM component
+incorrectly stranded generation: Multan solar and Jhimpir wind showed "no backbone
+impact" only because they landed in disconnected graph fragments, not for any physical
+reason. This step corrects that.
+
+METHOD: ZONAL ENERGY BALANCE — two simultaneous views
+------------------------------------------------------
+For every scenario, two views are computed:
+
+  PROVINCE VIEW: Each province's own generation availability vs. its allocated share
+    of national demand. Does NOT assume inter-provincial transfer. Reveals which
+    provinces are structurally long or short on generation.
+
+  SYSTEM VIEW: National sum of all available generation vs. national demand total.
+    Explicitly labeled: "assumes Pakistan is one interconnected synchronous grid;
+    inter-provincial transfer is not power-flow-validated."
+
+WHAT THIS MODEL CANNOT SHOW
+----------------------------
+• Within-province line congestion — whether Ghazi-Barotha (KPK border) can deliver
+  to Lahore within Punjab requires AC power-flow with line impedances (Step 10).
+• Inter-provincial transfer limits — Guddu→Muzaffargarh 500 kV has finite capacity.
+  The System View assumes unconstrained transfer. This is an upper-bound assumption.
+• T&D losses: ~18% nationally (PER-2025 p.19) — not applied here.
+• Merit-order dispatch.
+
+PROVINCIAL DEMAND SHARES
+--------------------------
+Source: PTGM 2015 city-population spatial weights (272 cities, 43.3M people),
+assigned to provinces by coordinate. Labeled: "estimated — PTGM 2015 population proxy."
+Cross-check: K-Electric (Karachi, Sindh) peak FY24-25 medium scenario = 4,290 MW =
+14.2% of 30,150 MW national peak (IGCEP-2024 Table 4-7, measured). Our model's Sindh
+share will be higher than 14.2% because PTGM captures all of Sindh (not just Karachi),
+and because Karachi's large population doesn't translate linearly to per-MW demand.
+No DISCO-wise provincial GWh splits were available in our extracted data.
+
+AVAILABILITY FACTORS: same as Step 8 — all labeled as assumptions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+import numpy as np
+import pandas as pd
+
+# ══════════════════════════════════════════════════════════════════════════
+# CONSTANTS
+# ══════════════════════════════════════════════════════════════════════════
+
+PROVINCES = ["Punjab", "Sindh", "KPK", "Balochistan", "ICT", "AJK/GB"]
+
+DEMAND_SCENARIOS: dict[str, dict] = {
+    "peak": {
+        "mw":   30_150,
+        "label": "measured — NEPRA/Renewables First, PER-2025 p.36 (Aug-2024 actual peak, daytime)",
+        "time":  "summer daytime (Aug)",
+    },
+    "night_peak": {
+        "mw":   15_927,
+        "label": "measured — TSEP-2024 p.49 Table 5-8 (NTDC winter evening peak, Jan 2027)",
+        "time":  "winter evening ~20:00 (Jan)",
+    },
+    "average": {
+        "mw":   12_557,
+        "label": "measured — NEPRA SOIR FY24, 110,000 GWh ÷ 8,760 h (PER-2025 p.4)",
+        "time":  "annual average",
+    },
+}
+
+# Per-fuel availability factors — all ASSUMPTIONS.
+# Sources: NEPRA SOIR-2024, IGCEP-2024 Annex B-5, PAEC annual reports.
+AVAIL: dict[str, dict[str, float]] = {
+    "peak": {
+        "gas": 0.60, "oil": 0.45, "coal": 0.70, "diesel": 0.45,
+        "nuclear": 0.85, "hydro": 0.55, "solar": 0.35, "wind": 0.22,
+        "biomass": 0.00, "oil;gas": 0.52, "gas;oil": 0.52,
+        "biomass;coal": 0.35, "unknown": 0.55,
+    },
+    "night_peak": {
+        "gas": 0.60, "oil": 0.45, "coal": 0.70, "diesel": 0.45,
+        "nuclear": 0.85, "hydro": 0.30, "solar": 0.00, "wind": 0.32,
+        "biomass": 0.40, "oil;gas": 0.52, "gas;oil": 0.52,
+        "biomass;coal": 0.50, "unknown": 0.55,
+    },
+    "average": {
+        "gas": 0.55, "oil": 0.40, "coal": 0.65, "diesel": 0.40,
+        "nuclear": 0.85, "hydro": 0.40, "solar": 0.20, "wind": 0.28,
+        "biomass": 0.35, "oil;gas": 0.48, "gas;oil": 0.48,
+        "biomass;coal": 0.40, "unknown": 0.55,
+    },
+}
+
+# KE measured anchor (from IGCEP-2024 Table 4-7, cited in pk_demand_reference.csv)
+KE_PEAK_FY2425_MW = 4_290   # measured; used as cross-check only, not in weighting
+KE_SOURCE = "IGCEP-2024 Table 4-7 — K-Electric FY24-25 medium scenario peak"
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# PROVINCE ASSIGNMENT
+# ══════════════════════════════════════════════════════════════════════════
+
+def province_label(lat: float, lon: float) -> str:
+    """
+    Rule-based province from coordinates. ~85-90% accurate for transmission assets.
+    Plants within ~30 km of provincial borders may be misclassified.
+    NOT derived from official administrative boundary shapefiles.
+
+    Calibrated against known locations:
+      Karachi (24.97, 66.93)  → Sindh ✓   Hub Power (24.91, 66.70) → Balochistan ✓
+      KANUPP  (24.85, 66.77)  → Sindh ✓   Bin Qasim (24.78, 67.36) → Sindh ✓
+      Multan  (30.25, 71.61)  → Punjab ✓   Tarbela  (34.09, 72.69) → KPK ✓
+      Mangla  (33.13, 73.64)  → AJK/GB ✓  Ghazi-Barotha (33.78, 72.26) → Punjab ✓
+      Guddu   (28.43, 69.70)  → Sindh ✓   Islamabad (33.48, 73.19) → ICT ✓
+      Quetta-area (30.28, 66.97) → Balochistan ✓  Dasu (35.27, 73.23) → KPK ✓
+    """
+    # AJK/GB: very high north or northeast
+    if lat > 35.5:
+        return "AJK/GB"
+    if lat > 33.0 and lon > 73.5:
+        return "AJK/GB"   # Mangla, Neelum-Jhelum, Gilgit
+    # KPK: high northwest and northeast face of mountains
+    if lat > 34.0 and 71.5 < lon < 74.0:
+        return "KPK"      # Tarbela, Swat, Malakand
+    if lat > 33.0 and lon < 72.0:
+        return "KPK"      # Peshawar, Mardan, DI Khan corridor
+    # ICT: small Islamabad federal pocket
+    if 33.3 < lat < 34.1 and 72.8 < lon < 73.4:
+        return "ICT"
+    # Balochistan: western plateau (Quetta, Mastung, Pishin, Loralai)
+    if lat > 30.0 and lon < 68.0:
+        return "Balochistan"
+    # KPK: western tribal belt / DI Khan at mid-latitude
+    if lat > 30.0 and lon < 70.0:
+        return "KPK"
+    # Punjab: broad central plains
+    if lat > 30.0:
+        return "Punjab"
+    # Mid-south (lat 27.5–30): Punjab/Sindh split near lon 70
+    if lat > 27.5:
+        if lon >= 70.0:
+            return "Punjab"    # Rahim Yar Khan, DG Khan belt
+        if lon >= 67.5:
+            return "Sindh"     # Ghotki, Sukkur, Guddu ✓
+        return "Balochistan"
+    # Coastal south (lat ≤ 27.5): Hub/Balochistan vs Karachi/Sindh split at lon ~66.72
+    if lon < 66.72:
+        return "Balochistan"   # Hub Power, China Power Hub ✓
+    return "Sindh"             # Karachi, KANUPP, Bin Qasim, Jhimpir ✓
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# DATA STRUCTURES
+# ══════════════════════════════════════════════════════════════════════════
+
+@dataclass
+class RegionalState:
+    plants_df:          pd.DataFrame   # with 'province' column added
+    province_gen:       pd.DataFrame   # index=province, cols=fuel nameplate sums
+    province_dem_share: dict           # province → fraction of national demand (sums to 1.0)
+    dem_share_source:   str            # provenance label for demand shares
+
+
+@dataclass
+class ScenarioResult:
+    action_desc:   str
+    scenario:      str
+    before_prov:   pd.DataFrame   # province-level before
+    after_prov:    pd.DataFrame   # province-level after
+    before_sys:    float          # system balance before
+    after_sys:     float          # system balance after
+    delta_sys:     float
+    narrative:     str
+    warnings:      list[str] = field(default_factory=list)
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# LOAD DATA
+# ══════════════════════════════════════════════════════════════════════════
+
+def load_regional_state(
+    plants_path  = "data/clean/plants_master.csv",
+    weights_path = "data/clean/pk_spatial_weights.csv",
+) -> RegionalState:
+    plants_df  = pd.read_csv(plants_path)
+    weights_df = pd.read_csv(weights_path)
+
+    # Assign province to every plant
+    plants_df = plants_df.copy()
+    plants_df["province"] = plants_df.apply(
+        lambda r: province_label(r["lat"], r["lon"])
+        if pd.notna(r["lat"]) and pd.notna(r["lon"]) else "unknown",
+        axis=1,
+    )
+
+    # Assign province to every demand-weight node (using lon/lat columns)
+    weights_df = weights_df.copy()
+    weights_df["province"] = weights_df.apply(
+        lambda r: province_label(r["latitude"], r["longitude"]), axis=1
+    )
+
+    # Provincial demand shares from PTGM spatial weights
+    prov_dem = weights_df.groupby("province")["demand_weight"].sum()
+    # Normalise (should already sum to 1.0, but floating-point safety)
+    prov_dem = prov_dem / prov_dem.sum()
+    # Ensure all six provinces appear, even if weight = 0
+    for p in PROVINCES:
+        if p not in prov_dem.index:
+            prov_dem[p] = 0.0
+
+    dem_share_source = (
+        "estimated — PTGM 2015 city-population proximity weights (272 cities, 43.3M people), "
+        "allocated to provinces by coordinate. Cross-check: KE Karachi peak FY24-25 = "
+        f"{KE_PEAK_FY2425_MW:,} MW = {KE_PEAK_FY2425_MW/DEMAND_SCENARIOS['peak']['mw']*100:.1f}% "
+        f"of national peak ({KE_SOURCE})."
+    )
+
+    # Pre-compute per-province nameplate capacity by fuel
+    valid = plants_df[plants_df["capacity_mw"].notna()].copy()
+    province_gen = (
+        valid.groupby(["province", "fuel"])["capacity_mw"]
+        .sum()
+        .unstack(fill_value=0.0)
+    )
+    # Ensure all provinces exist
+    for p in PROVINCES:
+        if p not in province_gen.index:
+            province_gen.loc[p] = 0.0
+
+    return RegionalState(
+        plants_df=plants_df,
+        province_gen=province_gen,
+        province_dem_share=prov_dem.to_dict(),
+        dem_share_source=dem_share_source,
+    )
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# CORE BALANCE COMPUTATION
+# ══════════════════════════════════════════════════════════════════════════
+
+def compute_regional_balance(
+    state: RegionalState,
+    scenario: str,
+    plants_override: Optional[pd.DataFrame] = None,
+    nat_mw_override: Optional[float] = None,
+    dem_share_override: Optional[dict] = None,
+) -> pd.DataFrame:
+    """
+    Returns DataFrame indexed by province with:
+      nameplate_mw, avail_mw, demand_mw, balance_mw, balance_pct, status
+    Plus a 'SYSTEM' row for the national total.
+    """
+    avail_d  = AVAIL[scenario]
+    nat_mw   = nat_mw_override if nat_mw_override is not None \
+               else DEMAND_SCENARIOS[scenario]["mw"]
+    dem_share = dem_share_override if dem_share_override is not None \
+                else state.province_dem_share
+
+    # Available gen per province
+    if plants_override is not None:
+        valid = plants_override[plants_override["capacity_mw"].notna()].copy()
+        pgen = (
+            valid.groupby(["province", "fuel"])["capacity_mw"]
+            .sum()
+            .unstack(fill_value=0.0)
+        )
+    else:
+        pgen = state.province_gen.copy()
+
+    rows = []
+    for prov in PROVINCES:
+        if prov in pgen.index:
+            prow = pgen.loc[prov]
+        else:
+            prow = pd.Series(dtype=float)
+
+        nameplate = prow.sum() if len(prow) else 0.0
+        avail = sum(
+            cap * avail_d.get(str(fuel).lower().strip(), avail_d["unknown"])
+            for fuel, cap in prow.items()
+            if cap > 0
+        )
+        dem = nat_mw * dem_share.get(prov, 0.0)
+        bal = avail - dem
+        rows.append({
+            "province":     prov,
+            "nameplate_mw": round(nameplate, 1),
+            "avail_mw":     round(avail, 1),
+            "demand_mw":    round(dem, 1),
+            "balance_mw":   round(bal, 1),
+            "balance_pct":  round(bal / dem * 100, 1) if dem > 0 else float("nan"),
+            "status":       "SURPLUS" if bal >= 0 else "DEFICIT",
+        })
+
+    df = pd.DataFrame(rows).set_index("province")
+
+    # System row
+    sys_bal = df["balance_mw"].sum()
+    sys_dem = df["demand_mw"].sum()
+    df.loc["SYSTEM"] = {
+        "nameplate_mw": round(df["nameplate_mw"].sum(), 1),
+        "avail_mw":     round(df["avail_mw"].sum(), 1),
+        "demand_mw":    round(sys_dem, 1),
+        "balance_mw":   round(sys_bal, 1),
+        "balance_pct":  round(sys_bal / sys_dem * 100, 1) if sys_dem > 0 else float("nan"),
+        "status":       "SURPLUS" if sys_bal >= 0 else "DEFICIT",
+    }
+    return df
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# SCENARIO ENGINE
+# ══════════════════════════════════════════════════════════════════════════
+
+def apply_regional_scenario(
+    state: RegionalState,
+    action: dict,
+    scenario: str = "peak",
+) -> ScenarioResult:
+    """
+    Apply one action to the regional model and return before/after.
+
+    action keys
+    -----------
+    ADD_PLANT   : fuel, capacity_mw, lat, lon, name (optional)
+    RETIRE_PLANT: plant_ref (name substring)
+    ADD_DEMAND  : demand_mw, plus one of: province (str) | lat+lon
+    """
+    warnings: list[str] = []
+    atype = action["type"]
+
+    before_df  = compute_regional_balance(state, scenario)
+    before_sys = before_df.loc["SYSTEM", "balance_mw"]
+
+    plants_mod     = state.plants_df.copy()
+    dem_share_mod  = dict(state.province_dem_share)
+    nat_override: Optional[float] = None
+    action_desc = ""
+
+    # ─────────────────────────────────────────────────────────────────────
+    if atype == "ADD_PLANT":
+        fuel   = str(action["fuel"]).lower().strip()
+        cap_mw = float(action["capacity_mw"])
+        lat    = float(action["lat"])
+        lon    = float(action["lon"])
+        name   = action.get("name", f"Proposed {cap_mw:.0f} MW {fuel}")
+        prov   = province_label(lat, lon)
+        af     = AVAIL[scenario].get(fuel, AVAIL[scenario]["unknown"])
+        avail  = cap_mw * af
+
+        action_desc = (
+            f"ADD_PLANT: {name} | fuel={fuel} | nameplate={cap_mw:.0f} MW "
+            f"| lat={lat}, lon={lon} → province={prov}"
+        )
+
+        if fuel == "solar" and scenario == "night_peak":
+            warnings.append(
+                f"Solar availability at night_peak = 0%. "
+                f"The {cap_mw:.0f} MW nameplate contributes 0 MW at "
+                f"{DEMAND_SCENARIOS[scenario]['time']}."
+            )
+        if avail == 0:
+            warnings.append(
+                f"Effective available MW = 0 (fuel='{fuel}', "
+                f"availability={af:.0%} at {scenario}). No balance change."
+            )
+
+        new_row = pd.DataFrame([{
+            "name": name, "capacity_mw": cap_mw, "fuel": fuel,
+            "lat": lat, "lon": lon, "province": prov,
+            "source": "scenario — hypothetical",
+        }])
+        plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
+
+    # ─────────────────────────────────────────────────────────────────────
+    elif atype == "RETIRE_PLANT":
+        ref  = action["plant_ref"]
+        mask = plants_mod["name"].fillna("").str.contains(ref, case=False, regex=False)
+        hits = plants_mod[mask]
+
+        if len(hits) == 0:
+            available = list(state.plants_df["name"].dropna().head(30))
+            raise ValueError(
+                f"No plant matching '{ref}'. "
+                f"Sample available names: {available}"
+            )
+        if len(hits) > 5:
+            raise ValueError(
+                f"'{ref}' matches {len(hits)} plants — be more specific.\n"
+                + hits[["name", "fuel", "capacity_mw"]].to_string()
+            )
+
+        prov = hits["province"].iloc[0] if "province" in hits.columns else "unknown"
+        total_cap = hits["capacity_mw"].sum(skipna=True)
+        af  = AVAIL[scenario].get(
+            str(hits["fuel"].iloc[0]).lower().strip(), AVAIL[scenario]["unknown"]
+        )
+        action_desc = (
+            f"RETIRE_PLANT: '{ref}' → {len(hits)} plant(s) | "
+            f"nameplate={total_cap:.0f} MW | province={prov}"
+        )
+        plants_mod = plants_mod[~mask].copy()
+
+    # ─────────────────────────────────────────────────────────────────────
+    elif atype == "ADD_DEMAND":
+        delta_mw = float(action["demand_mw"])
+
+        if "province" in action:
+            target_prov = action["province"]
+            if target_prov not in PROVINCES:
+                raise ValueError(
+                    f"Unknown province '{target_prov}'. Use one of: {PROVINCES}"
+                )
+            loc_desc = f"province={target_prov}"
+        elif "lat" in action and "lon" in action:
+            target_prov = province_label(float(action["lat"]), float(action["lon"]))
+            loc_desc    = f"lat={action['lat']}, lon={action['lon']} → {target_prov}"
+        else:
+            raise ValueError("ADD_DEMAND needs 'province' or 'lat'+'lon'.")
+
+        action_desc = f"ADD_DEMAND: +{delta_mw:.0f} MW at {loc_desc}"
+
+        old_nat = DEMAND_SCENARIOS[scenario]["mw"]
+        new_nat = old_nat + delta_mw
+        nat_override = new_nat
+
+        # Renormalize: existing provinces proportional to old_nat; new delta → target_prov
+        for p in dem_share_mod:
+            dem_share_mod[p] = dem_share_mod[p] * old_nat / new_nat
+        dem_share_mod[target_prov] = (
+            dem_share_mod.get(target_prov, 0.0) + delta_mw / new_nat
+        )
+
+    else:
+        raise ValueError(
+            f"Unknown action type '{atype}'. Use ADD_PLANT, RETIRE_PLANT, or ADD_DEMAND."
+        )
+
+    # ── After ─────────────────────────────────────────────────────────────
+    after_df = compute_regional_balance(
+        state, scenario,
+        plants_override=plants_mod,
+        nat_mw_override=nat_override,
+        dem_share_override=dem_share_mod,
+    )
+    after_sys = after_df.loc["SYSTEM", "balance_mw"]
+    delta_sys = after_sys - before_sys
+
+    # ── Narrative ─────────────────────────────────────────────────────────
+    sign = "improves" if delta_sys > 0 else "worsens"
+
+    if atype == "ADD_PLANT":
+        prov_b = before_df.loc[prov, "balance_mw"] if prov in before_df.index else 0.0
+        prov_a = after_df.loc[prov,  "balance_mw"] if prov  in after_df.index  else 0.0
+        narrative = (
+            f"Adding {cap_mw:.0f} MW {fuel} near ({lat}, {lon}) — assigned to {prov}. "
+            f"Availability factor ({scenario}): {af:.0%} → {avail:.0f} MW available. "
+            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
+            f"(Δ {delta_sys:+,.0f} MW). "
+            f"{prov} province: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
+        )
+        if fuel == "solar":
+            night_af = AVAIL["night_peak"]["solar"]
+            narrative += (
+                f" Note: at night_peak, solar contributes {night_af:.0%} of nameplate "
+                f"({cap_mw * night_af:.0f} MW)."
+            )
+
+    elif atype == "RETIRE_PLANT":
+        prov_b = before_df.loc[prov, "balance_mw"] if prov in before_df.index else 0.0
+        prov_a = after_df.loc[prov,  "balance_mw"] if prov  in after_df.index  else 0.0
+        narrative = (
+            f"Retiring '{ref}' ({total_cap:.0f} MW nameplate, {prov}). "
+            f"Available capacity removed: {total_cap * af:.0f} MW. "
+            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
+            f"(Δ {delta_sys:+,.0f} MW). "
+            f"{prov} province: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
+        )
+
+    else:
+        old_nat = DEMAND_SCENARIOS[scenario]["mw"]
+        narrative = (
+            f"Adding {delta_mw:.0f} MW demand at {loc_desc} "
+            f"(national total: {old_nat:,} → {nat_override:,.0f} MW). "
+            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
+            f"(Δ {delta_sys:+,.0f} MW)."
+        )
+
+    return ScenarioResult(
+        action_desc=action_desc,
+        scenario=scenario,
+        before_prov=before_df,
+        after_prov=after_df,
+        before_sys=before_sys,
+        after_sys=after_sys,
+        delta_sys=delta_sys,
+        narrative=narrative,
+        warnings=warnings,
+    )
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# PRETTY PRINTER
+# ══════════════════════════════════════════════════════════════════════════
+
+def print_result(res: ScenarioResult) -> None:
+    w = 70
+    print(f"\n{'═' * w}")
+    print(f"ACTION : {res.action_desc}")
+    print(f"CONTEXT: {res.scenario.upper()} — {DEMAND_SCENARIOS[res.scenario]['time']}")
+    print(f"{'═' * w}")
+    if res.warnings:
+        for warn in res.warnings:
+            print(f"  WARNING: {warn}")
+        print()
+
+    # Province table: before vs after
+    cols_b = ["avail_mw", "demand_mw", "balance_mw"]
+    before = res.before_prov[cols_b]
+    after  = res.after_prov[cols_b]
+
+    hdr = (f"  {'Province':<14}  {'Avail(MW)':>10}  {'Demand(MW)':>10}  "
+           f"{'Bal(MW)':>10}  │  {'Avail(MW)':>10}  {'Bal(MW)':>10}  {'Δ Bal':>9}  "
+           f"{'Status':<8}")
+    print(f"  {'— BEFORE —':^45}  │  {'— AFTER —':^30}  ")
+    print(hdr)
+    print("  " + "─" * (len(hdr) - 2))
+    for prov in list(PROVINCES) + ["SYSTEM"]:
+        if prov not in before.index:
+            continue
+        b_av = before.loc[prov, "avail_mw"]
+        b_dm = before.loc[prov, "demand_mw"]
+        b_bl = before.loc[prov, "balance_mw"]
+        a_av = after.loc[prov,  "avail_mw"]
+        a_dm = after.loc[prov,  "demand_mw"]
+        a_bl = after.loc[prov,  "balance_mw"]
+        delta = a_bl - b_bl
+        status = res.after_prov.loc[prov, "status"]
+        sep   = "═" if prov == "SYSTEM" else " "
+        flag  = "◄" if abs(delta) > 0.5 else " "
+        print(f"  {prov:<14}  {b_av:>10,.0f}  {b_dm:>10,.0f}  {b_bl:>+10,.0f}"
+              f"  │  {a_av:>10,.0f}  {a_bl:>+10,.0f}  {delta:>+8,.0f} {flag} {status}")
+
+    print(f"\n  SUMMARY: {res.narrative}")
+    print(f"\n  Labels — generation: measured (OpenGridPK nameplate MW)")
+    print(f"           avail factors: assumption (NEPRA SOIR-2024 / IGCEP-2024 refs)")
+    print(f"           demand share: estimated (PTGM 2015 population proxy)")
+    print(f"           SYSTEM view: assumes full national interconnection (not power-flow)")
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# MAIN — 3 DEMO SCENARIOS
+# ══════════════════════════════════════════════════════════════════════════
+
+def main():
+    print("Loading regional state…")
+    state = load_regional_state()
+
+    # ── Print province demand shares (provenance) ─────────────────────────
+    print("\n=== PROVINCIAL DEMAND SHARES (used throughout) ===")
+    nat_mw = DEMAND_SCENARIOS["peak"]["mw"]
+    for p in PROVINCES:
+        sh = state.province_dem_share.get(p, 0.0)
+        print(f"  {p:<15}: {sh*100:.1f}%  ({sh*nat_mw:,.0f} MW at peak)")
+    print(f"  Source: {state.dem_share_source}")
+    ke_share = KE_PEAK_FY2425_MW / nat_mw * 100
+    sindh_sh  = state.province_dem_share.get("Sindh", 0) * 100
+    print(f"\n  Cross-check — KE (Karachi only, Sindh): {ke_share:.1f}% measured vs "
+          f"Sindh PTGM total {sindh_sh:.1f}%. Difference = non-Karachi Sindh demand "
+          f"(HESCO/SEPCO) plus PTGM population-demand ratio effect.")
+
+    # ── Baseline ──────────────────────────────────────────────────────────
+    print("\n=== BASELINE (PEAK, 30,150 MW) ===")
+    base_df = compute_regional_balance(state, "peak")
+    cols = ["nameplate_mw", "avail_mw", "demand_mw", "balance_mw", "balance_pct", "status"]
+    print(base_df[cols].to_string())
+    print(f"\n  (Labels: gen=measured/OpenGridPK; avail=assumption; "
+          f"demand=estimated/PTGM; SYSTEM=assumes full interconnection)")
+
+    # ═════════════════════════════════════════════════════════════════════
+    # SCENARIO A: Add 500 MW solar near Multan
+    # ═════════════════════════════════════════════════════════════════════
+    solar_action = {
+        "type": "ADD_PLANT", "fuel": "solar", "capacity_mw": 500,
+        "lat": 30.19, "lon": 71.47, "name": "Proposed Multan Solar Park (500 MW)",
+    }
+    print(f"\n{'━'*70}")
+    print("SCENARIO A — Add 500 MW solar near Multan")
+    print("━"*70)
+
+    r_day   = apply_regional_scenario(state, solar_action, scenario="peak")
+    r_night = apply_regional_scenario(state, solar_action, scenario="night_peak")
+    print_result(r_day)
+
+    night_base = compute_regional_balance(state, "night_peak")
+    nb_sys  = night_base.loc["SYSTEM", "balance_mw"]
+    na_sys  = r_night.after_sys
+    print(f"\n  NIGHT-PEAK CONTRAST ({DEMAND_SCENARIOS['night_peak']['mw']:,} MW, Jan ~20:00):")
+    print(f"    Solar availability at night_peak = 0% — ZERO contribution.")
+    print(f"    System balance: {nb_sys:+,.0f} MW → {na_sys:+,.0f} MW (unchanged)")
+    print(f"    Multan solar addresses summer-daytime peak ONLY.")
+    print(f"    To cover night deficit, pair with battery storage or flexible thermal.")
+
+    # ═════════════════════════════════════════════════════════════════════
+    # SCENARIO B: Retire Bin Qasim Power Plant (gas, 2,355 MW, Karachi → Sindh)
+    # ═════════════════════════════════════════════════════════════════════
+    retire_action = {"type": "RETIRE_PLANT", "plant_ref": "Bin Qasim"}
+
+    print(f"\n{'━'*70}")
+    print("SCENARIO B — Retire Bin Qasim Power Plant (gas, 2,355 MW, Karachi/Sindh)")
+    print("━"*70)
+    hit = state.plants_df[
+        state.plants_df["name"].str.contains("Bin Qasim", case=False, na=False)
+    ]
+    af_gas = AVAIL["peak"]["gas"]
+    print(f"  Plant: {hit[['name','fuel','capacity_mw','province']].to_string(index=False)}")
+    print(f"  Available MW being removed (peak, gas {af_gas:.0%}): "
+          f"{hit['capacity_mw'].sum() * af_gas:,.0f} MW")
+
+    r_retire = apply_regional_scenario(state, retire_action, scenario="peak")
+    print_result(r_retire)
+
+    # ═════════════════════════════════════════════════════════════════════
+    # SCENARIO C: Add 1,000 MW wind near Jhimpir (Sindh)
+    # ═════════════════════════════════════════════════════════════════════
+    wind_action = {
+        "type": "ADD_PLANT", "fuel": "wind", "capacity_mw": 1_000,
+        "lat": 24.93, "lon": 67.73, "name": "Jhimpir Wind Extension (1,000 MW)",
+    }
+    print(f"\n{'━'*70}")
+    print("SCENARIO C — Add 1,000 MW wind near Jhimpir corridor (Sindh)")
+    print("━"*70)
+    print("  Jhimpir (lat 24.93, lon 67.73): Pakistan's primary wind corridor.")
+    print(f"  Existing Gharo/Jhimpir capacity ~600 MW. Province: Sindh.")
+
+    r_wind_peak = apply_regional_scenario(state, wind_action, scenario="peak")
+    r_wind_avg  = apply_regional_scenario(state, wind_action, scenario="average")
+    print_result(r_wind_peak)
+
+    avg_base = compute_regional_balance(state, "average")
+    av_bs = avg_base.loc["SYSTEM", "balance_mw"]
+    av_af = r_wind_avg.after_sys
+    wf_avg = AVAIL["average"]["wind"]
+    print(f"\n  AVERAGE CONTEXT: wind factor {wf_avg:.0%} → "
+          f"{1000*wf_avg:.0f} MW available. "
+          f"System: {av_bs:+,.0f} → {av_af:+,.0f} MW (Δ {av_af-av_bs:+,.0f} MW)")
+
+    # ═════════════════════════════════════════════════════════════════════
+    # COMPARISON TABLE
+    # ═════════════════════════════════════════════════════════════════════
+    base_sys = base_df.loc["SYSTEM", "balance_mw"]
+    print(f"\n{'═'*70}")
+    print("COMPARISON TABLE — system balance, all scenarios (peak unless noted)")
+    print(f"{'═'*70}")
+    print(f"  {'Scenario':<46} {'Sys balance':>12}  {'Δ vs baseline':>14}")
+    print(f"  {'-'*74}")
+    rows_tbl = [
+        ("Baseline (peak, 30,150 MW)",             base_sys,                0.0),
+        ("A1: +500 MW solar Multan   (day-peak)",  r_day.after_sys,         r_day.delta_sys),
+        ("A2: +500 MW solar Multan   (night)",     r_night.after_sys,       0.0),
+        ("B:  Retire Bin Qasim 2,355 MW gas",      r_retire.after_sys,      r_retire.delta_sys),
+        ("C1: +1,000 MW wind Jhimpir (peak)",      r_wind_peak.after_sys,   r_wind_peak.delta_sys),
+        ("C2: +1,000 MW wind Jhimpir (average)",   r_wind_avg.after_sys,    r_wind_avg.delta_sys),
+    ]
+    for label, bal, delta in rows_tbl:
+        note = "← baseline" if "Baseline" in label else (
+               "(unchanged — solar=0 at night)" if "night" in label else "")
+        print(f"  {label:<46} {bal:>+12,.0f}  {delta:>+13,.0f}  {note}")
+
+    print(f"\n  All figures: zonal energy balance (MW available vs MW demanded by province).")
+    print(f"  SYSTEM row assumes full national interconnection — Pakistan is one sync grid.")
+    print(f"  Does NOT show: within-province line congestion, inter-provincial transfer")
+    print(f"  limits, T&D losses (~18% PER-2025), or merit-order dispatch. (Step 10: power-flow.)")
+    print(f"\nStep 9b complete.")
+
+
+if __name__ == "__main__":
+    main()
