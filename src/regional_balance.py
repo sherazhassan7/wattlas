@@ -103,6 +103,37 @@ AVAIL: dict[str, dict[str, float]] = {
 KE_PEAK_FY2425_MW = 4_290   # measured; used as cross-check only, not in weighting
 KE_SOURCE = "IGCEP-2024 Table 4-7 — K-Electric FY24-25 medium scenario peak"
 
+# ── Temperature-demand sensitivity ────────────────────────────────────────────
+# Source: Bangladesh hourly electricity data (bd_demand_weather_ml.csv, 88,046 obs, 2015-2025).
+# Method: demand binned by 1°C intervals, linear regression on bin averages in 26-40°C range.
+#   R² = 0.906 on 15 bin-mean points. Raw hourly R² is ~0.04 (diurnal/seasonal noise swamps
+#   the temperature signal in raw data — bin-averaging first isolates the temperature effect).
+# Scaling: Bangladesh slope × (PK_scenario_demand / BD_at_reference_temp).
+# LABEL: Bangladesh proxy — not measured Pakistani temperature response.
+#   Pakistan AC penetration, building stock, and industrial mix differ from Bangladesh.
+#   Uncertainty is high; treat as a directional indicator, not a precise forecast.
+TEMP_SENSITIVITY: dict = {
+    "slope_bd_mwpc":   435.4,    # MW/°C at Bangladesh scale (26-40°C range, bin means)
+    "r2_bin_means":    0.906,    # R² on 15 bin-mean points (NOT on 88k raw observations)
+    "n_obs":           88_046,   # raw observations (context only)
+    "source":          "bd_demand_weather_ml.csv — Bangladesh hourly load + weather, 2015-2025",
+}
+
+# Reference temperature for each scenario: the scenario's measured demand corresponds to ~this temp.
+# peak = Aug daytime Pakistan (Punjab reaches 38-42°C); average = annual mean (~25°C).
+# night_peak is excluded — winter evening temperature-demand slope is ambiguous from this proxy
+# (below ~20°C the BD data shows a different regime; Pakistan heating demand is negligible anyway).
+SCENARIO_REF_TEMP: dict[str, float] = {
+    "peak":    40.0,   # Aug daytime peak — measured 30,150 MW
+    "average": 25.0,   # annual mean — measured 12,557 MW
+}
+
+# Bangladesh bin-average demand at each reference temperature (used for scaling denominator)
+BD_DEMAND_AT_REF: dict[str, float] = {
+    "peak":    15_346.0,   # BD mean demand when temp = 40°C (bin average)
+    "average":  8_521.0,   # BD mean demand when temp = 25°C (bin average)
+}
+
 
 # ══════════════════════════════════════════════════════════════════════════
 # PROVINCE ASSIGNMENT
@@ -314,7 +345,72 @@ def compute_regional_balance(
         "balance_pct":  round(sys_bal / sys_dem * 100, 1) if sys_dem > 0 else float("nan"),
         "status":       "SURPLUS" if sys_bal >= 0 else "DEFICIT",
     }
+
+    # ── Transfer step: distribute surplus to deficit provinces ────────────────
+    # Label: simplified proportional zonal transfer. Assumes unconstrained
+    # inter-provincial transmission (no line capacity limits, no T&D losses).
+    # Surplus provinces contribute proportionally to a pool; deficit provinces
+    # draw from that pool proportionally to their deficit share.
+    # This is NOT power-flow — it shows what COULD be delivered if the national
+    # grid were uncongested. Actual delivery depends on specific line ratings.
+    prov_only = df.loc[PROVINCES].copy()
+    surplus_mask = prov_only["balance_mw"] > 0
+    deficit_mask = prov_only["balance_mw"] < 0
+    total_surplus = prov_only.loc[surplus_mask, "balance_mw"].sum()
+    total_deficit  = prov_only.loc[deficit_mask, "balance_mw"].abs().sum()
+
+    df["transfer_mw"] = 0.0
+    if total_surplus > 0 and total_deficit > 0:
+        export_pool = min(total_surplus, total_deficit)
+        for p in PROVINCES:
+            b = df.loc[p, "balance_mw"]
+            if b > 0:
+                df.loc[p, "transfer_mw"] = round(-b / total_surplus * export_pool, 1)
+            elif b < 0:
+                df.loc[p, "transfer_mw"] = round(abs(b) / total_deficit * export_pool, 1)
+
+    df["delivered_balance_mw"] = (df["balance_mw"] + df["transfer_mw"]).round(1)
+    # SYSTEM: transfers cancel → delivered = local (conservation holds)
+    df.loc["SYSTEM", "transfer_mw"] = 0.0
+    df.loc["SYSTEM", "delivered_balance_mw"] = round(sys_bal, 1)
+
     return df
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# TEMPERATURE DEMAND DRIVER
+# ══════════════════════════════════════════════════════════════════════════
+
+def temp_demand_delta(scenario: str, temp_c: float) -> tuple[float, str]:
+    """
+    Estimate the demand change (MW) from a temperature departure for a given
+    scenario context. Returns (delta_mw, label).
+
+    delta_mw > 0 → hotter than reference → more demand
+    delta_mw = 0 if scenario not in SCENARIO_REF_TEMP (night_peak)
+
+    LABEL: Bangladesh proxy — see TEMP_SENSITIVITY for caveats.
+    """
+    if scenario not in SCENARIO_REF_TEMP:
+        return 0.0, (
+            "Temperature adjustment not applied to the night_peak scenario. "
+            "The winter evening temperature-demand relationship is ambiguous in the "
+            "Bangladesh proxy data and heating demand is negligible in Pakistan."
+        )
+    base_mw  = DEMAND_SCENARIOS[scenario]["mw"]
+    T_ref    = SCENARIO_REF_TEMP[scenario]
+    bd_ref   = BD_DEMAND_AT_REF[scenario]
+    scale    = base_mw / bd_ref
+    slope_pk = TEMP_SENSITIVITY["slope_bd_mwpc"] * scale
+    delta    = slope_pk * (temp_c - T_ref)
+    label = (
+        f"Bangladesh proxy: slope {TEMP_SENSITIVITY['slope_bd_mwpc']:.0f} MW/°C "
+        f"× scale {scale:.2f} (PK {base_mw:,} MW / BD {bd_ref:,.0f} MW at {T_ref}°C) "
+        f"= {slope_pk:,.0f} MW/°C. "
+        f"R² = {TEMP_SENSITIVITY['r2_bin_means']:.3f} (15 temperature-bin means). "
+        f"NOT measured Pakistani temperature response."
+    )
+    return round(delta, 0), label
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -325,6 +421,7 @@ def apply_regional_scenario(
     state: RegionalState,
     action: dict,
     scenario: str = "peak",
+    baseline_nat_mw: Optional[float] = None,
 ) -> ScenarioResult:
     """
     Apply one action to the regional model and return before/after.
@@ -334,16 +431,22 @@ def apply_regional_scenario(
     ADD_PLANT   : fuel, capacity_mw, lat, lon, name (optional)
     RETIRE_PLANT: plant_ref (name substring)
     ADD_DEMAND  : demand_mw, plus one of: province (str) | lat+lon
+
+    baseline_nat_mw: override the scenario's default national demand MW
+    (used for temperature-adjusted demand). None → use measured scenario value.
     """
     warnings: list[str] = []
     atype = action["type"]
 
-    before_df  = compute_regional_balance(state, scenario)
+    # Effective baseline demand — may be temperature-adjusted
+    eff_nat = baseline_nat_mw if baseline_nat_mw is not None else DEMAND_SCENARIOS[scenario]["mw"]
+
+    before_df  = compute_regional_balance(state, scenario, nat_mw_override=baseline_nat_mw)
     before_sys = before_df.loc["SYSTEM", "balance_mw"]
 
     plants_mod     = state.plants_df.copy()
     dem_share_mod  = dict(state.province_dem_share)
-    nat_override: Optional[float] = None
+    nat_override: Optional[float] = baseline_nat_mw  # carry temp adjustment through to after
     action_desc = ""
 
     # ─────────────────────────────────────────────────────────────────────
@@ -429,7 +532,7 @@ def apply_regional_scenario(
 
         action_desc = f"ADD_DEMAND: +{delta_mw:.0f} MW at {loc_desc}"
 
-        old_nat = DEMAND_SCENARIOS[scenario]["mw"]
+        old_nat = eff_nat          # may be temperature-adjusted baseline
         new_nat = old_nat + delta_mw
         nat_override = new_nat
 
@@ -458,15 +561,21 @@ def apply_regional_scenario(
     # ── Narrative ─────────────────────────────────────────────────────────
     sign = "improves" if delta_sys > 0 else "worsens"
 
+    def _delivered(df: pd.DataFrame, p: str) -> float:
+        if p not in df.index:
+            return 0.0
+        return df.loc[p, "delivered_balance_mw"] if "delivered_balance_mw" in df.columns \
+               else df.loc[p, "balance_mw"]
+
     if atype == "ADD_PLANT":
-        prov_b = before_df.loc[prov, "balance_mw"] if prov in before_df.index else 0.0
-        prov_a = after_df.loc[prov,  "balance_mw"] if prov  in after_df.index  else 0.0
+        prov_b = _delivered(before_df, prov)
+        prov_a = _delivered(after_df,  prov)
         narrative = (
             f"Adding {cap_mw:.0f} MW {fuel} near ({lat}, {lon}) — assigned to {prov}. "
             f"Availability factor ({scenario}): {af:.0%} → {avail:.0f} MW available. "
             f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
             f"(Δ {delta_sys:+,.0f} MW). "
-            f"{prov} province: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
+            f"{prov} delivered balance: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
         )
         if fuel == "solar":
             night_af = AVAIL["night_peak"]["solar"]
@@ -476,21 +585,31 @@ def apply_regional_scenario(
             )
 
     elif atype == "RETIRE_PLANT":
-        prov_b = before_df.loc[prov, "balance_mw"] if prov in before_df.index else 0.0
-        prov_a = after_df.loc[prov,  "balance_mw"] if prov  in after_df.index  else 0.0
+        prov_b = _delivered(before_df, prov)
+        prov_a = _delivered(after_df,  prov)
+        # Find which deficit provinces lose imports (their delivered balance worsens)
+        ripple = []
+        for rp in PROVINCES:
+            if rp == prov:
+                continue
+            rb = _delivered(before_df, rp)
+            ra = _delivered(after_df,  rp)
+            if abs(ra - rb) > 0.5:
+                ripple.append(f"{rp}: {rb:+,.0f} → {ra:+,.0f} MW (Δ {ra-rb:+,.0f})")
         narrative = (
             f"Retiring '{ref}' ({total_cap:.0f} MW nameplate, {prov}). "
             f"Available capacity removed: {total_cap * af:.0f} MW. "
             f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
             f"(Δ {delta_sys:+,.0f} MW). "
-            f"{prov} province: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
+            f"{prov} delivered balance: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
         )
+        if ripple:
+            narrative += " Transfer ripple → " + "; ".join(ripple) + "."
 
     else:
-        old_nat = DEMAND_SCENARIOS[scenario]["mw"]
         narrative = (
             f"Adding {delta_mw:.0f} MW demand at {loc_desc} "
-            f"(national total: {old_nat:,} → {nat_override:,.0f} MW). "
+            f"(national total: {old_nat:,.0f} → {nat_override:,.0f} MW). "
             f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
             f"(Δ {delta_sys:+,.0f} MW)."
         )

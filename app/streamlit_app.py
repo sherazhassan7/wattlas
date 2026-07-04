@@ -41,11 +41,14 @@ from regional_balance import (           # noqa: E402
     AVAIL,
     DEMAND_SCENARIOS,
     PROVINCES,
+    SCENARIO_REF_TEMP,
+    TEMP_SENSITIVITY,
     ScenarioResult,
     apply_regional_scenario,
     compute_regional_balance,
     load_regional_state,
     province_label,
+    temp_demand_delta,
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -315,10 +318,62 @@ elif action_type == "Raise demand":
         )
     action = {"type": "ADD_DEMAND", "demand_mw": delta_mw, "province": target_prov}
 
+# ── Temperature demand driver ─────────────────────────────────────────────────
+st.sidebar.markdown("---")
+st.sidebar.markdown("**Temperature driver (demand)**")
+
+_T_REF   = SCENARIO_REF_TEMP.get(scenario_ctx)          # None for night_peak
+_RANGES  = {"peak": (28, 48), "average": (15, 38)}
+_PRESETS = {"🌡 Heatwave 45°C": 45, "☀ Normal 40°C": 40, "🌧 Monsoon 32°C": 32}
+
+if _T_REF is not None:
+    preset_key = st.sidebar.radio(
+        "Quick preset", list(_PRESETS.keys()) + ["Custom"],
+        index=1, horizontal=True, label_visibility="collapsed",
+    )
+    T_range = _RANGES.get(scenario_ctx, (15, 48))
+    T_default = _PRESETS.get(preset_key, _T_REF)
+    temp_c = st.sidebar.slider(
+        "Ambient temperature (°C)",
+        min_value=T_range[0], max_value=T_range[1],
+        value=int(T_default), step=1,
+    )
+    temp_delta_mw, _temp_label = temp_demand_delta(scenario_ctx, float(temp_c))
+    temp_adjusted_demand = DEMAND_SCENARIOS[scenario_ctx]["mw"] + temp_delta_mw
+    baseline_nat_override: float | None = float(temp_adjusted_demand) if temp_delta_mw != 0 else None
+
+    if temp_delta_mw != 0:
+        _sign = "+" if temp_delta_mw > 0 else ""
+        st.sidebar.metric(
+            f"Demand at {temp_c}°C",
+            f"{temp_adjusted_demand:,.0f} MW",
+            delta=f"{_sign}{temp_delta_mw:,.0f} MW vs {_T_REF}°C ref",
+        )
+        st.sidebar.caption(
+            f"*Model estimate (Bangladesh proxy, not measured PK response). "
+            f"Slope {TEMP_SENSITIVITY['slope_bd_mwpc']:.0f} MW/°C × "
+            f"scale factor → {abs(temp_delta_mw / (temp_c - _T_REF)):,.0f} MW/°C. "
+            f"R² = {TEMP_SENSITIVITY['r2_bin_means']:.3f} on bin means.*"
+        )
+    else:
+        st.sidebar.caption(f"At reference temperature ({_T_REF}°C) — no demand adjustment.")
+        baseline_nat_override = None
+else:
+    st.sidebar.caption(
+        "Temperature driver not applied for night_peak — "
+        "winter evening temp-demand relationship is ambiguous from the Bangladesh proxy."
+    )
+    temp_c = 15
+    temp_delta_mw = 0.0
+    baseline_nat_override = None
+
 # ── Run / clear buttons ───────────────────────────────────────────────────────
 if st.sidebar.button("▶ Run scenario", type="primary", use_container_width=True):
     try:
-        result = apply_regional_scenario(state, action, scenario=scenario_ctx)
+        result = apply_regional_scenario(
+            state, action, scenario=scenario_ctx,
+            baseline_nat_mw=baseline_nat_override,
+        )
         st.session_state.scenario_result = result
         st.session_state.scenario_error  = None
     except Exception as exc:
@@ -407,6 +462,7 @@ if st.session_state.scenario_result is not None:
         st.warning(w)
 
     # System KPIs
+    _after_nat_mw = res.after_prov.loc["SYSTEM", "demand_mw"] if "SYSTEM" in res.after_prov.index else nat_mw
     sign_delta = "+" if res.delta_sys >= 0 else ""
     col_b, col_a, col_d = st.columns(3)
     col_b.metric(
@@ -421,16 +477,26 @@ if st.session_state.scenario_result is not None:
         help="National balance after applying the action.",
     )
     col_d.metric(
-        "National demand",
-        f"{nat_mw:,} MW",
+        "National demand (after)",
+        f"{_after_nat_mw:,.0f} MW",
         help=DEMAND_SCENARIOS[res.scenario]["label"],
     )
 
     # Narrative
     st.info(res.narrative)
 
-    # Province table
-    st.markdown("**Province-level balance — before → after**")
+    # Province table — shows both local and delivered (after transfer) balance
+    st.markdown(
+        "**Province-level balance — local (own generation vs own demand) "
+        "and delivered (after proportional inter-provincial transfer)**"
+    )
+    st.caption(
+        "Transfer model: simplified proportional zonal allocation — surplus provinces "
+        "supply deficit provinces proportionally. Assumes unconstrained national "
+        "interconnection (no line-capacity limits, no T&D losses). Not power-flow validated."
+    )
+
+    has_transfer = "transfer_mw" in res.before_prov.columns
 
     table_rows = []
     for prov in PROVINCES + ["SYSTEM"]:
@@ -438,16 +504,24 @@ if st.session_state.scenario_result is not None:
             continue
         b = res.before_prov.loc[prov]
         a = res.after_prov.loc[prov]
-        delta = round(a["balance_mw"] - b["balance_mw"], 1)
-        table_rows.append({
-            "Province":            prov,
-            "Avail before (MW)":   b["avail_mw"],
-            "Demand (MW)":         b["demand_mw"],
-            "Balance before (MW)": b["balance_mw"],
-            "Balance after (MW)":  a["balance_mw"],
-            "Δ balance (MW)":      delta,
-            "Status":              a["status"],
-        })
+        row: dict = {
+            "Province":         prov,
+            "Avail (MW)":       a["avail_mw"],
+            "Demand (MW)":      a["demand_mw"],
+            "Local bal before": b["balance_mw"],
+            "Local bal after":  a["balance_mw"],
+            "Δ local":          round(a["balance_mw"] - b["balance_mw"], 1),
+        }
+        if has_transfer:
+            row["Transfer (MW)"]    = a.get("transfer_mw", 0.0)
+            row["Deliv bal before"] = b.get("delivered_balance_mw", b["balance_mw"])
+            row["Deliv bal after"]  = a.get("delivered_balance_mw", a["balance_mw"])
+            row["Δ delivered"]      = round(
+                a.get("delivered_balance_mw", a["balance_mw"])
+                - b.get("delivered_balance_mw", b["balance_mw"]), 1
+            )
+        row["Status"] = a["status"]
+        table_rows.append(row)
 
     df_disp = pd.DataFrame(table_rows)
 
@@ -468,17 +542,29 @@ if st.session_state.scenario_result is not None:
         style = "font-weight: 700; border-top: 2px solid #ccc"
         return [style if row["Province"] == "SYSTEM" else ""] * len(row)
 
+    fmt: dict = {
+        "Avail (MW)":       "{:,.0f}",
+        "Demand (MW)":      "{:,.0f}",
+        "Local bal before": "{:+,.0f}",
+        "Local bal after":  "{:+,.0f}",
+        "Δ local":          "{:+,.0f}",
+    }
+    bal_cols = ["Local bal before", "Local bal after"]
+    delta_cols = ["Δ local"]
+
+    if has_transfer:
+        fmt["Transfer (MW)"]    = "{:+,.0f}"
+        fmt["Deliv bal before"] = "{:+,.0f}"
+        fmt["Deliv bal after"]  = "{:+,.0f}"
+        fmt["Δ delivered"]      = "{:+,.0f}"
+        bal_cols += ["Deliv bal before", "Deliv bal after"]
+        delta_cols.append("Δ delivered")
+
     styled = (
         df_disp.style
-        .format({
-            "Avail before (MW)":   "{:,.0f}",
-            "Demand (MW)":         "{:,.0f}",
-            "Balance before (MW)": "{:+,.0f}",
-            "Balance after (MW)":  "{:+,.0f}",
-            "Δ balance (MW)":      "{:+,.0f}",
-        })
-        .map(_col_balance, subset=["Balance before (MW)", "Balance after (MW)"])
-        .map(_col_delta, subset=["Δ balance (MW)"])
+        .format(fmt)
+        .map(_col_balance, subset=bal_cols)
+        .map(_col_delta, subset=delta_cols)
         .apply(_bold_system, axis=1)
     )
     st.dataframe(styled, use_container_width=True, hide_index=True)
@@ -487,7 +573,9 @@ if st.session_state.scenario_result is not None:
         "Labels: generation = **measured** (OpenGridPK nameplate MW)  ·  "
         "availability factors = **assumption** (NEPRA SOIR-2024 / IGCEP-2024 Annex B-5)  ·  "
         "demand shares = **estimated** (PTGM 2015 population proxy)  ·  "
-        "SYSTEM view assumes full national interconnection — not power-flow validated."
+        "demand scale = **measured** (NEPRA/NTDC)  ·  "
+        "demand shape/allocation = **estimated** (PTGM proxy)  ·  "
+        "transfer model = **simplified zonal** (proportional, unconstrained interconnection)."
     )
 
 # ─────────────────────────────────────────────────────────────────────────────
