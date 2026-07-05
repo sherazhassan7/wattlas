@@ -1,232 +1,232 @@
-name,capacity_mw,fuel,lat,lon,osm_id,source,nearest_node_id,snap_dist_km,in_largest_comp,snap_flagged
-Hub Power Plant,1292.0,oil,24.9064646,66.6953178,131600693,opengridpk,"(66.695, 24.907)",0.13,True,False
-Heavy Water Production Plant,50.0,nuclear,31.9927085,72.1989163,187976339,opengridpk,"(72.196, 31.998)",0.688,False,False
-Khushab Nuclear Complex,,nuclear,32.0203627,72.2063032,187976341,opengridpk,sub_187976351,0.366,False,False
-Habibullah Coastal Power Plant,155.0,gas,30.277901,66.9739306,239981847,opengridpk,sub_239981854,0.073,True,False
-Muzaffargarh Thermal Power Station,1350.0,oil,30.1075221,71.163822,245040712,opengridpk,"(71.163, 30.105)",0.333,True,False
-کوٹ ادو پاور پلانٹ,1600.0,oil;gas,30.4447199,70.9819945,245060385,opengridpk,"(70.979, 30.444)",0.275,False,False
-Bin Qasim Power Plant,2355.0,gas,24.7838703,67.3600052,245063536,opengridpk,"(67.36, 24.786)",0.255,True,False
-Ghazi-Barotha Hydropower Project,1450.0,hydro,33.7804674,72.2567554,245064843,opengridpk,"(72.258, 33.78)",0.083,True,False
-منگلا ہائیڈرو پاور پلانٹ,1070.0,hydro,33.1269941,73.6440628,245066467,opengridpk,"(73.645, 33.128)",0.08,False,False
-Guddu Thermal Power Station,1791.7,gas,28.4287188,69.6977994,245153797,opengridpk,"(69.696, 28.43)",0.168,True,False
-Power Station Rousch,450.0,gas,30.567212,72.1387224,245155348,opengridpk,sub_245155350,0.17,True,False
-TNB Liberty Daharki Power Plant,235.0,gas,28.0322996,69.636689,245252751,opengridpk,"(69.636, 28.033)",0.101,True,False
-Foundation Power Company,179.0,gas,27.9804254,69.6732645,245459808,opengridpk,"(69.673, 27.979)",0.117,True,False
-Engro Powergen Qadirpur Limited,227.0,gas,28.0261736,69.3654305,245464079,opengridpk,"(69.365, 28.025)",0.114,True,False
-Fauji Kabirwala Power Plant,157.0,gas,30.523781,71.9554069,245480070,opengridpk,sub_245480078,0.093,True,False
-Tapal Energy Power Plant,126.0,diesel,25.0001984,66.9069972,245536570,opengridpk,sub_245536571,0.08,False,False
-SITE Gas Turbine Power Station,107.312,gas,24.9129422,66.9905454,245537325,opengridpk,"(66.988, 24.913)",0.257,False,False
-Anoud Power Generation,12.0,oil,24.8464108,67.1318164,245548496,opengridpk,"(67.145, 24.848)",1.394,True,False
-Gul Ahmed Energy Oil Power Plant,136.0,oil,24.8499939,67.1464802,245548497,opengridpk,sub_245548506,0.042,True,False
-Korangi Town Gas Engine Power Station,107.312,gas,24.8485356,67.1455384,245548498,opengridpk,"(67.145, 24.848)",0.038,True,False
-Korangi Combined Cycle Power Plant,247.5,gas,24.786282,67.1375249,245548499,opengridpk,"(67.138, 24.785)",0.117,True,False
-Kotri CCGT Power Station,144.0,gas,25.3408832,68.2561214,245549821,opengridpk,"(68.257, 25.341)",0.107,True,False
-Lakhra Coal Power Plant,150.0,coal,25.703847,68.2832077,245550458,opengridpk,"(68.286, 25.704)",0.263,True,False
-Kohinoor Energy Power Plant,131.44,oil,31.2631457,74.1889921,245849156,opengridpk,"(74.188, 31.262)",0.107,True,False
-Saba Power Plant,134.0,oil,31.7326248,73.8753244,245890006,opengridpk,sub_245890035,0.139,True,False
-اٹلس پاور پلانٹ,213.856,oil,31.678919,74.0837791,245890007,opengridpk,"(74.084, 31.679)",0.021,True,False
-Faisalabad GTPS Power Station,144.0,gas,31.445278,73.1339098,245892719,opengridpk,sub_245892724,0.178,True,False
-Attock Gen Limited - Power Plant,165.0,oil,33.5563187,73.0737028,245895948,opengridpk,sub_245895949,0.216,False,False
-Orient Power Balloki Power Plant,225.0,gas,31.1882351,73.8897811,250579325,opengridpk,sub_250579344,0.134,True,False
-نشاط پاور لمیٹڈ,200.0,oil,31.1227046,73.9029424,250579332,opengridpk,sub_389015182,0.24,True,False
-Sharif Medical Hospital,,solar,31.3361092,74.1985051,291545416,opengridpk,sub_245851253,6.207,False,True
-Atlas Honda Limited,,solar,31.6806066,74.0893648,333722436,opengridpk,"(74.086, 31.681)",0.338,True,False
-Chamsa Nuclear Power Complex,1228.0,nuclear,32.3870599,71.466973,386839399,opengridpk,"(71.466, 32.392)",0.531,True,False
-Halmore Power,225.0,gas,31.633447,73.870374,387313396,opengridpk,sub_1203015246,0.114,False,False
-Hubco Narowal Power Plant,225.0,oil,32.058824,74.7807289,389008005,opengridpk,sub_1204052570,0.092,True,False
-Lalpir & PakGen Power Plant,727.0,oil,30.1728819,70.9938237,389011727,opengridpk,sub_486979093,0.103,True,False
-Sahiwal Saif Power Limited Power Plant,225.0,gas,30.6963284,73.2605578,389013350,opengridpk,sub_934287267,0.083,True,False
-Quaid-e-Azam Solar Power,100.0,solar,29.3186846,71.8239893,389519829,opengridpk,"(71.831, 29.315)",0.806,False,False
-Warsak Hydropower Station,242.96,hydro,34.16362,71.3597938,389552302,opengridpk,"(71.36, 34.164)",0.049,True,False
-P G,,hydro,34.5188893,71.9189579,394234260,opengridpk,sub_446374771,0.121,True,False
-Hydel Station Ph-III Basho,0.5,hydro,35.4720563,75.3595954,399234566,opengridpk,sub_944823978,31.918,False,True
-Power Station,,hydro,36.3057372,74.7393223,400359189,opengridpk,"(74.285, 36.091)",47.48,False,True
-Hydel Station Phase-I Khyber Gojal,0.4,hydro,36.5861696,74.78093,400911147,opengridpk,"(74.285, 36.091)",70.964,False,True
-Skardu Power House IV,,hydro,35.2745453,75.6198754,401410905,opengridpk,"(75.627, 35.287)",1.51,False,False
-KANUPP 2&3,2034.0,nuclear,24.8518147,66.7749905,403601261,opengridpk,sub_1036791832,0.402,False,False
-Jinnah Power House,96.0,hydro,32.9225418,71.5134985,423657417,opengridpk,"(71.512, 32.923)",0.143,True,False
-Faisalabad Liberty Power Tech Power Plant,202.0,oil,31.6986871,73.2098927,446624862,opengridpk,"(73.21, 31.697)",0.147,True,False
-Kia,,solar,24.8549425,67.2448167,449539129,opengridpk,"(67.22, 24.837)",3.15,True,False
-Port Qasim Coal Power Plant,1320.0,coal,24.7841633,67.3701561,452185211,opengridpk,sub_1204056862,0.345,True,False
-Machai Power Plant 2.6 MV,,hydro,34.4202477,72.0455044,515307623,opengridpk,sub_1201766701,6.22,True,True
-رسول ہائیڈرو پاور پلانٹ,22.0,hydro,32.6935108,73.562302,547967423,opengridpk,"(73.562, 32.693)",0.078,True,False
-Sahiwal Coal Power Plant,1320.0,coal,30.7155947,73.2355528,548393895,opengridpk,"(73.24, 30.715)",0.475,True,False
-Plutonium Production 2 & 3,,nuclear,32.0090601,72.1720057,582056234,opengridpk,sub_187976358,0.217,False,False
-Sindh Nooriabad Power Plant,104.2,gas,25.1292639,67.8140504,595218418,opengridpk,sub_595218419,0.102,False,False
-Appolo Solar Development,100.0,solar,29.3125813,71.8391334,596123515,opengridpk,sub_596123535,0.718,True,False
-Crest Energy,100.0,solar,29.3014968,71.8209483,596123516,opengridpk,"(71.823, 29.3)",0.247,True,False
-Best Green Energy,100.0,solar,29.3010296,71.8357895,596123517,opengridpk,sub_596123566,0.365,True,False
-Khushab Coal-Fired Thermal Power Plant,50.0,coal,31.9897196,72.1671895,596256453,opengridpk,"(72.169, 31.99)",0.208,False,False
-Plutonium Production 4,50.0,nuclear,32.0013575,72.1721557,596256457,opengridpk,"(72.173, 32.003)",0.234,False,False
-Shoghore Hydro Electric Power Station,,hydro,36.0211598,71.7650978,624067847,opengridpk,"(71.949, 35.948)",18.479,False,True
-Engro Thar Coal Power Project,660.0,coal,24.8134804,70.3954128,690319732,opengridpk,sub_1202683136,0.342,True,False
-MicroTech Industries,,solar,31.4245581,74.3532862,705031741,opengridpk,"(74.354, 31.444)",2.152,False,False
-UNIFORMERS Head Office,,solar,31.427932,74.3547751,705032744,opengridpk,"(74.354, 31.444)",1.777,False,False
-Allai Khwar Hydro Power,121.0,hydro,34.8463432,73.0006496,710499771,opengridpk,"(73.001, 34.846)",0.009,False,False
-CSD Department,,solar,31.4679803,74.3529232,718280829,opengridpk,sub_1375052466,1.524,False,False
-Workshop (Packages Ltd.,,solar,31.4673771,74.3519783,718280830,opengridpk,sub_1375052466,1.452,False,False
-Packages Mall,,solar,31.4712443,74.3559297,778472693,opengridpk,sub_1375052466,1.926,False,False
-Shams Textile Mills Unit # 2,,solar,31.5892978,73.5481453,788255165,opengridpk,"(73.491, 31.581)",5.51,True,True
-Shams Textile Mills Unit # 3,,solar,31.5900698,73.5489574,788255166,opengridpk,"(73.491, 31.581)",5.6,True,True
-Crescent Power Tech Ltd.,27.0,oil,31.591332,73.5491204,788255167,opengridpk,"(73.491, 31.581)",5.641,True,True
-Weaving Shed,,solar,31.5898582,73.5437465,795917922,opengridpk,"(73.491, 31.581)",5.109,True,True
-Spinning Shed,,solar,31.5900719,73.5446302,795917923,opengridpk,"(73.491, 31.581)",5.196,True,True
-نندی پور تھرمل پاور پروجیکٹ,565.65,gas,32.2440699,74.2692245,796674823,opengridpk,"(74.269, 32.24)",0.404,True,False
-Riaz Textile Mills Ltd,,solar,31.5909196,73.8022524,802145409,opengridpk,"(73.794, 31.588)",0.835,False,False
-Riaz Textile Mills Ltd,,solar,31.5913513,73.8012761,802145410,opengridpk,"(73.794, 31.588)",0.77,False,False
-Riaz Textile Mills Ltd,,solar,31.5912485,73.7999859,802145411,opengridpk,"(73.794, 31.588)",0.657,False,False
-Diamond Fabrics Limited,,solar,31.5858895,73.7931517,802145429,opengridpk,sub_560156662,0.243,False,False
-Diamond Fabrics Limited,,solar,31.5864231,73.7908423,802145430,opengridpk,sub_560156662,0.302,False,False
-Sapphire Fibres Ltd Unit No.03,,solar,31.5862539,73.788848,802145452,opengridpk,sub_560156662,0.475,False,False
-Fatima Spinning & Weaving Mills Ltd,,solar,30.0983216,71.2001135,803000063,opengridpk,"(71.2, 30.108)",1.081,True,False
-Rana Denim,,solar,31.571463,73.4470529,815490166,opengridpk,"(73.491, 31.581)",4.317,True,False
-CBL,,solar,31.884116,73.3690039,816211749,opengridpk,"(73.248, 31.88)",11.484,False,True
-CBL,,solar,31.884646,73.369061,816211750,opengridpk,"(73.248, 31.88)",11.492,False,True
-CBL,,solar,31.8840095,73.3678995,816211751,opengridpk,"(73.248, 31.88)",11.379,False,True
-Marala Hydropower Project,7.0,hydro,32.660165,74.4748626,846893108,opengridpk,sub_1374462989,1.138,True,False
-Jari power house,,hydro,33.109823,73.8388249,851198308,opengridpk,sub_560880094,5.562,False,True
-Bong Escape Hydropower Project,84.0,hydro,33.0887705,73.7133842,851251211,opengridpk,"(73.718, 33.111)",2.502,False,False
-Neelum-Jhelum Hydropower Station,969.0,hydro,34.1962187,73.5105837,851934292,opengridpk,sub_851931431,0.265,True,False
-Patrind Hydropower Plant,150.0,hydro,34.3345342,73.4512574,851936991,opengridpk,"(73.453, 34.335)",0.171,False,False
-Kurram Garhi Hydropower Plant,4.0,hydro,33.0175672,70.5658429,857630244,opengridpk,"(70.567, 32.967)",5.577,False,True
-Chashma Barrage Hydro,184.0,hydro,32.4356026,71.3693762,857637599,opengridpk,"(71.372, 32.435)",0.292,True,False
-Gulpur Hydropower Plant,102.0,hydro,33.4553904,73.8676537,857756283,opengridpk,"(73.864, 33.455)",0.39,False,False
-China Power Hub Power Plant,1320.0,coal,24.918719,66.6870301,859896499,opengridpk,"(66.689, 24.913)",0.695,True,False
-Thar Block I Power Plant,1320.0,coal,24.7114171,70.30198,859911854,opengridpk,"(70.301, 24.713)",0.166,True,False
-Thar Energy Limited (TEL),330.0,coal,24.8063065,70.4020245,859927477,opengridpk,sub_1202683130,0.336,True,False
-ThalNova Power Thar Limited,330.0,coal,24.8167792,70.3921896,859927478,opengridpk,sub_1202683131,0.335,True,False
-Haveli Bahadur Shah Power Plant,1230.0,gas,31.1263479,72.190443,863128989,opengridpk,sub_1203153914,0.184,True,False
-Jhang Trimmu Punjab Thermal Power Plant,1263.0,gas,31.1151158,72.1880958,863128990,opengridpk,sub_1085101706,0.489,True,False
-Trimmu Hydropower Project,19.2,hydro,31.1466785,72.1397987,863137703,opengridpk,"(72.189, 31.124)",5.316,True,True
-,1223.0,gas,31.0366769,73.9274202,864698074,opengridpk,sub_1190495547,0.238,True,False
-Chichoki Malliyan Hydel Power Station,,hydro,31.7945142,74.115008,865774080,opengridpk,sub_560113356,0.048,True,False
-Golen Gol Hydropower Project,108.0,hydro,35.9501168,71.9579552,881672417,opengridpk,"(71.957, 35.95)",0.072,False,False
-Duber Khwar Hydroelectric Plant,130.0,hydro,35.105611,72.994581,881693901,opengridpk,"(72.994, 35.105)",0.119,False,False
-Kahn Khwar1 Hydro,100.0,hydro,34.8895817,72.78679,881719957,opengridpk,sub_1203009033,0.062,False,False
-anolia hydropower project,17.0,hydro,35.0459813,72.8936078,881741909,opengridpk,sub_881741914,0.06,False,False
-Gomal Zam Hydro Power Station,17.4,hydro,32.0992419,69.884997,883601235,opengridpk,sub_1275507227,33.088,True,True
-Solar park,,solar,26.1726958,67.4959684,899738321,opengridpk,"(67.848, 26.424)",44.814,True,True
-New Weaving Shed 3,,solar,31.5891066,73.5454631,919632756,opengridpk,"(73.491, 31.581)",5.255,True,True
-Sapphire Electric Power Plant,235.0,gas,31.7598881,74.0351908,925270498,opengridpk,"(74.037, 31.76)",0.163,True,False
-Fatima Energy,120.0,biomass;coal,30.2953079,70.9679509,945312725,opengridpk,sub_1201766770,0.228,True,False
-Jamshoro Thermal Power Plant,880.0,gas;oil,25.4725327,68.2629754,961254236,opengridpk,"(68.266, 25.477)",0.629,True,False
-Skardu Power House II,,hydro,35.2633295,75.6361063,974579910,opengridpk,"(75.636, 35.263)",0.07,False,False
-Skardu Power Station I,17.36,hydro,35.2491139,75.6414654,974579911,opengridpk,"(75.636, 35.262)",1.565,False,False
-Harappa Solar,18.0,solar,30.5800189,72.897427,1002390901,opengridpk,sub_560118808,2.475,False,False
-بھکھی پاور پلانٹ,1230.9,gas,31.6033816,73.9053537,1018681707,opengridpk,sub_1203010419,0.205,True,False
-Karot Hydropower Project,720.0,hydro,33.5981521,73.6082853,1019215981,opengridpk,sub_1202999046,0.231,True,False
-Suki Kinari Hydropower Project,,hydro,34.8461288,73.5549573,1019507890,opengridpk,"(73.471, 34.666)",21.421,False,True
-Shadiwal Hydropower Plant,13.5,hydro,32.5106221,74.0099016,1032951647,opengridpk,"(74.046, 32.53)",4.04,True,False
-KAITU WEIR PROJECT,18.0,hydro,33.2077596,70.4767198,1037176426,opengridpk,"(70.545, 33.372)",19.318,False,True
-Powerhouse IV,18.4,hydro,33.2093627,70.4440688,1037191355,opengridpk,"(70.545, 33.372)",20.365,False,True
-Koto Hydro Power Project,40.8,hydro,34.8543866,71.8689491,1037200328,opengridpk,sub_1431679691,0.073,False,False
-Skardu Power House III,,hydro,35.2736903,75.6283524,1039702154,opengridpk,"(75.636, 35.263)",1.415,False,False
-Rajby Denim,,solar,24.8666979,67.237578,1083432831,opengridpk,"(67.22, 24.837)",3.694,True,False
-Zaman Textile Mills Ltd,,solar,24.8675963,67.2391284,1083432832,opengridpk,"(67.22, 24.837)",3.857,True,False
-Uch Power Plant,990.0,gas,28.5828462,68.1739655,1090884327,opengridpk,"(68.174, 28.581)",0.251,True,False
-Attock House Solar,1.0,solar,33.5586516,73.0836011,1107638388,opengridpk,"(73.076, 33.561)",0.75,False,False
-POL Office Solar,1.0,solar,33.5600349,73.0827247,1107638602,opengridpk,"(73.076, 33.561)",0.636,False,False
-Kamal Limited (Garments Division),,solar,31.392987,74.3250909,1125815272,opengridpk,"(74.332, 31.39)",0.747,True,False
-FECTO Solar Farm,,solar,33.6938162,72.8537723,1146104704,opengridpk,"(72.857, 33.695)",0.304,False,False
-Maple Leaf 40MW Power Plant,40.0,coal,32.9051288,71.611587,1147168711,opengridpk,sub_1374402070,0.883,False,False
-Hydel Station Ph-IV Kachura,2.0,hydro,35.4368533,75.4588777,1157849126,opengridpk,sub_944823978,22.653,False,True
-Fauji Cement Solar Power Plant,,solar,33.6922552,72.7227759,1190927721,opengridpk,"(72.711, 33.689)",1.183,False,False
-Chaubara Solar Farm,100.0,solar,30.8941275,71.5635467,1192549768,opengridpk,sub_1431754167,0.575,True,False
-نشاط چونیاں پاور لمٹیڈ,200.0,oil,31.1242018,73.9034262,1203834363,opengridpk,sub_389015182,0.196,True,False
-Solar Power Plant by Sami N Sami,,solar,34.0141774,71.5867399,1210931547,opengridpk,"(71.611, 34.016)",2.221,False,False
-AquaGen (Karsaz Powerplant),6.0,gas,24.8781889,67.1019166,1267313731,opengridpk,"(67.092, 24.905)",3.183,True,False
-Gircha Power House,,hydro,36.6479134,74.8469204,1278491868,opengridpk,"(74.285, 36.091)",80.032,False,True
-Amreli Steels Solar Power project,,solar,24.7961869,67.5060883,1278683722,opengridpk,sub_1430795425,0.78,True,False
-KANUPP-1,,nuclear,24.8450032,66.7889192,1293009002,opengridpk,"(66.79, 24.846)",0.146,False,False
-درال ڈیم,,hydro,35.2213036,72.5089953,1296530113,opengridpk,sub_1360204001,4.019,True,False
-Rawalpindi Rawalpindi District solar project I,6.6,solar,33.6144987,72.9778808,1310685321,opengridpk,"(72.973, 33.622)",0.968,True,False
-Soorty Enterprises,,solar,24.8717917,67.2647193,1353435851,opengridpk,"(67.284, 24.837)",4.35,False,False
-Soorty Enterprises,,solar,24.869991,67.262524,1353435852,opengridpk,"(67.284, 24.837)",4.281,False,False
-Daral Khwar Hydropower Project,36.6,hydro,35.1993005,72.5430143,1360204000,opengridpk,sub_1360204001,0.081,True,False
-Shaheed Benazirabad District solar project,,solar,26.560823,67.9898572,1374631689,opengridpk,"(67.965, 26.519)",5.302,True,True
-"Helios Power (Pvt.) Limited (Phase 3), Meridian Energy (Pvt.) Ltd (Phase 1), HND Energy (Pvt.) Limited (Phase 2), Scatec Sukkur solar farm",50.0,solar,27.4073571,69.0140626,1374632672,opengridpk,"(69.017, 27.409)",0.344,True,False
-Kasur District solar project,3.5,solar,31.256576,74.0118161,1374634071,opengridpk,"(73.998, 31.244)",1.933,True,False
-Pakistan Punjab solar project XV,,solar,31.3973863,74.3818335,1374634073,opengridpk,"(74.342, 31.393)",3.851,True,False
-Pakistan Punjab solar project XIV,1.14,solar,31.6857424,74.0885622,1374635133,opengridpk,"(74.085, 31.683)",0.454,True,False
-Pakistan Punjab solar project XIII,1.4,solar,31.5843598,73.1673306,1374636118,opengridpk,"(73.188, 31.558)",3.489,True,False
-Pakistan Punjab solar project VI,3.6,solar,31.8793479,73.3767897,1374636319,opengridpk,"(73.248, 31.88)",12.211,False,True
-Muzaffargarh solar project II,1.4,solar,30.0823571,71.1750103,1374639844,opengridpk,"(71.171, 30.086)",0.526,True,False
-Muzaffargarh solar project I,2.2,solar,30.0806577,71.2529335,1374640184,opengridpk,"(71.252, 30.085)",0.453,True,False
-Multan District solar project,1.1,solar,30.2539389,71.6143907,1374640402,opengridpk,"(71.615, 30.249)",0.504,True,False
-Pakistan Punjab solar project XII,1.4,solar,30.3767813,71.8824291,1374640613,opengridpk,"(71.877, 30.42)",4.83,True,False
-Hub Hub District solar project,3.7,solar,25.052861,66.8696943,1374642207,opengridpk,"(66.853, 25.051)",1.679,False,False
-Quetta City Tehsil Quetta District solar project,3.3,solar,30.20146,67.0484367,1374642902,opengridpk,"(67.035, 30.185)",2.182,True,False
-Bahawalpur City Tehsil Bahawalpur District solar project,2.2,solar,29.3789264,71.7781073,1374643222,opengridpk,"(71.783, 29.398)",2.207,False,False
-Pakistan Punjab solar project X,1.7,solar,32.5338682,74.5647025,1374643575,opengridpk,"(74.542, 32.537)",2.14,True,False
-Pakistan Punjab solar project III,12.7,solar,32.9007046,71.6022187,1374644551,opengridpk,"(71.605, 32.899)",0.293,False,False
-Kohat Kohat District solar project,1.6,solar,33.5521248,71.440047,1374644724,opengridpk,"(71.481, 33.557)",3.892,False,False
-Kohat District solar project,5.4,solar,33.5416249,71.5391412,1374644996,opengridpk,"(71.525, 33.547)",1.464,False,False
-Dasu hydroelectric plant,2160.0,hydro,35.3201698,73.1983825,1374645274,opengridpk,"(73.234, 35.267)",6.684,False,True
-Pakistan Punjab solar project VIII,3.4,solar,32.7280998,72.8180748,1374646018,opengridpk,"(72.777, 32.72)",3.974,True,False
-Pakistan Punjab solar project IV,12.1,solar,32.7205766,72.9180193,1374646274,opengridpk,"(72.924, 32.724)",0.625,False,False
-Pakistan Punjab solar project XI,1.5,solar,33.0148858,72.9310454,1374646507,opengridpk,"(72.945, 33.05)",4.139,False,False
-Gujar Khan Rawalpindi District solar project,6.6,solar,33.2164887,73.2847551,1374646956,opengridpk,"(73.296, 33.245)",3.291,False,False
-Haripur District solar project I,13.3,solar,33.8339601,72.8300804,1374647810,opengridpk,"(72.829, 33.828)",0.627,True,False
-Haripur District solar project II,9.7,solar,33.853074,72.8744066,1374647994,opengridpk,"(72.902, 33.838)",3.055,False,False
-Gul Ahmed Textile Mills Lasani Unit,,solar,24.845338,67.2152849,1425404595,opengridpk,"(67.22, 24.837)",1.036,True,False
-Hydel Station Dumsum Phase-I,1.2,hydro,35.2004375,76.6017442,1435201434,opengridpk,"(76.179, 35.275)",39.565,False,True
-Hydel Station Tolti Phase-II,1.0,hydro,35.0232409,76.0953693,1435201435,opengridpk,"(76.177, 35.271)",28.612,False,True
-Hydel Station Dumsum Phase-II,,hydro,35.199481,76.5947817,1447288362,opengridpk,"(76.179, 35.275)",38.965,False,True
-Hydel Station Thalley Phase-II,2.0,hydro,35.2708463,76.177087,1447293522,opengridpk,"(76.177, 35.271)",0.013,False,False
-Hydel Station Phase-II Khyber Gojal,0.4,hydro,36.5711104,74.7903953,1447304108,opengridpk,"(74.285, 36.091)",70.223,False,True
-Jabori Hydropower Project,,hydro,34.5878076,73.2570532,1452905135,opengridpk,sub_1452905134,0.228,False,False
-Testay Hydral Power Station,0.32,hydro,35.6616335,75.8483327,1452996719,opengridpk,sub_944823978,46.346,False,True
-Hydel Station Misgar Gojal,0.18,hydro,36.81896,74.7136743,1454312396,opengridpk,sub_562750515,88.836,False,True
-Nalter Power House Ph-IV,18.0,hydro,36.1152252,74.2462881,1462378224,opengridpk,"(74.246, 36.115)",0.05,False,False
-Parri Power House,0.85,hydro,35.7762886,74.5647477,1462378229,opengridpk,"(74.368, 35.919)",23.831,False,True
-Naltar-V Hydropower,14.0,hydro,36.0881479,74.2690963,1462378230,opengridpk,"(74.27, 36.088)",0.05,False,False
-Gorkin Matiltan,,hydro,35.5173996,72.6264243,1473906242,opengridpk,sub_1360204001,36.196,True,True
-Renala,,hydro,30.8827662,73.5980827,1473910772,opengridpk,"(73.595, 30.851)",3.532,True,False
-Shahtaj,,biomass,32.5895354,73.4543297,1473911292,opengridpk,sub_1431728925,0.086,False,False
-Hydel Station Mendi Ph-II,2.0,hydro,35.5943053,75.2116731,1475260363,opengridpk,sub_944823978,51.014,False,True
-Hayaserai Power Grid Station,,hydro,34.9313189,71.8185507,1500313005,opengridpk,sub_1431679693,0.044,False,False
-Foundation Wind Energy 2,50.0,wind,24.571277,67.4614335,8395038,opengridpk,sub_596212746,0.287,True,False
-Tenaga Generasi Limited,49.5,wind,24.6088058,67.4295013,8395039,opengridpk,"(67.427, 24.607)",0.298,True,False
-Foundation Wind Energy 1,50.0,wind,24.605659,67.4010554,8395040,opengridpk,"(67.4, 24.61)",0.465,True,False
-Hydrochina Dawood Power,49.5,wind,24.670698,67.488771,8395041,opengridpk,sub_596166896,0.698,True,False
-UEP 1,66.0,wind,25.1029451,67.8552699,8395043,opengridpk,"(67.838, 25.106)",1.743,False,False
-UEP 2,33.0,wind,25.1176322,67.8025885,8395044,opengridpk,sub_595218419,1.828,False,False
-Tapal Wind Energy,30.0,wind,24.9528288,67.8540393,8395045,opengridpk,"(67.855, 24.952)",0.113,True,False
-Liberty Wind Power 2,50.0,wind,24.9216766,67.7584791,8395048,opengridpk,sub_1192239100,0.172,False,False
-Master Wind Energy,49.5,wind,25.0928927,68.0029572,9459591,opengridpk,"(68.0, 25.09)",0.44,True,False
-FFC Energy,49.5,wind,25.0690438,67.9931596,9459592,opengridpk,"(67.995, 25.065)",0.515,False,False
-Three Gorges First Wind Farm,49.5,wind,25.0840893,67.931958,9459593,opengridpk,"(67.937, 25.081)",0.58,False,False
-Zorlu Enerji Pakistan,56.4,wind,25.0533658,67.9854695,9459594,opengridpk,sub_595649778,0.396,False,False
-Three Gorges Second Wind Farm,49.5,wind,25.1171273,67.9200307,9459915,opengridpk,sub_1192547179,0.311,True,False
-Sapphire Wind Power Plant,52.8,wind,25.1025455,67.9290086,9459916,opengridpk,"(67.929, 25.101)",0.227,False,False
-Gul Ahmed Wind Power Limited,50.0,wind,25.1554606,67.9612466,9459964,opengridpk,"(67.952, 25.159)",1.046,True,False
-Metro Power Plant,50.0,wind,25.1690093,67.9629969,9459965,opengridpk,"(67.957, 25.166)",0.645,True,False
-Sachal,49.5,wind,25.138585,67.9330082,9459978,opengridpk,"(67.933, 25.139)",0.082,False,False
-Lucky Star Yunus,50.0,wind,25.1467158,67.9498265,9459979,opengridpk,sub_596149979,0.124,False,False
-Jhimpir Power,49.735,wind,25.1378931,68.0537078,9459980,opengridpk,"(68.052, 25.14)",0.338,True,False
-Hawa Energy,49.735,wind,25.1452492,68.0599303,9459981,opengridpk,sub_595244589,0.608,True,False
-Three Gorges Third Wind Farm,49.5,wind,25.1284823,67.9246136,9459987,opengridpk,sub_1192239107,0.193,True,False
-Nandipur Hydel Power Station,13.8,hydro,32.2422986,74.2634125,11619499,opengridpk,"(74.269, 32.24)",0.59,True,False
-Kurram Garhi Hydropower Plant,4.0,hydro,33.0330286,70.5319841,11741601,opengridpk,"(70.567, 32.967)",8.008,False,True
-Quaid-e-Azam Solar Park,400.0,solar,29.308091,71.8303396,11789995,opengridpk,sub_596123535,0.317,True,False
-Gharo Solar Power Plant,50.0,solar,24.7140221,67.5584934,13362230,opengridpk,sub_1431754160,0.664,False,False
-Terbela Power Station,4888.0,hydro,34.0831444,72.7031933,16114441,opengridpk,"(72.693, 34.086)",1.01,True,False
-Hartford Alternative Energy,49.3,wind,24.9634109,67.8630333,16132531,opengridpk,"(67.865, 24.956)",0.85,True,False
-Zephyr Power,50.0,wind,24.6970808,67.4748261,16132532,opengridpk,"(67.478, 24.705)",0.884,True,False
-Gul Ahmed Electric,50.0,wind,25.0094386,67.7164489,16132533,opengridpk,"(67.713, 25.012)",0.438,False,False
-Metro Wind Power,60.0,wind,24.9910676,67.7036829,16132534,opengridpk,sub_1192239088,0.06,False,False
-Lakeside Energy,50.0,wind,25.0108705,67.7320378,16132535,opengridpk,"(67.732, 25.011)",0.053,False,False
-Nasda Green Energy,50.0,wind,25.0007885,67.7587903,16132536,opengridpk,sub_1192239078,0.729,False,False
-Din Energy,50.0,wind,24.9393739,67.7688056,16132537,opengridpk,"(67.769, 24.94)",0.098,False,False
-Liberty Wind Power 1,50.0,wind,24.9323788,67.7605525,16132538,opengridpk,"(67.758, 24.933)",0.317,False,False
-Tricom Wind Power,50.0,wind,25.1134135,68.0615258,16132539,opengridpk,"(68.05, 25.138)",2.945,True,False
-Master Green Energy,50.0,wind,25.3846136,68.1444934,16132540,opengridpk,sub_1192239069,0.853,False,False
-ACT2 Wind,50.0,wind,24.9536185,67.8388757,16132541,opengridpk,sub_1278600149,0.056,False,False
-Artistic Wind Power,50.0,wind,24.9757297,67.8932923,16132542,opengridpk,"(67.893, 24.974)",0.22,False,False
-Indus Wind Energy,50.0,wind,24.9222906,67.7274352,16132543,opengridpk,sub_1192239095,0.511,False,False
-Tricon Boston A,49.735,wind,25.0691121,67.8328246,16132544,opengridpk,sub_1192239104,0.614,True,False
-Tricon Boston B,49.735,wind,25.0590059,67.8242925,16132545,opengridpk,sub_1192239103,1.214,True,False
-Tricon Boston C,49.735,wind,25.0481407,67.8186304,16132546,opengridpk,"(67.816, 25.047)",0.327,True,False
-Oursun Pakistan,50.0,solar,24.71595,67.5356794,16264523,opengridpk,sub_1431754160,2.221,False,False
-AJ Power,12.0,solar,32.0945454,71.8159717,16264537,opengridpk,sub_560811805,0.61,True,False
-Lucky Electric Power Company,660.0,coal,24.8141969,67.2750327,17548621,opengridpk,sub_1202677870,0.184,True,False
+name,capacity_mw,fuel,lat,lon,osm_id,source,nearest_node_id,snap_dist_km,in_largest_comp,snap_flagged,fuel_category,dual_fuel
+Hub Power Plant,1292.0,oil,24.9064646,66.6953178,131600693,opengridpk,"(66.695, 24.907)",0.13,True,False,oil,False
+Heavy Water Production Plant,50.0,nuclear,31.9927085,72.1989163,187976339,opengridpk,"(72.196, 31.998)",0.688,False,False,nuclear,False
+Khushab Nuclear Complex,,nuclear,32.0203627,72.2063032,187976341,opengridpk,sub_187976351,0.366,False,False,nuclear,False
+Habibullah Coastal Power Plant,155.0,gas,30.277901,66.9739306,239981847,opengridpk,sub_239981854,0.073,True,False,gas,False
+Muzaffargarh Thermal Power Station,1350.0,oil,30.1075221,71.163822,245040712,opengridpk,"(71.163, 30.105)",0.333,True,False,oil,False
+کوٹ ادو پاور پلانٹ,1600.0,oil;gas,30.4447199,70.9819945,245060385,opengridpk,"(70.979, 30.444)",0.275,False,False,oil,True
+Bin Qasim Power Plant,2355.0,gas,24.7838703,67.3600052,245063536,opengridpk,"(67.36, 24.786)",0.255,True,False,gas,False
+Ghazi-Barotha Hydropower Project,1450.0,hydro,33.7804674,72.2567554,245064843,opengridpk,"(72.258, 33.78)",0.083,True,False,hydro,False
+منگلا ہائیڈرو پاور پلانٹ,1070.0,hydro,33.1269941,73.6440628,245066467,opengridpk,"(73.645, 33.128)",0.08,False,False,hydro,False
+Guddu Thermal Power Station,1791.7,gas,28.4287188,69.6977994,245153797,opengridpk,"(69.696, 28.43)",0.168,True,False,gas,False
+Power Station Rousch,450.0,gas,30.567212,72.1387224,245155348,opengridpk,sub_245155350,0.17,True,False,gas,False
+TNB Liberty Daharki Power Plant,235.0,gas,28.0322996,69.636689,245252751,opengridpk,"(69.636, 28.033)",0.101,True,False,gas,False
+Foundation Power Company,179.0,gas,27.9804254,69.6732645,245459808,opengridpk,"(69.673, 27.979)",0.117,True,False,gas,False
+Engro Powergen Qadirpur Limited,227.0,gas,28.0261736,69.3654305,245464079,opengridpk,"(69.365, 28.025)",0.114,True,False,gas,False
+Fauji Kabirwala Power Plant,157.0,gas,30.523781,71.9554069,245480070,opengridpk,sub_245480078,0.093,True,False,gas,False
+Tapal Energy Power Plant,126.0,diesel,25.0001984,66.9069972,245536570,opengridpk,sub_245536571,0.08,False,False,oil,False
+SITE Gas Turbine Power Station,107.312,gas,24.9129422,66.9905454,245537325,opengridpk,"(66.988, 24.913)",0.257,False,False,gas,False
+Anoud Power Generation,12.0,oil,24.8464108,67.1318164,245548496,opengridpk,"(67.145, 24.848)",1.394,True,False,oil,False
+Gul Ahmed Energy Oil Power Plant,136.0,oil,24.8499939,67.1464802,245548497,opengridpk,sub_245548506,0.042,True,False,oil,False
+Korangi Town Gas Engine Power Station,107.312,gas,24.8485356,67.1455384,245548498,opengridpk,"(67.145, 24.848)",0.038,True,False,gas,False
+Korangi Combined Cycle Power Plant,247.5,gas,24.786282,67.1375249,245548499,opengridpk,"(67.138, 24.785)",0.117,True,False,gas,False
+Kotri CCGT Power Station,144.0,gas,25.3408832,68.2561214,245549821,opengridpk,"(68.257, 25.341)",0.107,True,False,gas,False
+Lakhra Coal Power Plant,150.0,coal,25.703847,68.2832077,245550458,opengridpk,"(68.286, 25.704)",0.263,True,False,coal,False
+Kohinoor Energy Power Plant,131.44,oil,31.2631457,74.1889921,245849156,opengridpk,"(74.188, 31.262)",0.107,True,False,oil,False
+Saba Power Plant,134.0,oil,31.7326248,73.8753244,245890006,opengridpk,sub_245890035,0.139,True,False,oil,False
+اٹلس پاور پلانٹ,213.856,oil,31.678919,74.0837791,245890007,opengridpk,"(74.084, 31.679)",0.021,True,False,oil,False
+Faisalabad GTPS Power Station,144.0,gas,31.445278,73.1339098,245892719,opengridpk,sub_245892724,0.178,True,False,gas,False
+Attock Gen Limited - Power Plant,165.0,oil,33.5563187,73.0737028,245895948,opengridpk,sub_245895949,0.216,False,False,oil,False
+Orient Power Balloki Power Plant,225.0,gas,31.1882351,73.8897811,250579325,opengridpk,sub_250579344,0.134,True,False,gas,False
+نشاط پاور لمیٹڈ,200.0,oil,31.1227046,73.9029424,250579332,opengridpk,sub_389015182,0.24,True,False,oil,False
+Sharif Medical Hospital,,solar,31.3361092,74.1985051,291545416,opengridpk,sub_245851253,6.207,False,True,solar,False
+Atlas Honda Limited,,solar,31.6806066,74.0893648,333722436,opengridpk,"(74.086, 31.681)",0.338,True,False,solar,False
+Chamsa Nuclear Power Complex,1228.0,nuclear,32.3870599,71.466973,386839399,opengridpk,"(71.466, 32.392)",0.531,True,False,nuclear,False
+Halmore Power,225.0,gas,31.633447,73.870374,387313396,opengridpk,sub_1203015246,0.114,False,False,gas,False
+Hubco Narowal Power Plant,225.0,oil,32.058824,74.7807289,389008005,opengridpk,sub_1204052570,0.092,True,False,oil,False
+Lalpir & PakGen Power Plant,727.0,oil,30.1728819,70.9938237,389011727,opengridpk,sub_486979093,0.103,True,False,oil,False
+Sahiwal Saif Power Limited Power Plant,225.0,gas,30.6963284,73.2605578,389013350,opengridpk,sub_934287267,0.083,True,False,gas,False
+Quaid-e-Azam Solar Power,100.0,solar,29.3186846,71.8239893,389519829,opengridpk,"(71.831, 29.315)",0.806,False,False,solar,False
+Warsak Hydropower Station,242.96,hydro,34.16362,71.3597938,389552302,opengridpk,"(71.36, 34.164)",0.049,True,False,hydro,False
+P G,,hydro,34.5188893,71.9189579,394234260,opengridpk,sub_446374771,0.121,True,False,hydro,False
+Hydel Station Ph-III Basho,0.5,hydro,35.4720563,75.3595954,399234566,opengridpk,sub_944823978,31.918,False,True,hydro,False
+Power Station,,hydro,36.3057372,74.7393223,400359189,opengridpk,"(74.285, 36.091)",47.48,False,True,hydro,False
+Hydel Station Phase-I Khyber Gojal,0.4,hydro,36.5861696,74.78093,400911147,opengridpk,"(74.285, 36.091)",70.964,False,True,hydro,False
+Skardu Power House IV,,hydro,35.2745453,75.6198754,401410905,opengridpk,"(75.627, 35.287)",1.51,False,False,hydro,False
+KANUPP 2&3,2034.0,nuclear,24.8518147,66.7749905,403601261,opengridpk,sub_1036791832,0.402,False,False,nuclear,False
+Jinnah Power House,96.0,hydro,32.9225418,71.5134985,423657417,opengridpk,"(71.512, 32.923)",0.143,True,False,hydro,False
+Faisalabad Liberty Power Tech Power Plant,202.0,oil,31.6986871,73.2098927,446624862,opengridpk,"(73.21, 31.697)",0.147,True,False,oil,False
+Kia,,solar,24.8549425,67.2448167,449539129,opengridpk,"(67.22, 24.837)",3.15,True,False,solar,False
+Port Qasim Coal Power Plant,1320.0,coal,24.7841633,67.3701561,452185211,opengridpk,sub_1204056862,0.345,True,False,coal,False
+Machai Power Plant 2.6 MV,,hydro,34.4202477,72.0455044,515307623,opengridpk,sub_1201766701,6.22,True,True,hydro,False
+رسول ہائیڈرو پاور پلانٹ,22.0,hydro,32.6935108,73.562302,547967423,opengridpk,"(73.562, 32.693)",0.078,True,False,hydro,False
+Sahiwal Coal Power Plant,1320.0,coal,30.7155947,73.2355528,548393895,opengridpk,"(73.24, 30.715)",0.475,True,False,coal,False
+Plutonium Production 2 & 3,,nuclear,32.0090601,72.1720057,582056234,opengridpk,sub_187976358,0.217,False,False,nuclear,False
+Sindh Nooriabad Power Plant,104.2,gas,25.1292639,67.8140504,595218418,opengridpk,sub_595218419,0.102,False,False,gas,False
+Appolo Solar Development,100.0,solar,29.3125813,71.8391334,596123515,opengridpk,sub_596123535,0.718,True,False,solar,False
+Crest Energy,100.0,solar,29.3014968,71.8209483,596123516,opengridpk,"(71.823, 29.3)",0.247,True,False,solar,False
+Best Green Energy,100.0,solar,29.3010296,71.8357895,596123517,opengridpk,sub_596123566,0.365,True,False,solar,False
+Khushab Coal-Fired Thermal Power Plant,50.0,coal,31.9897196,72.1671895,596256453,opengridpk,"(72.169, 31.99)",0.208,False,False,coal,False
+Plutonium Production 4,50.0,nuclear,32.0013575,72.1721557,596256457,opengridpk,"(72.173, 32.003)",0.234,False,False,nuclear,False
+Shoghore Hydro Electric Power Station,,hydro,36.0211598,71.7650978,624067847,opengridpk,"(71.949, 35.948)",18.479,False,True,hydro,False
+Engro Thar Coal Power Project,660.0,coal,24.8134804,70.3954128,690319732,opengridpk,sub_1202683136,0.342,True,False,coal,False
+MicroTech Industries,,solar,31.4245581,74.3532862,705031741,opengridpk,"(74.354, 31.444)",2.152,False,False,solar,False
+UNIFORMERS Head Office,,solar,31.427932,74.3547751,705032744,opengridpk,"(74.354, 31.444)",1.777,False,False,solar,False
+Allai Khwar Hydro Power,121.0,hydro,34.8463432,73.0006496,710499771,opengridpk,"(73.001, 34.846)",0.009,False,False,hydro,False
+CSD Department,,solar,31.4679803,74.3529232,718280829,opengridpk,sub_1375052466,1.524,False,False,solar,False
+Workshop (Packages Ltd.,,solar,31.4673771,74.3519783,718280830,opengridpk,sub_1375052466,1.452,False,False,solar,False
+Packages Mall,,solar,31.4712443,74.3559297,778472693,opengridpk,sub_1375052466,1.926,False,False,solar,False
+Shams Textile Mills Unit # 2,,solar,31.5892978,73.5481453,788255165,opengridpk,"(73.491, 31.581)",5.51,True,True,solar,False
+Shams Textile Mills Unit # 3,,solar,31.5900698,73.5489574,788255166,opengridpk,"(73.491, 31.581)",5.6,True,True,solar,False
+Crescent Power Tech Ltd.,27.0,oil,31.591332,73.5491204,788255167,opengridpk,"(73.491, 31.581)",5.641,True,True,oil,False
+Weaving Shed,,solar,31.5898582,73.5437465,795917922,opengridpk,"(73.491, 31.581)",5.109,True,True,solar,False
+Spinning Shed,,solar,31.5900719,73.5446302,795917923,opengridpk,"(73.491, 31.581)",5.196,True,True,solar,False
+نندی پور تھرمل پاور پروجیکٹ,565.65,gas,32.2440699,74.2692245,796674823,opengridpk,"(74.269, 32.24)",0.404,True,False,gas,False
+Riaz Textile Mills Ltd,,solar,31.5909196,73.8022524,802145409,opengridpk,"(73.794, 31.588)",0.835,False,False,solar,False
+Riaz Textile Mills Ltd,,solar,31.5913513,73.8012761,802145410,opengridpk,"(73.794, 31.588)",0.77,False,False,solar,False
+Riaz Textile Mills Ltd,,solar,31.5912485,73.7999859,802145411,opengridpk,"(73.794, 31.588)",0.657,False,False,solar,False
+Diamond Fabrics Limited,,solar,31.5858895,73.7931517,802145429,opengridpk,sub_560156662,0.243,False,False,solar,False
+Diamond Fabrics Limited,,solar,31.5864231,73.7908423,802145430,opengridpk,sub_560156662,0.302,False,False,solar,False
+Sapphire Fibres Ltd Unit No.03,,solar,31.5862539,73.788848,802145452,opengridpk,sub_560156662,0.475,False,False,solar,False
+Fatima Spinning & Weaving Mills Ltd,,solar,30.0983216,71.2001135,803000063,opengridpk,"(71.2, 30.108)",1.081,True,False,solar,False
+Rana Denim,,solar,31.571463,73.4470529,815490166,opengridpk,"(73.491, 31.581)",4.317,True,False,solar,False
+CBL,,solar,31.884116,73.3690039,816211749,opengridpk,"(73.248, 31.88)",11.484,False,True,solar,False
+CBL,,solar,31.884646,73.369061,816211750,opengridpk,"(73.248, 31.88)",11.492,False,True,solar,False
+CBL,,solar,31.8840095,73.3678995,816211751,opengridpk,"(73.248, 31.88)",11.379,False,True,solar,False
+Marala Hydropower Project,7.0,hydro,32.660165,74.4748626,846893108,opengridpk,sub_1374462989,1.138,True,False,hydro,False
+Jari power house,,hydro,33.109823,73.8388249,851198308,opengridpk,sub_560880094,5.562,False,True,hydro,False
+Bong Escape Hydropower Project,84.0,hydro,33.0887705,73.7133842,851251211,opengridpk,"(73.718, 33.111)",2.502,False,False,hydro,False
+Neelum-Jhelum Hydropower Station,969.0,hydro,34.1962187,73.5105837,851934292,opengridpk,sub_851931431,0.265,True,False,hydro,False
+Patrind Hydropower Plant,150.0,hydro,34.3345342,73.4512574,851936991,opengridpk,"(73.453, 34.335)",0.171,False,False,hydro,False
+Kurram Garhi Hydropower Plant,4.0,hydro,33.0175672,70.5658429,857630244,opengridpk,"(70.567, 32.967)",5.577,False,True,hydro,False
+Chashma Barrage Hydro,184.0,hydro,32.4356026,71.3693762,857637599,opengridpk,"(71.372, 32.435)",0.292,True,False,hydro,False
+Gulpur Hydropower Plant,102.0,hydro,33.4553904,73.8676537,857756283,opengridpk,"(73.864, 33.455)",0.39,False,False,hydro,False
+China Power Hub Power Plant,1320.0,coal,24.918719,66.6870301,859896499,opengridpk,"(66.689, 24.913)",0.695,True,False,coal,False
+Thar Block I Power Plant,1320.0,coal,24.7114171,70.30198,859911854,opengridpk,"(70.301, 24.713)",0.166,True,False,coal,False
+Thar Energy Limited (TEL),330.0,coal,24.8063065,70.4020245,859927477,opengridpk,sub_1202683130,0.336,True,False,coal,False
+ThalNova Power Thar Limited,330.0,coal,24.8167792,70.3921896,859927478,opengridpk,sub_1202683131,0.335,True,False,coal,False
+Haveli Bahadur Shah Power Plant,1230.0,gas,31.1263479,72.190443,863128989,opengridpk,sub_1203153914,0.184,True,False,gas,False
+Jhang Trimmu Punjab Thermal Power Plant,1263.0,gas,31.1151158,72.1880958,863128990,opengridpk,sub_1085101706,0.489,True,False,gas,False
+Trimmu Hydropower Project,19.2,hydro,31.1466785,72.1397987,863137703,opengridpk,"(72.189, 31.124)",5.316,True,True,hydro,False
+,1223.0,gas,31.0366769,73.9274202,864698074,opengridpk,sub_1190495547,0.238,True,False,gas,False
+Chichoki Malliyan Hydel Power Station,,hydro,31.7945142,74.115008,865774080,opengridpk,sub_560113356,0.048,True,False,hydro,False
+Golen Gol Hydropower Project,108.0,hydro,35.9501168,71.9579552,881672417,opengridpk,"(71.957, 35.95)",0.072,False,False,hydro,False
+Duber Khwar Hydroelectric Plant,130.0,hydro,35.105611,72.994581,881693901,opengridpk,"(72.994, 35.105)",0.119,False,False,hydro,False
+Kahn Khwar1 Hydro,100.0,hydro,34.8895817,72.78679,881719957,opengridpk,sub_1203009033,0.062,False,False,hydro,False
+anolia hydropower project,17.0,hydro,35.0459813,72.8936078,881741909,opengridpk,sub_881741914,0.06,False,False,hydro,False
+Gomal Zam Hydro Power Station,17.4,hydro,32.0992419,69.884997,883601235,opengridpk,sub_1275507227,33.088,True,True,hydro,False
+Solar park,,solar,26.1726958,67.4959684,899738321,opengridpk,"(67.848, 26.424)",44.814,True,True,solar,False
+New Weaving Shed 3,,solar,31.5891066,73.5454631,919632756,opengridpk,"(73.491, 31.581)",5.255,True,True,solar,False
+Sapphire Electric Power Plant,235.0,gas,31.7598881,74.0351908,925270498,opengridpk,"(74.037, 31.76)",0.163,True,False,gas,False
+Fatima Energy,120.0,biomass;coal,30.2953079,70.9679509,945312725,opengridpk,sub_1201766770,0.228,True,False,biomass,True
+Jamshoro Thermal Power Plant,880.0,gas;oil,25.4725327,68.2629754,961254236,opengridpk,"(68.266, 25.477)",0.629,True,False,gas,True
+Skardu Power House II,,hydro,35.2633295,75.6361063,974579910,opengridpk,"(75.636, 35.263)",0.07,False,False,hydro,False
+Skardu Power Station I,17.36,hydro,35.2491139,75.6414654,974579911,opengridpk,"(75.636, 35.262)",1.565,False,False,hydro,False
+Harappa Solar,18.0,solar,30.5800189,72.897427,1002390901,opengridpk,sub_560118808,2.475,False,False,solar,False
+بھکھی پاور پلانٹ,1230.9,gas,31.6033816,73.9053537,1018681707,opengridpk,sub_1203010419,0.205,True,False,gas,False
+Karot Hydropower Project,720.0,hydro,33.5981521,73.6082853,1019215981,opengridpk,sub_1202999046,0.231,True,False,hydro,False
+Suki Kinari Hydropower Project,,hydro,34.8461288,73.5549573,1019507890,opengridpk,"(73.471, 34.666)",21.421,False,True,hydro,False
+Shadiwal Hydropower Plant,13.5,hydro,32.5106221,74.0099016,1032951647,opengridpk,"(74.046, 32.53)",4.04,True,False,hydro,False
+KAITU WEIR PROJECT,18.0,hydro,33.2077596,70.4767198,1037176426,opengridpk,"(70.545, 33.372)",19.318,False,True,hydro,False
+Powerhouse IV,18.4,hydro,33.2093627,70.4440688,1037191355,opengridpk,"(70.545, 33.372)",20.365,False,True,hydro,False
+Koto Hydro Power Project,40.8,hydro,34.8543866,71.8689491,1037200328,opengridpk,sub_1431679691,0.073,False,False,hydro,False
+Skardu Power House III,,hydro,35.2736903,75.6283524,1039702154,opengridpk,"(75.636, 35.263)",1.415,False,False,hydro,False
+Rajby Denim,,solar,24.8666979,67.237578,1083432831,opengridpk,"(67.22, 24.837)",3.694,True,False,solar,False
+Zaman Textile Mills Ltd,,solar,24.8675963,67.2391284,1083432832,opengridpk,"(67.22, 24.837)",3.857,True,False,solar,False
+Uch Power Plant,990.0,gas,28.5828462,68.1739655,1090884327,opengridpk,"(68.174, 28.581)",0.251,True,False,gas,False
+Attock House Solar,1.0,solar,33.5586516,73.0836011,1107638388,opengridpk,"(73.076, 33.561)",0.75,False,False,solar,False
+POL Office Solar,1.0,solar,33.5600349,73.0827247,1107638602,opengridpk,"(73.076, 33.561)",0.636,False,False,solar,False
+Kamal Limited (Garments Division),,solar,31.392987,74.3250909,1125815272,opengridpk,"(74.332, 31.39)",0.747,True,False,solar,False
+FECTO Solar Farm,,solar,33.6938162,72.8537723,1146104704,opengridpk,"(72.857, 33.695)",0.304,False,False,solar,False
+Maple Leaf 40MW Power Plant,40.0,coal,32.9051288,71.611587,1147168711,opengridpk,sub_1374402070,0.883,False,False,coal,False
+Hydel Station Ph-IV Kachura,2.0,hydro,35.4368533,75.4588777,1157849126,opengridpk,sub_944823978,22.653,False,True,hydro,False
+Fauji Cement Solar Power Plant,,solar,33.6922552,72.7227759,1190927721,opengridpk,"(72.711, 33.689)",1.183,False,False,solar,False
+Chaubara Solar Farm,100.0,solar,30.8941275,71.5635467,1192549768,opengridpk,sub_1431754167,0.575,True,False,solar,False
+نشاط چونیاں پاور لمٹیڈ,200.0,oil,31.1242018,73.9034262,1203834363,opengridpk,sub_389015182,0.196,True,False,oil,False
+Solar Power Plant by Sami N Sami,,solar,34.0141774,71.5867399,1210931547,opengridpk,"(71.611, 34.016)",2.221,False,False,solar,False
+AquaGen (Karsaz Powerplant),6.0,gas,24.8781889,67.1019166,1267313731,opengridpk,"(67.092, 24.905)",3.183,True,False,gas,False
+Gircha Power House,,hydro,36.6479134,74.8469204,1278491868,opengridpk,"(74.285, 36.091)",80.032,False,True,hydro,False
+Amreli Steels Solar Power project,,solar,24.7961869,67.5060883,1278683722,opengridpk,sub_1430795425,0.78,True,False,solar,False
+KANUPP-1,,nuclear,24.8450032,66.7889192,1293009002,opengridpk,"(66.79, 24.846)",0.146,False,False,nuclear,False
+درال ڈیم,,hydro,35.2213036,72.5089953,1296530113,opengridpk,sub_1360204001,4.019,True,False,hydro,False
+Rawalpindi Rawalpindi District solar project I,6.6,solar,33.6144987,72.9778808,1310685321,opengridpk,"(72.973, 33.622)",0.968,True,False,solar,False
+Soorty Enterprises,,solar,24.8717917,67.2647193,1353435851,opengridpk,"(67.284, 24.837)",4.35,False,False,solar,False
+Soorty Enterprises,,solar,24.869991,67.262524,1353435852,opengridpk,"(67.284, 24.837)",4.281,False,False,solar,False
+Daral Khwar Hydropower Project,36.6,hydro,35.1993005,72.5430143,1360204000,opengridpk,sub_1360204001,0.081,True,False,hydro,False
+Shaheed Benazirabad District solar project,,solar,26.560823,67.9898572,1374631689,opengridpk,"(67.965, 26.519)",5.302,True,True,solar,False
+"Helios Power (Pvt.) Limited (Phase 3), Meridian Energy (Pvt.) Ltd (Phase 1), HND Energy (Pvt.) Limited (Phase 2), Scatec Sukkur solar farm",50.0,solar,27.4073571,69.0140626,1374632672,opengridpk,"(69.017, 27.409)",0.344,True,False,solar,False
+Kasur District solar project,3.5,solar,31.256576,74.0118161,1374634071,opengridpk,"(73.998, 31.244)",1.933,True,False,solar,False
+Pakistan Punjab solar project XV,,solar,31.3973863,74.3818335,1374634073,opengridpk,"(74.342, 31.393)",3.851,True,False,solar,False
+Pakistan Punjab solar project XIV,1.14,solar,31.6857424,74.0885622,1374635133,opengridpk,"(74.085, 31.683)",0.454,True,False,solar,False
+Pakistan Punjab solar project XIII,1.4,solar,31.5843598,73.1673306,1374636118,opengridpk,"(73.188, 31.558)",3.489,True,False,solar,False
+Pakistan Punjab solar project VI,3.6,solar,31.8793479,73.3767897,1374636319,opengridpk,"(73.248, 31.88)",12.211,False,True,solar,False
+Muzaffargarh solar project II,1.4,solar,30.0823571,71.1750103,1374639844,opengridpk,"(71.171, 30.086)",0.526,True,False,solar,False
+Muzaffargarh solar project I,2.2,solar,30.0806577,71.2529335,1374640184,opengridpk,"(71.252, 30.085)",0.453,True,False,solar,False
+Multan District solar project,1.1,solar,30.2539389,71.6143907,1374640402,opengridpk,"(71.615, 30.249)",0.504,True,False,solar,False
+Pakistan Punjab solar project XII,1.4,solar,30.3767813,71.8824291,1374640613,opengridpk,"(71.877, 30.42)",4.83,True,False,solar,False
+Hub Hub District solar project,3.7,solar,25.052861,66.8696943,1374642207,opengridpk,"(66.853, 25.051)",1.679,False,False,solar,False
+Quetta City Tehsil Quetta District solar project,3.3,solar,30.20146,67.0484367,1374642902,opengridpk,"(67.035, 30.185)",2.182,True,False,solar,False
+Bahawalpur City Tehsil Bahawalpur District solar project,2.2,solar,29.3789264,71.7781073,1374643222,opengridpk,"(71.783, 29.398)",2.207,False,False,solar,False
+Pakistan Punjab solar project X,1.7,solar,32.5338682,74.5647025,1374643575,opengridpk,"(74.542, 32.537)",2.14,True,False,solar,False
+Pakistan Punjab solar project III,12.7,solar,32.9007046,71.6022187,1374644551,opengridpk,"(71.605, 32.899)",0.293,False,False,solar,False
+Kohat Kohat District solar project,1.6,solar,33.5521248,71.440047,1374644724,opengridpk,"(71.481, 33.557)",3.892,False,False,solar,False
+Kohat District solar project,5.4,solar,33.5416249,71.5391412,1374644996,opengridpk,"(71.525, 33.547)",1.464,False,False,solar,False
+Dasu hydroelectric plant,2160.0,hydro,35.3201698,73.1983825,1374645274,opengridpk,"(73.234, 35.267)",6.684,False,True,hydro,False
+Pakistan Punjab solar project VIII,3.4,solar,32.7280998,72.8180748,1374646018,opengridpk,"(72.777, 32.72)",3.974,True,False,solar,False
+Pakistan Punjab solar project IV,12.1,solar,32.7205766,72.9180193,1374646274,opengridpk,"(72.924, 32.724)",0.625,False,False,solar,False
+Pakistan Punjab solar project XI,1.5,solar,33.0148858,72.9310454,1374646507,opengridpk,"(72.945, 33.05)",4.139,False,False,solar,False
+Gujar Khan Rawalpindi District solar project,6.6,solar,33.2164887,73.2847551,1374646956,opengridpk,"(73.296, 33.245)",3.291,False,False,solar,False
+Haripur District solar project I,13.3,solar,33.8339601,72.8300804,1374647810,opengridpk,"(72.829, 33.828)",0.627,True,False,solar,False
+Haripur District solar project II,9.7,solar,33.853074,72.8744066,1374647994,opengridpk,"(72.902, 33.838)",3.055,False,False,solar,False
+Gul Ahmed Textile Mills Lasani Unit,,solar,24.845338,67.2152849,1425404595,opengridpk,"(67.22, 24.837)",1.036,True,False,solar,False
+Hydel Station Dumsum Phase-I,1.2,hydro,35.2004375,76.6017442,1435201434,opengridpk,"(76.179, 35.275)",39.565,False,True,hydro,False
+Hydel Station Tolti Phase-II,1.0,hydro,35.0232409,76.0953693,1435201435,opengridpk,"(76.177, 35.271)",28.612,False,True,hydro,False
+Hydel Station Dumsum Phase-II,,hydro,35.199481,76.5947817,1447288362,opengridpk,"(76.179, 35.275)",38.965,False,True,hydro,False
+Hydel Station Thalley Phase-II,2.0,hydro,35.2708463,76.177087,1447293522,opengridpk,"(76.177, 35.271)",0.013,False,False,hydro,False
+Hydel Station Phase-II Khyber Gojal,0.4,hydro,36.5711104,74.7903953,1447304108,opengridpk,"(74.285, 36.091)",70.223,False,True,hydro,False
+Jabori Hydropower Project,,hydro,34.5878076,73.2570532,1452905135,opengridpk,sub_1452905134,0.228,False,False,hydro,False
+Testay Hydral Power Station,0.32,hydro,35.6616335,75.8483327,1452996719,opengridpk,sub_944823978,46.346,False,True,hydro,False
+Hydel Station Misgar Gojal,0.18,hydro,36.81896,74.7136743,1454312396,opengridpk,sub_562750515,88.836,False,True,hydro,False
+Nalter Power House Ph-IV,18.0,hydro,36.1152252,74.2462881,1462378224,opengridpk,"(74.246, 36.115)",0.05,False,False,hydro,False
+Parri Power House,0.85,hydro,35.7762886,74.5647477,1462378229,opengridpk,"(74.368, 35.919)",23.831,False,True,hydro,False
+Naltar-V Hydropower,14.0,hydro,36.0881479,74.2690963,1462378230,opengridpk,"(74.27, 36.088)",0.05,False,False,hydro,False
+Gorkin Matiltan,,hydro,35.5173996,72.6264243,1473906242,opengridpk,sub_1360204001,36.196,True,True,hydro,False
+Renala,,hydro,30.8827662,73.5980827,1473910772,opengridpk,"(73.595, 30.851)",3.532,True,False,hydro,False
+Shahtaj,,biomass,32.5895354,73.4543297,1473911292,opengridpk,sub_1431728925,0.086,False,False,biomass,False
+Hydel Station Mendi Ph-II,2.0,hydro,35.5943053,75.2116731,1475260363,opengridpk,sub_944823978,51.014,False,True,hydro,False
+Hayaserai Power Grid Station,,hydro,34.9313189,71.8185507,1500313005,opengridpk,sub_1431679693,0.044,False,False,hydro,False
+Foundation Wind Energy 2,50.0,wind,24.571277,67.4614335,8395038,opengridpk,sub_596212746,0.287,True,False,wind,False
+Tenaga Generasi Limited,49.5,wind,24.6088058,67.4295013,8395039,opengridpk,"(67.427, 24.607)",0.298,True,False,wind,False
+Foundation Wind Energy 1,50.0,wind,24.605659,67.4010554,8395040,opengridpk,"(67.4, 24.61)",0.465,True,False,wind,False
+Hydrochina Dawood Power,49.5,wind,24.670698,67.488771,8395041,opengridpk,sub_596166896,0.698,True,False,wind,False
+UEP 1,66.0,wind,25.1029451,67.8552699,8395043,opengridpk,"(67.838, 25.106)",1.743,False,False,wind,False
+UEP 2,33.0,wind,25.1176322,67.8025885,8395044,opengridpk,sub_595218419,1.828,False,False,wind,False
+Tapal Wind Energy,30.0,wind,24.9528288,67.8540393,8395045,opengridpk,"(67.855, 24.952)",0.113,True,False,wind,False
+Liberty Wind Power 2,50.0,wind,24.9216766,67.7584791,8395048,opengridpk,sub_1192239100,0.172,False,False,wind,False
+Master Wind Energy,49.5,wind,25.0928927,68.0029572,9459591,opengridpk,"(68.0, 25.09)",0.44,True,False,wind,False
+FFC Energy,49.5,wind,25.0690438,67.9931596,9459592,opengridpk,"(67.995, 25.065)",0.515,False,False,wind,False
+Three Gorges First Wind Farm,49.5,wind,25.0840893,67.931958,9459593,opengridpk,"(67.937, 25.081)",0.58,False,False,wind,False
+Zorlu Enerji Pakistan,56.4,wind,25.0533658,67.9854695,9459594,opengridpk,sub_595649778,0.396,False,False,wind,False
+Three Gorges Second Wind Farm,49.5,wind,25.1171273,67.9200307,9459915,opengridpk,sub_1192547179,0.311,True,False,wind,False
+Sapphire Wind Power Plant,52.8,wind,25.1025455,67.9290086,9459916,opengridpk,"(67.929, 25.101)",0.227,False,False,wind,False
+Gul Ahmed Wind Power Limited,50.0,wind,25.1554606,67.9612466,9459964,opengridpk,"(67.952, 25.159)",1.046,True,False,wind,False
+Metro Power Plant,50.0,wind,25.1690093,67.9629969,9459965,opengridpk,"(67.957, 25.166)",0.645,True,False,wind,False
+Sachal,49.5,wind,25.138585,67.9330082,9459978,opengridpk,"(67.933, 25.139)",0.082,False,False,wind,False
+Lucky Star Yunus,50.0,wind,25.1467158,67.9498265,9459979,opengridpk,sub_596149979,0.124,False,False,wind,False
+Jhimpir Power,49.735,wind,25.1378931,68.0537078,9459980,opengridpk,"(68.052, 25.14)",0.338,True,False,wind,False
+Hawa Energy,49.735,wind,25.1452492,68.0599303,9459981,opengridpk,sub_595244589,0.608,True,False,wind,False
+Three Gorges Third Wind Farm,49.5,wind,25.1284823,67.9246136,9459987,opengridpk,sub_1192239107,0.193,True,False,wind,False
+Nandipur Hydel Power Station,13.8,hydro,32.2422986,74.2634125,11619499,opengridpk,"(74.269, 32.24)",0.59,True,False,hydro,False
+Kurram Garhi Hydropower Plant,4.0,hydro,33.0330286,70.5319841,11741601,opengridpk,"(70.567, 32.967)",8.008,False,True,hydro,False
+Quaid-e-Azam Solar Park,400.0,solar,29.308091,71.8303396,11789995,opengridpk,sub_596123535,0.317,True,False,solar,False
+Gharo Solar Power Plant,50.0,solar,24.7140221,67.5584934,13362230,opengridpk,sub_1431754160,0.664,False,False,solar,False
+Terbela Power Station,4888.0,hydro,34.0831444,72.7031933,16114441,opengridpk,"(72.693, 34.086)",1.01,True,False,hydro,False
+Hartford Alternative Energy,49.3,wind,24.9634109,67.8630333,16132531,opengridpk,"(67.865, 24.956)",0.85,True,False,wind,False
+Zephyr Power,50.0,wind,24.6970808,67.4748261,16132532,opengridpk,"(67.478, 24.705)",0.884,True,False,wind,False
+Gul Ahmed Electric,50.0,wind,25.0094386,67.7164489,16132533,opengridpk,"(67.713, 25.012)",0.438,False,False,wind,False
+Metro Wind Power,60.0,wind,24.9910676,67.7036829,16132534,opengridpk,sub_1192239088,0.06,False,False,wind,False
+Lakeside Energy,50.0,wind,25.0108705,67.7320378,16132535,opengridpk,"(67.732, 25.011)",0.053,False,False,wind,False
+Nasda Green Energy,50.0,wind,25.0007885,67.7587903,16132536,opengridpk,sub_1192239078,0.729,False,False,wind,False
+Din Energy,50.0,wind,24.9393739,67.7688056,16132537,opengridpk,"(67.769, 24.94)",0.098,False,False,wind,False
+Liberty Wind Power 1,50.0,wind,24.9323788,67.7605525,16132538,opengridpk,"(67.758, 24.933)",0.317,False,False,wind,False
+Tricom Wind Power,50.0,wind,25.1134135,68.0615258,16132539,opengridpk,"(68.05, 25.138)",2.945,True,False,wind,False
+Master Green Energy,50.0,wind,25.3846136,68.1444934,16132540,opengridpk,sub_1192239069,0.853,False,False,wind,False
+ACT2 Wind,50.0,wind,24.9536185,67.8388757,16132541,opengridpk,sub_1278600149,0.056,False,False,wind,False
+Artistic Wind Power,50.0,wind,24.9757297,67.8932923,16132542,opengridpk,"(67.893, 24.974)",0.22,False,False,wind,False
+Indus Wind Energy,50.0,wind,24.9222906,67.7274352,16132543,opengridpk,sub_1192239095,0.511,False,False,wind,False
+Tricon Boston A,49.735,wind,25.0691121,67.8328246,16132544,opengridpk,sub_1192239104,0.614,True,False,wind,False
+Tricon Boston B,49.735,wind,25.0590059,67.8242925,16132545,opengridpk,sub_1192239103,1.214,True,False,wind,False
+Tricon Boston C,49.735,wind,25.0481407,67.8186304,16132546,opengridpk,"(67.816, 25.047)",0.327,True,False,wind,False
+Oursun Pakistan,50.0,solar,24.71595,67.5356794,16264523,opengridpk,sub_1431754160,2.221,False,False,solar,False
+AJ Power,12.0,solar,32.0945454,71.8159717,16264537,opengridpk,sub_560811805,0.61,True,False,solar,False
+Lucky Electric Power Company,660.0,coal,24.8141969,67.2750327,17548621,opengridpk,sub_1202677870,0.184,True,False,coal,False

@@ -24,16 +24,6 @@ ROOT = WEB.parent                                     # .../gridtwin
 CLEAN = ROOT / "data" / "clean"
 OUT = WEB / "public" / "data" / "grid.json"
 
-KNOWN_FUELS = {"solar", "hydro", "wind", "gas", "oil", "coal", "nuclear"}
-
-
-def clean_fuel(value: object) -> str:
-    if not isinstance(value, str):
-        return "other"
-    name = value.strip().lower()
-    return name if name in KNOWN_FUELS else "other"
-
-
 def voltage_bucket(v: object) -> str:
     try:
         v = float(v)
@@ -51,7 +41,14 @@ def r5(x: float) -> float:
 def build_plants() -> list[dict]:
     df = pd.read_csv(CLEAN / "plants_master.csv")
     df = df.dropna(subset=["lat", "lon"]).copy()
-    df["fuel_clean"] = df["fuel"].apply(clean_fuel)
+    # fuel_category is the derived column added by the data pipeline;
+    # fall back to a simple split on the raw fuel string if absent.
+    if "fuel_category" not in df.columns:
+        df["fuel_category"] = df["fuel"].apply(
+            lambda v: v.split(";")[0].strip().lower() if isinstance(v, str) else "other"
+        )
+    if "dual_fuel" not in df.columns:
+        df["dual_fuel"] = df["fuel"].apply(lambda v: ";" in str(v) if isinstance(v, str) else False)
 
     plants = []
     for _, row in df.iterrows():
@@ -59,7 +56,8 @@ def build_plants() -> list[dict]:
         plants.append(
             {
                 "name": str(row["name"]),
-                "fuel": row["fuel_clean"],
+                "fuel": row["fuel_category"],
+                "dual_fuel": bool(row["dual_fuel"]),
                 "capacity_mw": None if pd.isna(cap) else round(float(cap), 1),
                 "lon": r5(row["lon"]),
                 "lat": r5(row["lat"]),
