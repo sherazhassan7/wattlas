@@ -1,0 +1,280 @@
+"""
+Wattlas FastAPI backend — thin wrapper over src/regional_balance.py.
+
+All energy-balance logic lives in the engine. This module only:
+  - loads engine state once at startup
+  - serialises engine output to JSON
+  - applies CORS so localhost:3000 can call localhost:8000
+
+Run from the project ROOT:
+    venv/bin/uvicorn api.main:app --reload --port 8000
+
+Endpoints
+---------
+GET  /health
+GET  /baseline?scenario=peak|night_peak|average
+POST /scenario
+GET  /plants
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Optional
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+# ── Engine import ─────────────────────────────────────────────────────────────
+# The engine lives in src/, which is not a package on sys.path by default.
+# Adding it here keeps the engine untouched (no __init__.py pollution).
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from regional_balance import (          # noqa: E402  (after sys.path manipulation)
+    DEMAND_SCENARIOS,
+    PROVINCES,
+    SCENARIO_REF_TEMP,
+    TEMP_SENSITIVITY,
+    ScenarioResult,
+    apply_regional_scenario,
+    compute_regional_balance,
+    load_regional_state,
+    temp_demand_delta,
+)
+
+# ── Application state ─────────────────────────────────────────────────────────
+
+_state: Any = None          # RegionalState, populated at startup
+_plants_df: pd.DataFrame    # plants_master.csv, populated at startup
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _state, _plants_df
+    _state = load_regional_state(
+        plants_path  = str(ROOT / "data" / "clean" / "plants_master.csv"),
+        weights_path = str(ROOT / "data" / "clean" / "pk_spatial_weights.csv"),
+    )
+    _plants_df = pd.read_csv(ROOT / "data" / "clean" / "plants_master.csv")
+    yield
+
+
+# ── App ───────────────────────────────────────────────────────────────────────
+
+app = FastAPI(
+    title="Wattlas engine API",
+    description=(
+        "Energy-balance engine for Pakistan's electricity grid. "
+        "NOT a power-flow model — no line impedances, no AC load flow. "
+        "All estimates carry source labels."
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _clean(v: Any) -> Any:
+    """Replace NaN/Inf with None so json.dumps never chokes."""
+    if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+        return None
+    return v
+
+
+def _df_to_rows(df: pd.DataFrame) -> list[dict]:
+    """Convert a province balance DataFrame to a list of JSON-safe dicts."""
+    rows = []
+    for idx, row in df.iterrows():
+        d: dict[str, Any] = {"province": str(idx)}
+        for col in df.columns:
+            d[col] = _clean(row[col])
+        rows.append(d)
+    return rows
+
+
+def _validate_scenario(scenario: str) -> None:
+    if scenario not in DEMAND_SCENARIOS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown scenario '{scenario}'. Use: {list(DEMAND_SCENARIOS)}",
+        )
+
+
+def _temp_baseline(scenario: str, temperature_c: Optional[float]) -> tuple[Optional[float], float, str]:
+    """
+    Return (baseline_nat_mw, temp_delta_mw, temp_label).
+    baseline_nat_mw is None when no temperature override applies.
+    """
+    if temperature_c is None or scenario not in SCENARIO_REF_TEMP:
+        return None, 0.0, ""
+    delta_mw, label = temp_demand_delta(scenario, temperature_c)
+    base_mw = DEMAND_SCENARIOS[scenario]["mw"]
+    baseline_nat_mw = float(base_mw + delta_mw) if delta_mw != 0 else None
+    return baseline_nat_mw, float(delta_mw), label
+
+
+# ── Request / response models ─────────────────────────────────────────────────
+
+class ActionBody(BaseModel):
+    """
+    action fields mirror regional_balance.py apply_regional_scenario() docs:
+      ADD_PLANT    : type, fuel, capacity_mw, lat, lon, name (optional)
+      RETIRE_PLANT : type, plant_ref
+      ADD_DEMAND   : type, demand_mw, province OR lat+lon
+    """
+    type: str
+    # ADD_PLANT
+    fuel: Optional[str] = None
+    capacity_mw: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    name: Optional[str] = None
+    # RETIRE_PLANT
+    plant_ref: Optional[str] = None
+    # ADD_DEMAND
+    demand_mw: Optional[float] = None
+    province: Optional[str] = None
+
+
+class ScenarioRequest(BaseModel):
+    action: ActionBody
+    scenario: str = "peak"
+    temperature_c: Optional[float] = None
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "engine": "regional_balance",
+        "scenarios": list(DEMAND_SCENARIOS.keys()),
+        "provinces": PROVINCES,
+    }
+
+
+@app.get("/baseline")
+def baseline(
+    scenario: str = Query(default="peak", description="peak | night_peak | average"),
+    temperature_c: Optional[float] = Query(default=None, description="Ambient temperature °C"),
+):
+    """
+    Province-level baseline balance for the requested demand scenario.
+    Includes local balance AND delivered balance (after proportional transfer).
+    """
+    _validate_scenario(scenario)
+    baseline_nat_mw, temp_delta_mw, temp_label = _temp_baseline(scenario, temperature_c)
+
+    df = compute_regional_balance(_state, scenario, nat_mw_override=baseline_nat_mw)
+
+    return {
+        "scenario": scenario,
+        "scenario_label": DEMAND_SCENARIOS[scenario]["label"],
+        "scenario_time": DEMAND_SCENARIOS[scenario]["time"],
+        "temperature_c": temperature_c,
+        "temp_delta_mw": temp_delta_mw or None,
+        "temp_label": temp_label or None,
+        "national_demand_mw": float(DEMAND_SCENARIOS[scenario]["mw"]),
+        "effective_demand_mw": float(baseline_nat_mw or DEMAND_SCENARIOS[scenario]["mw"]),
+        "system_balance_mw": _clean(df.loc["SYSTEM", "balance_mw"]),
+        "system_delivered_balance_mw": _clean(df.loc["SYSTEM", "delivered_balance_mw"]),
+        "transfer_model": (
+            "simplified proportional zonal — surplus provinces supply deficit provinces "
+            "proportionally. Assumes unconstrained national interconnection. Not power-flow."
+        ),
+        "provinces": _df_to_rows(df),
+    }
+
+
+@app.post("/scenario")
+def scenario(req: ScenarioRequest):
+    """
+    Apply one action to the engine and return before/after province tables.
+
+    action.type  ADD_PLANT | RETIRE_PLANT | ADD_DEMAND
+    temperature_c  optional — shifts the baseline demand before the action runs.
+    """
+    _validate_scenario(req.scenario)
+
+    action_dict = req.action.model_dump(exclude_none=True)
+
+    baseline_nat_mw, temp_delta_mw, temp_label = _temp_baseline(
+        req.scenario, req.temperature_c
+    )
+
+    try:
+        result: ScenarioResult = apply_regional_scenario(
+            _state,
+            action_dict,
+            scenario=req.scenario,
+            baseline_nat_mw=baseline_nat_mw,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    return {
+        "scenario": result.scenario,
+        "scenario_label": DEMAND_SCENARIOS[result.scenario]["label"],
+        "action_desc": result.action_desc,
+        "temperature_c": req.temperature_c,
+        "temp_delta_mw": temp_delta_mw or None,
+        "temp_label": temp_label or None,
+        "effective_demand_mw": float(
+            baseline_nat_mw or DEMAND_SCENARIOS[req.scenario]["mw"]
+        ),
+        "system_before_mw": _clean(result.before_sys),
+        "system_after_mw": _clean(result.after_sys),
+        "system_delta_mw": _clean(result.delta_sys),
+        "narrative": result.narrative,
+        "warnings": result.warnings,
+        "transfer_model": (
+            "simplified proportional zonal — surplus provinces supply deficit provinces "
+            "proportionally. Assumes unconstrained national interconnection. Not power-flow."
+        ),
+        "provinces_before": _df_to_rows(result.before_prov),
+        "provinces_after": _df_to_rows(result.after_prov),
+    }
+
+
+@app.get("/plants")
+def plants(
+    fuel: Optional[str] = Query(default=None, description="Filter by fuel_category"),
+    has_capacity: bool = Query(default=False, description="Only return plants with known capacity"),
+):
+    """
+    Plant list from plants_master.csv including fuel_category and dual_fuel.
+    Used for the retire dropdown and map layer.
+    """
+    df = _plants_df.copy()
+    if has_capacity:
+        df = df[df["capacity_mw"].notna()]
+    if fuel:
+        col = "fuel_category" if "fuel_category" in df.columns else "fuel"
+        df = df[df[col].str.lower() == fuel.lower()]
+
+    df = df.where(df.notna(), other=None)
+
+    records = df[[
+        c for c in [
+            "name", "fuel", "fuel_category", "dual_fuel",
+            "capacity_mw", "lat", "lon", "source",
+            "nearest_node_id", "in_largest_comp",
+        ]
+        if c in df.columns
+    ]].to_dict(orient="records")
+
+    return {"count": len(records), "plants": records}
