@@ -1,0 +1,164 @@
+/**
+ * Typed client for the Wattlas FastAPI backend (localhost:8000).
+ * The backend must be running:  venv/bin/uvicorn api.main:app --port 8000
+ */
+
+export const API_BASE = "http://localhost:8000";
+
+// ── Domain constants (mirror of regional_balance.py) ─────────────────────────
+
+export const SCENARIOS = ["peak", "night_peak", "average"] as const;
+export type Scenario = (typeof SCENARIOS)[number];
+
+export const SCENARIO_LABELS: Record<Scenario, string> = {
+  peak:       "Summer daytime peak",
+  night_peak: "Winter evening peak",
+  average:    "Annual average",
+};
+
+/** Reference temperature for each scenario (°C). night_peak excluded. */
+export const SCENARIO_REF_TEMP: Partial<Record<Scenario, number>> = {
+  peak:    40,
+  average: 25,
+};
+
+/** Slider min/max for each scenario that supports a temp override. */
+export const TEMP_RANGES: Partial<Record<Scenario, [number, number]>> = {
+  peak:    [28, 48],
+  average: [15, 38],
+};
+
+export const PROVINCES = [
+  "Punjab", "Sindh", "KPK", "Balochistan", "ICT", "AJK/GB",
+] as const;
+
+/** Pakistan city reference points for plant placement (city dropdown). */
+export const CITIES = [
+  { label: "Lahore (Punjab)",         lat: 31.549, lon: 74.343 },
+  { label: "Multan (Punjab)",          lat: 30.157, lon: 71.524 },
+  { label: "Faisalabad (Punjab)",      lat: 31.418, lon: 73.079 },
+  { label: "Bahawalpur (Punjab)",      lat: 29.395, lon: 71.683 },
+  { label: "Sialkot (Punjab)",         lat: 32.492, lon: 74.536 },
+  { label: "Karachi (Sindh)",          lat: 24.861, lon: 67.010 },
+  { label: "Hyderabad (Sindh)",        lat: 25.396, lon: 68.374 },
+  { label: "Jhimpir (Sindh — wind)",   lat: 25.020, lon: 68.065 },
+  { label: "Sukkur (Sindh)",           lat: 27.705, lon: 68.857 },
+  { label: "Peshawar (KPK)",           lat: 34.008, lon: 71.579 },
+  { label: "Abbottabad (KPK)",         lat: 34.149, lon: 73.208 },
+  { label: "Quetta (Balochistan)",     lat: 30.183, lon: 67.000 },
+  { label: "Gwadar (Balochistan)",     lat: 25.123, lon: 62.325 },
+  { label: "Islamabad (ICT)",          lat: 33.720, lon: 73.060 },
+  { label: "Muzaffarabad (AJK/GB)",    lat: 34.370, lon: 73.471 },
+  { label: "Gilgit (AJK/GB)",          lat: 35.921, lon: 74.308 },
+] as const;
+
+// ── Response types ────────────────────────────────────────────────────────────
+
+export interface ProvinceRow {
+  province:             string;
+  nameplate_mw:         number;
+  avail_mw:             number;
+  demand_mw:            number;
+  balance_mw:           number;
+  balance_pct:          number | null;
+  status:               "SURPLUS" | "DEFICIT";
+  transfer_mw:          number;
+  delivered_balance_mw: number;
+}
+
+export interface ScenarioResponse {
+  scenario:            string;
+  scenario_label:      string;
+  action_desc:         string;
+  temperature_c:       number | null;
+  temp_delta_mw:       number | null;
+  temp_label:          string | null;
+  effective_demand_mw: number;
+  system_before_mw:    number;
+  system_after_mw:     number;
+  system_delta_mw:     number;
+  narrative:           string;
+  warnings:            string[];
+  transfer_model:      string;
+  provinces_before:    ProvinceRow[];
+  provinces_after:     ProvinceRow[];
+}
+
+export interface Plant {
+  name:          string;
+  fuel:          string;
+  fuel_category: string | null;
+  dual_fuel:     boolean | null;
+  capacity_mw:   number | null;
+  lat:           number | null;
+  lon:           number | null;
+  source:        string | null;
+}
+
+// ── Request action types ──────────────────────────────────────────────────────
+
+export interface AddPlantAction {
+  type:        "ADD_PLANT";
+  fuel:        string;
+  capacity_mw: number;
+  lat:         number;
+  lon:         number;
+  name?:       string;
+}
+
+export interface RetirePlantAction {
+  type:      "RETIRE_PLANT";
+  plant_ref: string;
+}
+
+export interface AddDemandAction {
+  type:      "ADD_DEMAND";
+  demand_mw: number;
+  province:  string;
+}
+
+export type Action = AddPlantAction | RetirePlantAction | AddDemandAction;
+
+export interface ScenarioRequest {
+  action:        Action;
+  scenario:      Scenario;
+  temperature_c?: number | null;
+}
+
+// ── Fetch helpers ─────────────────────────────────────────────────────────────
+
+export async function postScenario(req: ScenarioRequest): Promise<ScenarioResponse> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/scenario`, {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify(req),
+    });
+  } catch {
+    throw new Error(
+      "Cannot reach the backend. Make sure it is running:\n" +
+      "  venv/bin/uvicorn api.main:app --port 8000"
+    );
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    const msg = typeof err.detail === "string"
+      ? err.detail
+      : JSON.stringify(err.detail);
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+export async function fetchPlants(): Promise<Plant[]> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/plants?has_capacity=true`);
+  } catch {
+    throw new Error("Cannot reach the backend (GET /plants).");
+  }
+  if (!res.ok) throw new Error(`/plants returned HTTP ${res.status}`);
+  const data = await res.json();
+  return data.plants as Plant[];
+}

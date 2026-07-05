@@ -1,0 +1,286 @@
+"use client";
+
+import { X, AlertTriangle, Info } from "lucide-react";
+import type { ScenarioResponse, ProvinceRow } from "@/lib/api";
+
+// ── Number formatting ─────────────────────────────────────────────────────────
+
+function fmt(n: number | null | undefined, opts?: { sign?: boolean; decimals?: number }): string {
+  if (n == null) return "—";
+  const d = opts?.decimals ?? 0;
+  const abs = Math.abs(n).toLocaleString("en-US", {
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
+  });
+  if (opts?.sign) return (n >= 0 ? "+" : "−") + abs;
+  return n < 0 ? "−" + abs : abs;
+}
+
+// ── Balance colour helper ─────────────────────────────────────────────────────
+
+function balClass(n: number | null | undefined): string {
+  if (n == null) return "text-muted";
+  return n >= 0 ? "text-ok" : "text-danger";
+}
+
+function deltaClass(n: number | null | undefined): string {
+  if (n == null) return "text-muted";
+  if (n > 0.5)  return "text-ok font-semibold";
+  if (n < -0.5) return "text-danger font-semibold";
+  return "text-faint";
+}
+
+// ── System KPI strip ──────────────────────────────────────────────────────────
+
+function KpiStrip({ res }: { res: ScenarioResponse }) {
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      <div className="panel p-3">
+        <p className="text-[10px] uppercase tracking-wider text-faint">Before</p>
+        <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${balClass(res.system_before_mw)}`}>
+          {fmt(res.system_before_mw, { sign: true })} MW
+        </p>
+        <p className="text-[10px] text-faint">system balance</p>
+      </div>
+      <div className="panel p-3">
+        <p className="text-[10px] uppercase tracking-wider text-faint">After</p>
+        <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${balClass(res.system_after_mw)}`}>
+          {fmt(res.system_after_mw, { sign: true })} MW
+        </p>
+        <p className="text-[10px] text-faint">system balance</p>
+      </div>
+      <div className="panel p-3">
+        <p className="text-[10px] uppercase tracking-wider text-faint">Change</p>
+        <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${deltaClass(res.system_delta_mw)}`}>
+          {fmt(res.system_delta_mw, { sign: true })} MW
+        </p>
+        <p className="text-[10px] text-faint">delta</p>
+      </div>
+    </div>
+  );
+}
+
+// ── Province table ────────────────────────────────────────────────────────────
+
+const TH = "px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wider text-faint whitespace-nowrap";
+const TD = "px-2 py-1.5 text-xs tabular-nums whitespace-nowrap";
+
+function ProvinceTable({
+  before,
+  after,
+}: {
+  before: ProvinceRow[];
+  after:  ProvinceRow[];
+}) {
+  const beforeMap = Object.fromEntries(before.map((r) => [r.province, r]));
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line">
+      <table className="w-full text-left text-xs">
+        <thead className="border-b border-line bg-elevated/60">
+          <tr>
+            <th className={TH}>Province</th>
+            <th className={TH + " text-right"}>Avail MW</th>
+            <th className={TH + " text-right"}>Demand MW</th>
+            <th className={TH + " text-right"}>Local before</th>
+            <th className={TH + " text-right"}>Local after</th>
+            <th className={TH + " text-right"}>Δ local</th>
+            <th className={TH + " text-right"}>Transfer MW</th>
+            <th className={TH + " text-right"}>Deliv before</th>
+            <th className={TH + " text-right"}>Deliv after</th>
+            <th className={TH + " text-right"}>Δ deliv</th>
+            <th className={TH}>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {after.map((a) => {
+            const b = beforeMap[a.province];
+            const isSystem = a.province === "SYSTEM";
+            const trCls = isSystem
+              ? "border-t-2 border-line bg-elevated/40 font-semibold"
+              : "border-t border-line/50 hover:bg-elevated/30";
+
+            const dLocal = b ? a.balance_mw - b.balance_mw : null;
+            const dDeliv = b
+              ? a.delivered_balance_mw - b.delivered_balance_mw
+              : null;
+
+            return (
+              <tr key={a.province} className={trCls}>
+                <td className="px-2 py-1.5 text-xs font-medium text-fg whitespace-nowrap">
+                  {a.province}
+                </td>
+                <td className={TD + " text-right text-muted"}>
+                  {fmt(a.avail_mw)}
+                </td>
+                <td className={TD + " text-right text-muted"}>
+                  {fmt(a.demand_mw)}
+                </td>
+                <td className={TD + " text-right " + balClass(b?.balance_mw)}>
+                  {fmt(b?.balance_mw, { sign: true })}
+                </td>
+                <td className={TD + " text-right " + balClass(a.balance_mw)}>
+                  {fmt(a.balance_mw, { sign: true })}
+                </td>
+                <td className={TD + " text-right " + deltaClass(dLocal)}>
+                  {fmt(dLocal, { sign: true })}
+                </td>
+                <td className={TD + " text-right text-muted"}>
+                  {isSystem ? "—" : fmt(a.transfer_mw, { sign: true })}
+                </td>
+                <td className={TD + " text-right " + balClass(b?.delivered_balance_mw)}>
+                  {fmt(b?.delivered_balance_mw, { sign: true })}
+                </td>
+                <td className={TD + " text-right " + balClass(a.delivered_balance_mw)}>
+                  {fmt(a.delivered_balance_mw, { sign: true })}
+                </td>
+                <td className={TD + " text-right " + deltaClass(dDeliv)}>
+                  {fmt(dDeliv, { sign: true })}
+                </td>
+                <td className="px-2 py-1.5 whitespace-nowrap">
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                      a.status === "SURPLUS"
+                        ? "bg-ok/10 text-ok"
+                        : "bg-danger/10 text-danger"
+                    }`}
+                  >
+                    {a.status}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ── Main exported component ───────────────────────────────────────────────────
+
+export function ScenarioResults({
+  result,
+  error,
+  onClear,
+}: {
+  result: ScenarioResponse | null;
+  error:  string | null;
+  onClear: () => void;
+}) {
+  if (!result && !error) return null;
+
+  return (
+    <div className="mt-4 space-y-4">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="eyebrow">Scenario result</p>
+          {result && (
+            <p className="mt-0.5 text-[11px] text-faint font-mono">
+              {result.action_desc}
+            </p>
+          )}
+        </div>
+        <button
+          onClick={onClear}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line text-faint hover:bg-elevated hover:text-fg"
+          aria-label="Clear results"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Error state */}
+      {error && (
+        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={2} />
+            <div>
+              <p className="text-sm font-semibold text-danger">Engine error</p>
+              <p className="mt-1 whitespace-pre-wrap text-xs text-danger/80">{error}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {result && (
+        <>
+          {/* Scenario context */}
+          <div className="flex flex-wrap gap-2 text-[11px] text-faint">
+            <span className="pill">{result.scenario}</span>
+            {result.temperature_c != null && (
+              <span className="pill">{result.temperature_c}°C</span>
+            )}
+            {result.temp_delta_mw != null && (
+              <span className="pill text-warn">
+                {result.temp_delta_mw > 0 ? "+" : ""}
+                {result.temp_delta_mw.toLocaleString()} MW (temp adj.)
+              </span>
+            )}
+          </div>
+
+          {/* Warnings */}
+          {result.warnings.length > 0 && (
+            <div className="space-y-1.5">
+              {result.warnings.map((w, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" strokeWidth={2} />
+                  <p className="text-xs text-warn">{w}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* System KPIs */}
+          <KpiStrip res={result} />
+
+          {/* Narrative — verbatim from engine */}
+          <div className="rounded-xl border border-line bg-elevated/60 px-4 py-3">
+            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
+              <Info className="h-3.5 w-3.5" />
+              Engine narrative
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-fg">{result.narrative}</p>
+          </div>
+
+          {/* Temperature label — verbatim, only if present */}
+          {result.temp_label && (
+            <div className="rounded-xl border border-warn/25 bg-warn/5 px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-warn">
+                Temperature model (estimate)
+              </p>
+              <p className="mt-1.5 text-xs italic leading-relaxed text-warn/80">
+                {result.temp_label}
+              </p>
+            </div>
+          )}
+
+          {/* Province table */}
+          <div>
+            <p className="mb-2 text-xs font-semibold text-fg">Province balance</p>
+            <ProvinceTable
+              before={result.provinces_before}
+              after={result.provinces_after}
+            />
+          </div>
+
+          {/* Transfer model disclaimer — verbatim */}
+          <p className="text-[11px] leading-relaxed text-faint">
+            <strong className="text-muted">Transfer model:</strong>{" "}
+            {result.transfer_model}
+          </p>
+
+          {/* Scenario source label — verbatim */}
+          <p className="text-[11px] leading-relaxed text-faint">
+            <strong className="text-muted">Demand scenario:</strong>{" "}
+            {result.scenario_label}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
