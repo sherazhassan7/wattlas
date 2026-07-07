@@ -10,15 +10,26 @@ immediately see the effect on supply, demand, and transmission capacity.
 ## Website (Wattlas front-end)
 
 The public website + interactive console lives in **[`web/`](web/)** — a
-Next.js + TypeScript + Tailwind app with a live MapLibre map.
+Next.js + TypeScript + Tailwind app with a live MapLibre map. The scenario tools
+call a small FastAPI backend in **[`api/`](api/)**.
 
-**To run it:** see **[`web/README.md`](web/README.md)**. Quick version:
+**To run it** (full detail in **[`web/README.md`](web/README.md)**) — two servers:
 
 ```bash
-cd web
-npm install     # needs Node.js 18.18+ (LTS recommended)
-npm run dev     # → http://localhost:3000
+# 1) the website (terminal 1)
+cd web && npm install && npm run dev          # → http://localhost:3000
+
+# 2) the scenario backend (terminal 2, from repo root)
+python3 -m venv .venv && .venv/bin/pip install -r api/requirements.txt
+.venv/bin/uvicorn api.main:app --port 8000    # → http://localhost:8000
 ```
+
+The map works without the backend; only the scenario tools (add solar, raise
+demand, …) need it.
+
+⚠️ **Run only one `npm run dev` at a time.** A second one shares `web/.next` and
+corrupts it, which shows up as blank/broken pages. Reset with
+`pkill -f "next dev"; rm -rf web/.next` then start one server.
 
 There is also an earlier Streamlit map prototype in [`app/`](app/) (Python).
 

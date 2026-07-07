@@ -41,7 +41,7 @@ export function Footer() {
         <div className="container-wide flex flex-col gap-2 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Wattlas · Research & decision-support tool.</p>
           <p className="tabular-nums">
-            Built for researchers, planners, utilities & policymakers.
+            Made for the people who plan Pakistan&apos;s grid.
           </p>
         </div>
       </div>

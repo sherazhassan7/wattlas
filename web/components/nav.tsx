@@ -20,7 +20,7 @@ export function Nav() {
     <header className="pointer-events-none sticky top-0 z-50 px-3 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4">
       <div className="container-wide">
         <nav
-          className="pointer-events-auto relative flex h-14 items-center justify-between gap-3 rounded-2xl border border-white/10 bg-ink/90 px-3 shadow-[0_14px_34px_-16px_rgba(26,24,18,0.7)] backdrop-blur-md sm:px-4"
+          className="pointer-events-auto relative flex h-14 items-center justify-between gap-3 rounded-xl border border-white/10 bg-ink/90 px-3 shadow-[0_14px_34px_-16px_rgba(26,24,18,0.7)] backdrop-blur-md sm:px-4"
           aria-label="Primary"
         >
           <Link
@@ -76,7 +76,7 @@ export function Nav() {
           {open && (
             <div
               id="mobile-menu"
-              className="absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-2xl border border-white/10 bg-ink/95 p-2 shadow-[0_18px_40px_-18px_rgba(26,24,18,0.8)] backdrop-blur-md md:hidden"
+              className="absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-xl border border-white/10 bg-ink/95 p-2 shadow-[0_18px_40px_-18px_rgba(26,24,18,0.8)] backdrop-blur-md md:hidden"
             >
               <ul className="flex flex-col gap-1">
                 {NAV_LINKS.map((link) => (

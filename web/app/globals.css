@@ -70,7 +70,7 @@
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold transition-all duration-200 cursor-pointer focus-visible:ring-2;
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-5 py-3 text-sm font-semibold transition-all duration-200 cursor-pointer focus-visible:ring-2;
     min-height: 44px; /* touch-target-size */
   }
 

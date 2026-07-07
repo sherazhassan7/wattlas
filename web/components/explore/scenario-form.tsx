@@ -82,7 +82,7 @@ function ScenarioAndTemp({
             <span>{range[1]}°C</span>
           </div>
           <p className="mt-1 text-[10px] leading-relaxed text-faint">
-            Bangladesh proxy model — not measured PK response.
+            Bangladesh proxy model, not a measured PK response.
             R² = 0.906 on bin means.
           </p>
         </div>
@@ -90,8 +90,8 @@ function ScenarioAndTemp({
 
       {scenario === "night_peak" && (
         <p className="rounded-md border border-line bg-elevated px-2.5 py-2 text-[10px] leading-relaxed text-faint">
-          Temperature driver not applied for night_peak — winter evening
-          temp-demand slope is ambiguous from the Bangladesh proxy.
+          Temperature driver isn&apos;t applied for night_peak. The winter
+          evening temp-demand slope is too ambiguous in the Bangladesh proxy.
         </p>
       )}
     </>
@@ -150,8 +150,8 @@ function AddPlantForm({
           ))}
         </select>
         <p className="mt-0.5 text-[10px] text-faint tabular-nums">
-          {city.lat.toFixed(3)}° N, {city.lon.toFixed(3)}° E
-          — click-to-place on map coming next step
+          {city.lat.toFixed(3)}° N, {city.lon.toFixed(3)}° E.
+          Click-to-place on the map is coming next.
         </p>
       </div>
 

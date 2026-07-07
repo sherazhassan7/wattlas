@@ -22,19 +22,12 @@ export function ContactForm() {
       >
         <CheckCircle2 className="h-8 w-8 text-ok" strokeWidth={1.75} />
         <h2 className="mt-4 font-display text-lg font-semibold text-fg">
-          Form captured locally
+          Got it, sort of
         </h2>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
-          Heads up: this is a preview, so nothing was actually sent. Once the
-          backend is wired up, this form will deliver your message. For now, reach
-          us directly at{" "}
-          <a
-            href="mailto:hello@wattlas.app"
-            className="text-amber underline-offset-2 hover:underline"
-          >
-            hello@wattlas.app
-          </a>
-          .
+          Fair warning: this is a preview, so nothing actually left your browser.
+          Once we wire up the backend the form will really send. Thanks for
+          trying it out.
         </p>
         <button
           type="button"
@@ -104,19 +97,19 @@ export function ContactForm() {
       <style>{`
         .field {
           width: 100%;
-          border-radius: 0.5rem;
-          border: 1px solid #1F2A36;
-          background: #161E27;
+          border-radius: 0.375rem;
+          border: 1px solid #E6E0D2;
+          background: #FBF6EC;
           padding: 0.7rem 0.85rem;
           font-size: 0.9rem;
-          color: #E8EDF2;
+          color: #211F1A;
           min-height: 44px;
           transition: border-color 0.2s;
         }
-        .field::placeholder { color: #5E6B78; }
+        .field::placeholder { color: #8A8576; }
         .field:focus {
           outline: none;
-          border-color: rgba(232,161,60,0.7);
+          border-color: rgba(196,126,37,0.7);
           box-shadow: 0 0 0 3px rgba(232,161,60,0.15);
         }
       `}</style>

@@ -1,0 +1,12 @@
+# Backend dependencies for the Wattlas scenario API (api/main.py).
+# Run from the repo root:
+#   python3 -m venv .venv
+#   .venv/bin/pip install -r api/requirements.txt
+#   .venv/bin/uvicorn api.main:app --port 8000
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+pandas>=1.5
+numpy>=1.22
+scipy>=1.10
+networkx>=3.0

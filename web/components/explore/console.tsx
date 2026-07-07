@@ -24,6 +24,7 @@ import {
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults } from "./scenario-results";
+import { PageCaveat } from "@/components/page-caveat";
 import {
   postScenario,
   type ScenarioRequest,
@@ -129,6 +130,7 @@ export function ExploreConsole() {
   }
 
   return (
+    <>
     <div className="container-wide py-6">
       {/* ── Console header ──────────────────────────────────────────────── */}
       <div className="relative isolate mb-4 overflow-hidden rounded-2xl border border-white/10 bg-ink px-5 py-4 sm:px-6">
@@ -320,7 +322,8 @@ export function ExploreConsole() {
                     {activeView.label} view
                   </p>
                   <p className="mt-1 text-sm text-muted">
-                    Planned. The geographic map is live now — switch back any time.
+                    Not built yet. The geographic map is live, so switch back
+                    whenever.
                   </p>
                   <button onClick={() => setView("geographic")} className="btn-ghost mt-4 text-sm">
                     Back to map
@@ -444,6 +447,15 @@ export function ExploreConsole() {
         </aside>
       </div>
     </div>
+
+      <PageCaveat prominent>
+        This is a model of the grid, not the grid itself. Province balances use
+        scaled demand and a simplified transfer assumption, and the estimated
+        distribution layer is here for visual context only. It never feeds the
+        numbers. Voltages and locations come from OpenStreetMap, which is patchy
+        in a few regions.
+      </PageCaveat>
+    </>
   );
 }
 

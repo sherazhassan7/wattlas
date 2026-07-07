@@ -10,38 +10,39 @@ import {
   CircleDot,
 } from "lucide-react";
 import { Reveal } from "@/components/reveal";
+import { PageCaveat } from "@/components/page-caveat";
 import { SITE, STATS } from "@/lib/site";
 
 const CAPABILITIES = [
   {
     icon: MapIcon,
-    title: "Geospatial visualization",
-    body: "Every plant, substation and transmission line on an interactive map of Pakistan — layered by fuel type and voltage.",
+    title: "The grid on a map",
+    body: "Every plant, substation and line on one map of Pakistan, coloured by fuel and voltage.",
   },
   {
     icon: Network,
-    title: "Grid network model",
-    body: "The high-voltage network as a graph: 66–500 kV lines, the Matiari–Lahore HVDC link, and a connected national backbone.",
+    title: "A real network model",
+    body: "The high-voltage network as a graph, from 66 kV up to 500 kV, with the Matiari-to-Lahore HVDC link and the national backbone it connects to.",
   },
   {
     icon: SlidersHorizontal,
     title: "What-if scenarios",
-    body: "Add a solar farm, retire a thermal plant, grow demand in a province — and see the knock-on effect on the system.",
+    body: "Add a solar farm, retire a thermal plant, or push demand up in a province, then see what it does to the rest of the system.",
   },
   {
     icon: LineChart,
     title: "Demand forecasting",
-    body: "Machine-learning load forecasts with uncertainty bands, learned from South-Asian demand patterns and scaled to Pakistan.",
+    body: "Load forecasts with uncertainty bands, learned from South-Asian demand patterns and scaled to Pakistan.",
   },
   {
     icon: Layers,
     title: "Capacity planning",
-    body: "Estimate transmission bottlenecks, reserve margins and the storage needed to firm up renewable generation.",
+    body: "See where transmission runs tight and how much storage it takes to firm up renewables against a thinning reserve margin.",
   },
   {
     icon: Cpu,
     title: "Energy transition analysis",
-    body: "Evaluate renewable deployment strategies and their impact on reliability, congestion and emissions.",
+    body: "Compare renewable build-out strategies and what each one does to reliability, congestion and the emissions curve.",
   },
 ];
 
@@ -49,17 +50,17 @@ const STEPS = [
   {
     n: "01",
     title: "Map the system",
-    body: "Generation assets and the transmission network are assembled from open data into one connected national model.",
+    body: "We pull generation assets and the transmission network out of open data and knit them into one national model.",
   },
   {
     n: "02",
     title: "Model a scenario",
-    body: "Drop new assets onto the grid or adjust demand. The platform recalculates flows, bottlenecks and balances.",
+    body: "Drop new assets onto the grid or change demand, and the engine recomputes the provincial balances.",
   },
   {
     n: "03",
     title: "Read the impact",
-    body: "Compare before-and-after on supply, congestion, reserve margin and emissions — with every estimate clearly labelled.",
+    body: "Look at the before and after on supply and balance, with every estimate labelled for what it is.",
   },
 ];
 
@@ -94,14 +95,15 @@ export default function HomePage() {
             <Reveal delay={0.05}>
               <h1 className="mt-5 font-display text-5xl font-bold leading-[1.04] tracking-tight text-white sm:text-6xl lg:text-7xl">
                 Plan Pakistan&apos;s
-                <span className="block text-amber-light">electricity future.</span>
+                <span className="block text-amber-light">electricity future</span>
               </h1>
             </Reveal>
             <Reveal delay={0.1}>
               <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/80">
-                {SITE.name} is an interactive simulator for the national power
-                system — visualize the grid, test what-if scenarios, and forecast
-                demand. A command center for energy planning, not just a dashboard.
+                {SITE.name} puts Pakistan&apos;s power grid on one map. Add a
+                plant, push demand up in a province, and watch how the numbers
+                move. It&apos;s a planning tool, built to answer real questions
+                about the system.
               </p>
             </Reveal>
             <Reveal delay={0.15}>
@@ -153,18 +155,22 @@ export default function HomePage() {
         <Reveal>
           <span className="eyebrow">Capabilities</span>
           <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
-            One model of the grid. Many questions answered.
+            What you can do with it
           </h2>
         </Reveal>
 
-        <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
           {CAPABILITIES.map((c, i) => (
             <Reveal key={c.title} delay={(i % 3) * 0.05}>
-              <article className="group h-full bg-panel p-7 transition-colors duration-200 hover:bg-elevated">
-                <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-base text-amber transition-colors group-hover:border-amber/40">
-                  <c.icon className="h-5 w-5" strokeWidth={1.75} />
+              <article className="group h-full rounded-xl border border-line bg-panel p-7 shadow-panel transition-transform duration-200 hover:scale-[1.03] hover:shadow-glow">
+                <div className="relative mb-5 inline-flex">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -inset-3 rounded-full bg-amber/10 blur-xl"
+                  />
+                  <c.icon className="relative h-9 w-9 text-amber" strokeWidth={1.5} />
                 </div>
-                <h3 className="mt-5 font-display text-lg font-semibold text-fg">
+                <h3 className="font-display text-lg font-semibold text-fg">
                   {c.title}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{c.body}</p>
@@ -180,15 +186,17 @@ export default function HomePage() {
           <Reveal>
             <span className="eyebrow">How it works</span>
             <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
-              From open data to decision support.
+              From open data to decision support
             </h2>
           </Reveal>
 
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             {STEPS.map((step, i) => (
               <Reveal key={step.n} delay={i * 0.08}>
-                <div className="panel h-full p-7">
-                  <span className="tabular-nums text-sm text-amber">{step.n}</span>
+                <div className="group h-full rounded-xl border border-line bg-panel p-7 shadow-panel transition-transform duration-200 hover:scale-[1.03] hover:shadow-glow">
+                  <span className="font-display text-2xl font-bold tabular-nums text-amber">
+                    {step.n}
+                  </span>
                   <h3 className="mt-3 font-display text-xl font-semibold text-fg">
                     {step.title}
                   </h3>
@@ -222,11 +230,11 @@ export default function HomePage() {
               }}
             />
             <h2 className="mx-auto max-w-2xl font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-              Step into the control room.
+              See it in action
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-white/75">
-              Explore the live grid model and try a scenario. The simulation engine
-              is actively being built — the map and tools are ready to walk through.
+              Open the map, switch on the layers you care about, and run a
+              scenario to see the effect on provincial supply.
             </p>
             <div className="mt-8 flex justify-center">
               <Link href="/explore" className="btn-primary">
@@ -237,6 +245,12 @@ export default function HomePage() {
           </div>
         </Reveal>
       </section>
+
+      <PageCaveat>
+        Everything here is built from open data and some modelling assumptions,
+        so read it as planning-grade rather than a live feed. Where a number is
+        estimated or forecast, we say so.
+      </PageCaveat>
     </>
   );
 }
