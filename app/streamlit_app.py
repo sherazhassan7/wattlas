@@ -350,10 +350,9 @@ if _T_REF is not None:
             delta=f"{_sign}{temp_delta_mw:,.0f} MW vs {_T_REF}°C ref",
         )
         st.sidebar.caption(
-            f"*Model estimate (Bangladesh proxy, not measured PK response). "
-            f"Slope {TEMP_SENSITIVITY['slope_bd_mwpc']:.0f} MW/°C × "
-            f"scale factor → {abs(temp_delta_mw / (temp_c - _T_REF)):,.0f} MW/°C. "
-            f"R² = {TEMP_SENSITIVITY['r2_bin_means']:.3f} on bin means.*"
+            f"*Measured PK response (NPCC + REWDP). "
+            f"Slope {TEMP_SENSITIVITY['slope_pk_mwpc']:.0f} MW/°C. "
+            f"R² = {TEMP_SENSITIVITY['r2_bin_means']:.4f} on 15 bin means, {TEMP_SENSITIVITY['n_obs']:,} obs.*"
         )
     else:
         st.sidebar.caption(f"At reference temperature ({_T_REF}°C) — no demand adjustment.")
@@ -361,7 +360,8 @@ if _T_REF is not None:
 else:
     st.sidebar.caption(
         "Temperature driver not applied for night_peak — "
-        "winter evening temp-demand relationship is ambiguous from the Bangladesh proxy."
+        "the 17-month NPCC/REWDP overlap is summer-heavy and does not characterise "
+        "the winter evening slope."
     )
     temp_c = 15
     temp_delta_mw = 0.0

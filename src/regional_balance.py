@@ -104,34 +104,37 @@ KE_PEAK_FY2425_MW = 4_290   # measured; used as cross-check only, not in weighti
 KE_SOURCE = "IGCEP-2024 Table 4-7 — K-Electric FY24-25 medium scenario peak"
 
 # ── Temperature-demand sensitivity ────────────────────────────────────────────
-# Source: Bangladesh hourly electricity data (bd_demand_weather_ml.csv, 88,046 obs, 2015-2025).
-# Method: demand binned by 1°C intervals, linear regression on bin averages in 26-40°C range.
-#   R² = 0.906 on 15 bin-mean points. Raw hourly R² is ~0.04 (diurnal/seasonal noise swamps
-#   the temperature signal in raw data — bin-averaging first isolates the temperature effect).
-# Scaling: Bangladesh slope × (PK_scenario_demand / BD_at_reference_temp).
-# LABEL: Bangladesh proxy — not measured Pakistani temperature response.
-#   Pakistan AC penetration, building stock, and industrial mix differ from Bangladesh.
-#   Uncertainty is high; treat as a directional indicator, not a precise forecast.
+# Source: REAL PAKISTANI DATA — NPCC Computed Demand + REWDP weather, Jul 2023–Nov 2024.
+# Method: NPCC hourly demand merged with demand-weighted national temperature (6 REWDP cities:
+#   Islamabad, Karachi, Lahore, Multan, Peshawar, Skardu; weighted by provincial demand share).
+#   Demand binned by 1°C, linear regression on bin averages in 26-40°C range (15 bins, 12,433 obs).
+#   Raw hourly R² = 0.6145 (diurnal/seasonal noise). Bin-mean R² = 0.7129.
+# LABEL: measured — NPCC hourly demand + REWDP weather, PK-specific.
+#   Replaces Bangladesh proxy (was 435 MW/°C at BD scale, R²=0.906, labelled
+#   "Bangladesh proxy — not measured Pakistani temperature response").
+#   Slope is in PK MW/°C directly; no scaling needed.
 TEMP_SENSITIVITY: dict = {
-    "slope_bd_mwpc":   435.4,    # MW/°C at Bangladesh scale (26-40°C range, bin means)
-    "r2_bin_means":    0.906,    # R² on 15 bin-mean points (NOT on 88k raw observations)
-    "n_obs":           88_046,   # raw observations (context only)
-    "source":          "bd_demand_weather_ml.csv — Bangladesh hourly load + weather, 2015-2025",
+    "slope_pk_mwpc":   377.3,    # MW/°C at Pakistan scale (26-40°C range, bin means)
+    "r2_bin_means":    0.7129,   # R² on 15 bin-mean points (26-40°C)
+    "r2_raw_hourly":   0.6145,   # R² on 12,433 raw hourly obs (higher than BD because 17-month window is summer-heavy)
+    "n_obs":           12_433,   # raw observations in PK overlap (Jul 2023–Nov 2024)
+    "source":          "NPCC Computed Demand + REWDP 6-city demand-weighted temperature, Jul 2023–Nov 2024",
 }
 
 # Reference temperature for each scenario: the scenario's measured demand corresponds to ~this temp.
 # peak = Aug daytime Pakistan (Punjab reaches 38-42°C); average = annual mean (~25°C).
-# night_peak is excluded — winter evening temperature-demand slope is ambiguous from this proxy
-# (below ~20°C the BD data shows a different regime; Pakistan heating demand is negligible anyway).
+# night_peak is excluded — winter evening temperature-demand slope is not reliably estimated
+# from the 17-month overlap (mostly warm-season data); Pakistan heating demand is negligible anyway.
 SCENARIO_REF_TEMP: dict[str, float] = {
     "peak":    40.0,   # Aug daytime peak — measured 30,150 MW
     "average": 25.0,   # annual mean — measured 12,557 MW
 }
 
-# Bangladesh bin-average demand at each reference temperature (used for scaling denominator)
-BD_DEMAND_AT_REF: dict[str, float] = {
-    "peak":    15_346.0,   # BD mean demand when temp = 40°C (bin average)
-    "average":  8_521.0,   # BD mean demand when temp = 25°C (bin average)
+# PK bin-average demand at each reference temperature (cross-check only; not used in calculation)
+# Measured from NPCC Computed Demand over Jul 2023–Nov 2024 overlap.
+PK_DEMAND_AT_REF: dict[str, float] = {
+    "peak":    24_212.0,   # PK mean demand when national temp = 40°C (bin average, FY2023-25)
+    "average": 16_476.0,   # PK mean demand when national temp = 25°C (bin average, FY2023-25)
 }
 
 
@@ -389,26 +392,23 @@ def temp_demand_delta(scenario: str, temp_c: float) -> tuple[float, str]:
     delta_mw > 0 → hotter than reference → more demand
     delta_mw = 0 if scenario not in SCENARIO_REF_TEMP (night_peak)
 
-    LABEL: Bangladesh proxy — see TEMP_SENSITIVITY for caveats.
+    LABEL: measured — NPCC Computed Demand + REWDP weather, PK-specific.
     """
     if scenario not in SCENARIO_REF_TEMP:
         return 0.0, (
             "Temperature adjustment not applied to the night_peak scenario. "
-            "The winter evening temperature-demand relationship is ambiguous in the "
-            "Bangladesh proxy data and heating demand is negligible in Pakistan."
+            "The 17-month NPCC/REWDP overlap is summer-heavy and does not reliably "
+            "characterise the winter evening temperature-demand slope. "
+            "Heating demand is negligible in Pakistan."
         )
-    base_mw  = DEMAND_SCENARIOS[scenario]["mw"]
     T_ref    = SCENARIO_REF_TEMP[scenario]
-    bd_ref   = BD_DEMAND_AT_REF[scenario]
-    scale    = base_mw / bd_ref
-    slope_pk = TEMP_SENSITIVITY["slope_bd_mwpc"] * scale
+    slope_pk = TEMP_SENSITIVITY["slope_pk_mwpc"]   # direct PK slope — no scaling needed
     delta    = slope_pk * (temp_c - T_ref)
     label = (
-        f"Bangladesh proxy: slope {TEMP_SENSITIVITY['slope_bd_mwpc']:.0f} MW/°C "
-        f"× scale {scale:.2f} (PK {base_mw:,} MW / BD {bd_ref:,.0f} MW at {T_ref}°C) "
-        f"= {slope_pk:,.0f} MW/°C. "
-        f"R² = {TEMP_SENSITIVITY['r2_bin_means']:.3f} (15 temperature-bin means). "
-        f"NOT measured Pakistani temperature response."
+        f"measured PK: slope {slope_pk:.0f} MW/°C (NPCC Computed Demand + REWDP 6-city "
+        f"demand-weighted temperature, 26-40°C bin means, Jul 2023–Nov 2024). "
+        f"R² = {TEMP_SENSITIVITY['r2_bin_means']:.4f} (15 temperature-bin means, {TEMP_SENSITIVITY['n_obs']:,} obs). "
+        f"Reference temp {T_ref}°C; ΔT = {temp_c - T_ref:+.1f}°C → Δdemand = {delta:+,.0f} MW."
     )
     return round(delta, 0), label
 
