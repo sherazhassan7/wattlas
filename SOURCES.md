@@ -14,6 +14,22 @@ same sources in the future.
 | OpenGridPK (May 2026) | `data/external/opengridpk/` | Substation centroids + plant/generation data |
 | PTGM (Nisar et al., 2015) | `data/external/ptgm/` | City→substation demand allocation (43M people) |
 | Bangladesh NTDC hourly load | `data/clean/bd_demand_weather_ml.csv` | Demand model training (temporal shape only) |
+| NTDC PSS/E case (SP-2025-Normal) | `data/external/ntdc/SP-2025-Normal.raw` | Measured inter-provincial cut-set capacities (analysis/) |
+
+### NTDC PSS/E power-flow case — PERMISSIONED, not redistributable
+- **File:** `data/external/ntdc/SP-2025-Normal.raw` — "KE LTP-PEAK LOAD SUMMER 2025
+  WITH-NTDC INTEGRATED", PSS/E v35.4
+- **Provenance:** Real NTDC operational planning case, obtained via ISMO contact,
+  used with permission (Jul 2026). Treat as confidential: do not publish the raw
+  file or bus-level detail outside the research outputs; aggregated corridor
+  numbers are what we cite.
+- **Contents:** 5,251 buses, 3,040 AC branches (~2,891 with RATE1 thermal ratings),
+  524 generators, 12 areas (9 DISCOs + NTDC + K-Electric), Matiari–Lahore HVDC
+  (2×1,600 MW). No coordinates; real bus names.
+- **Used for:** inter-provincial transmission cut-set capacities
+  (`analysis/psse_corridor_cutsets.py`, `analysis/psse_cutset_notes.md`).
+  LABEL: measured thermal ratings from NTDC case; cut-set sums are thermal upper
+  bounds on transfer, not operational (N-1/stability) limits.
 
 ---
 

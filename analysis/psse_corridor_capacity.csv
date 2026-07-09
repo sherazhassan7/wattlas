@@ -1,0 +1,11 @@
+corridor,in_service_mva,n_circuits,min_mva,max_mva,out_of_service_mva,installed_mva,drivers
+AJK/GB<->ICT,0.0,0,0.0,532.0,0.0,0.0,RAWAT220-1(220)->ICT; RAWAT-cluster->ICT
+AJK/GB<->KPK,3228.0,3,1670.0,3228.0,0.0,3228.0,KAROT(211)->Punjab
+AJK/GB<->Punjab,7221.0,20,5663.0,7221.0,452.0,7673.0,KAROT(211)->Punjab; RAWAT220-1(220)->ICT; RAWAT-cluster->ICT
+Balochistan<->Punjab,1026.0,3,1026.0,1026.0,0.0,1026.0,
+Balochistan<->Sindh,5530.4,16,2672.4,7023.4,1436.8,6967.2,HUBCO KARACH(90)->Sindh; HUB CHINA(93)->Sindh; TAPAL 132(18230)->Balochistan; HUB-both->Sindh
+ICT<->KPK,0.0,0,0.0,2266.0,0.0,0.0,RAWAT-N(22)->ICT; ISPR(215)->ICT; RAWAT-cluster->ICT
+ICT<->Punjab,0.0,0,0.0,5982.0,0.0,0.0,RAWAT-N(22)->ICT; RAWAT220-1(220)->ICT; ISPR(215)->ICT; ISLAMABD UNI(216)->ICT; BAHRIA TOWN(219)->ICT; RAWAT-cluster->ICT
+KPK<->Punjab,10865.0,31,8599.0,12423.0,1842.0,12707.0,KAROT(211)->Punjab; RAWAT-N(22)->ICT; ISPR(215)->ICT; RAWAT-cluster->ICT
+Punjab<->Sindh,7263.0,12,7263.0,7263.0,3429.8,10692.8,
+"Punjab<->Sindh (HVDC, MW)",3200.0,2,3200.0,3200.0,0.0,3200.0,"Matiari-Lahore ±660kV bipoles; MW setpoint, not MVA"
