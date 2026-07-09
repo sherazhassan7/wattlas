@@ -54,13 +54,16 @@ const VIEWS = [
 type ViewId = (typeof VIEWS)[number]["id"];
 
 const LAYERS = [
-  { id: "plants",  label: "Power plants",                    swatch: "#E8A13C", count: 231,   estimated: false },
-  { id: "500",     label: "500 kV lines",                    swatch: "#B23A2E", count: 223,   estimated: false },
-  { id: "220",     label: "220 kV lines",                    swatch: "#C47E25", count: 299,   estimated: false },
-  { id: "132",     label: "132 kV lines",                    swatch: "#5E7C8E", count: 1388,  estimated: false },
-  { id: "66",      label: "66 kV lines",                     swatch: "#6F8F6A", count: 123,   estimated: false },
-  { id: "unknown", label: "Other / unlabelled",              swatch: "#B6AE9C", count: 1891,  estimated: false },
-  { id: "mv",      label: "Est. distribution (gridfinder, modeled)", swatch: "#A082D2", count: 78086, estimated: true },
+  { id: "plants",      label: "Power plants",                       swatch: "#E8A13C", count: 231,   estimated: false },
+  { id: "ntdc500",     label: "500 kV — NTDC GIS",                  swatch: "#B23A2E", count: 73,    estimated: false },
+  { id: "ntdc220",     label: "220 kV — NTDC GIS",                  swatch: "#C47E25", count: 115,   estimated: false },
+  { id: "ntdcPlanned", label: "Planned / ongoing — NTDC (incl. 765 kV)", swatch: "#8A4FA8", count: 70, estimated: false },
+  { id: "subs",        label: "Grid stations — NTDC (named)",       swatch: "#46586A", count: 128,   estimated: false },
+  { id: "132",         label: "132 kV lines — OSM",                 swatch: "#5E7C8E", count: 1388,  estimated: false },
+  { id: "66",          label: "66 kV lines — OSM",                  swatch: "#6F8F6A", count: 123,   estimated: false },
+  { id: "osmhv",       label: "500/220 kV — OSM (legacy)",          swatch: "#B6AE9C", count: 522,   estimated: false },
+  { id: "unknown",     label: "Other / unlabelled — OSM",           swatch: "#B6AE9C", count: 1891,  estimated: false },
+  { id: "mv",          label: "Est. distribution (gridfinder, modeled)", swatch: "#A082D2", count: 78086, estimated: true },
 ];
 
 // Tools wired to the engine. battery/line stay disabled — engine has no battery
@@ -87,8 +90,8 @@ export function ExploreConsole() {
   const [view, setView]       = useState<ViewId>("geographic");
   const [selected, setSelected] = useState<Selection>(null);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
-    plants: true, "500": true, "220": true, "132": true,
-    "66": false, unknown: false, mv: false,
+    plants: true, ntdc500: true, ntdc220: true, ntdcPlanned: false, subs: true,
+    "132": true, "66": false, osmhv: false, unknown: false, mv: false,
   });
 
   // Scenario state
@@ -149,7 +152,7 @@ export function ExploreConsole() {
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-sans text-[10px] font-semibold uppercase tracking-wider text-white/75">
             <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-            Live data · OSM 2026 · OpenGridPK
+            Live data · NTDC GIS · OSM 2026 · OpenGridPK
           </span>
         </div>
       </div>
@@ -380,7 +383,7 @@ export function ExploreConsole() {
                 <MousePointerClick className="h-6 w-6 text-faint" strokeWidth={1.5} />
                 <p className="mt-3 text-sm text-muted">No asset selected</p>
                 <p className="mt-1 text-xs leading-relaxed text-faint">
-                  Click a glowing plant or a transmission line on the map to see its details here.
+                  Click a glowing plant, a grid station, or a transmission line on the map to see its details here.
                 </p>
               </div>
             )}
@@ -406,11 +409,34 @@ export function ExploreConsole() {
 
             {selected?.kind === "line" && (
               <div className="mt-4">
-                <p className="font-display text-lg font-semibold text-fg">Transmission line</p>
+                <p className="font-display text-lg font-semibold leading-tight text-fg">
+                  {selected.name || "Transmission line"}
+                </p>
+                {selected.status && selected.status !== "existing" && (
+                  <span className="pill mt-2 capitalize">{selected.status}</span>
+                )}
                 <dl className="mt-4 space-y-2 text-sm">
                   <Row k="Type" v="Transmission line" />
                   <Row k="Voltage" v={selected.voltage === "unknown" ? "unlabelled" : selected.voltage} />
-                  <Row k="Source" v="OSM 2026" />
+                  <Row k="Source" v={selected.source} />
+                </dl>
+              </div>
+            )}
+
+            {selected?.kind === "substation" && (
+              <div className="mt-4">
+                <p className="font-display text-lg font-semibold leading-tight text-fg">
+                  {selected.name}
+                </p>
+                <span className="pill mt-2 capitalize">{selected.status}</span>
+                <dl className="mt-4 space-y-2 text-sm">
+                  <Row k="Type" v="Grid station" />
+                  <Row
+                    k="Voltage"
+                    v={selected.voltage_kv == null ? "unlabelled" : `${selected.voltage_kv} kV`}
+                  />
+                  <Row k="Coordinates" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
+                  <Row k="Source" v="NTDC GIS (permissioned)" />
                 </dl>
               </div>
             )}

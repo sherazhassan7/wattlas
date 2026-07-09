@@ -17,7 +17,15 @@ export type Selection =
       lon: number;
       lat: number;
     }
-  | { kind: "line"; voltage: string }
+  | { kind: "line"; voltage: string; name?: string; status?: string; source: string }
+  | {
+      kind: "substation";
+      name: string;
+      voltage_kv: number | null;
+      status: string;
+      lon: number;
+      lat: number;
+    }
   | null;
 
 interface Props {
@@ -76,6 +84,21 @@ const LINE_DEFS: LineDef[] = [
   { id: "line-500", voltage: "500 kV", color: "#B23A2E", width: 2.2 },
 ];
 
+/* NTDC GIS (permissioned) — the PRIMARY transmission layers. Real geolocated
+   grid: existing routes solid, ongoing/future dashed; 765 kV is planned-only. */
+const NTDC_SOURCE_LABEL = "NTDC GIS (permissioned)";
+const NTDC_500 = "#B23A2E";
+const NTDC_220 = "#C47E25";
+const NTDC_765 = "#8A4FA8";
+const NTDC_VOLT_COLOR: any = [
+  "match", ["get", "voltage_kv"],
+  765, NTDC_765,
+  500, NTDC_500,
+  220, NTDC_220,
+  /* other */ "#B6AE9C",
+];
+const SUB_COLOR = "#46586A";
+
 export function GridMap({ layers, onSelect }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -98,10 +121,17 @@ export function GridMap({ layers, onSelect }: Props) {
     set("plants-core", !!cur.plants);
     set("plants-glow", !!cur.plants);
     set("plants-pulse", !!cur.plants);
-    set("line-500", !!cur["500"]);
-    set("line-500-flow", !!cur["500"]);
-    set("line-220", !!cur["220"]);
-    set("line-220-flow", !!cur["220"]);
+    // NTDC GIS primary layers
+    set("ntdc-500", !!cur.ntdc500);
+    set("ntdc-500-flow", !!cur.ntdc500);
+    set("ntdc-220", !!cur.ntdc220);
+    set("ntdc-220-flow", !!cur.ntdc220);
+    set("ntdc-planned", !!cur.ntdcPlanned);
+    set("ntdc-subs", !!cur.subs);
+    set("ntdc-subs-ring", !!cur.subs);
+    // OSM legacy layers
+    set("line-500", !!cur.osmhv);
+    set("line-220", !!cur.osmhv);
     set("line-132", !!cur["132"]);
     set("line-66", !!cur["66"]);
     set("line-unknown", !!cur.unknown);
@@ -150,7 +180,11 @@ export function GridMap({ layers, onSelect }: Props) {
       requestAnimationFrame(() => map.resize());
       setTimeout(() => map.resize(), 300);
       console.info("[wattlas map] style loaded");
-      const data = await fetch("/data/grid.json").then((r) => r.json());
+      const [data, ntdcLines, ntdcSubs] = await Promise.all([
+        fetch("/data/grid.json").then((r) => r.json()),
+        fetch("/data/ntdc_lines.geojson").then((r) => r.json()),
+        fetch("/data/ntdc_substations.geojson").then((r) => r.json()),
+      ]);
 
       const plantsGeo: any = {
         type: "FeatureCollection",
@@ -166,8 +200,10 @@ export function GridMap({ layers, onSelect }: Props) {
       };
       map.addSource("plants", { type: "geojson", data: plantsGeo });
       map.addSource("lines", { type: "geojson", data: data.lines });
+      map.addSource("ntdc-lines", { type: "geojson", data: ntdcLines });
+      map.addSource("ntdc-subs", { type: "geojson", data: ntdcSubs });
 
-      // transmission lines (drawn under the plants)
+      // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
       for (const d of LINE_DEFS) {
         map.addLayer({
           id: d.id,
@@ -183,13 +219,60 @@ export function GridMap({ layers, onSelect }: Props) {
         });
       }
 
-      // luminous "current" running along the 500 kV backbone — the dash is
-      // marched along the line in the animation loop to read as energy flow.
+      // NTDC GIS — PRIMARY transmission layers (real geolocated routes).
+      // Existing network, solid, by voltage tier:
       map.addLayer({
-        id: "line-500-flow",
+        id: "ntdc-220",
         type: "line",
-        source: "lines",
-        filter: ["==", ["get", "voltage"], "500 kV"] as any,
+        source: "ntdc-lines",
+        filter: ["all",
+          ["==", ["get", "status"], "existing"],
+          ["==", ["get", "voltage_kv"], 220]] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": NTDC_220,
+          "line-opacity": 0.9,
+          "line-width": lineWidth(1.5),
+        },
+      });
+      map.addLayer({
+        id: "ntdc-500",
+        type: "line",
+        source: "ntdc-lines",
+        filter: ["all",
+          ["==", ["get", "status"], "existing"],
+          ["==", ["get", "voltage_kv"], 500]] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": NTDC_500,
+          "line-opacity": 0.9,
+          "line-width": lineWidth(2.2),
+        },
+      });
+      // Ongoing + future projects (incl. 765 kV) — dashed, colour by voltage
+      map.addLayer({
+        id: "ntdc-planned",
+        type: "line",
+        source: "ntdc-lines",
+        filter: ["!=", ["get", "status"], "existing"] as any,
+        layout: { "line-cap": "butt", "line-join": "round" },
+        paint: {
+          "line-color": NTDC_VOLT_COLOR,
+          "line-opacity": 0.65,
+          "line-width": lineWidth(1.2),
+          "line-dasharray": [2.2, 1.8],
+        },
+      });
+
+      // luminous "current" running along the NTDC 500 kV backbone — the dash
+      // is marched along the line in the animation loop to read as energy flow.
+      map.addLayer({
+        id: "ntdc-500-flow",
+        type: "line",
+        source: "ntdc-lines",
+        filter: ["all",
+          ["==", ["get", "status"], "existing"],
+          ["==", ["get", "voltage_kv"], 500]] as any,
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": FLOW_COLOR,
@@ -202,16 +285,43 @@ export function GridMap({ layers, onSelect }: Props) {
       // a second, dimmer current on the 220 kV tier (the secondary backbone),
       // marched at a different pace so the two don't pulse in lockstep.
       map.addLayer({
-        id: "line-220-flow",
+        id: "ntdc-220-flow",
         type: "line",
-        source: "lines",
-        filter: ["==", ["get", "voltage"], "220 kV"] as any,
+        source: "ntdc-lines",
+        filter: ["all",
+          ["==", ["get", "status"], "existing"],
+          ["==", ["get", "voltage_kv"], 220]] as any,
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": FLOW_COLOR_220,
           "line-opacity": 0.6,
           "line-width": lineWidth(0.65),
           "line-dasharray": [0, 4, 3],
+        },
+      });
+
+      // NTDC grid stations — named, clickable. Diamond-feel: dark core with a
+      // white ring so they read as infrastructure, distinct from plant dots.
+      map.addLayer({
+        id: "ntdc-subs-ring",
+        type: "circle",
+        source: "ntdc-subs",
+        paint: {
+          "circle-color": "#FFFFFF",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.2, 8, 6.5] as any,
+          "circle-opacity": 0.9,
+        },
+      });
+      map.addLayer({
+        id: "ntdc-subs",
+        type: "circle",
+        source: "ntdc-subs",
+        paint: {
+          "circle-color": SUB_COLOR,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 8, 4.5] as any,
+          "circle-stroke-color": NTDC_VOLT_COLOR,
+          "circle-stroke-width": 1.4,
+          "circle-opacity": ["match", ["get", "status"], "existing", 0.95, 0.55] as any,
         },
       });
 
@@ -277,8 +387,40 @@ export function GridMap({ layers, onSelect }: Props) {
         });
       });
 
+      // NTDC substations — click to see the station name
+      map.on("click", "ntdc-subs", (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        const coords = (f.geometry as any).coordinates as [number, number];
+        const props = f.properties as Record<string, unknown>;
+        onSelect({
+          kind: "substation",
+          name: String(props.name || "Unnamed station"),
+          voltage_kv: props.voltage_kv == null ? null : Number(props.voltage_kv),
+          status: String(props.status ?? "existing"),
+          lon: coords[0],
+          lat: coords[1],
+        });
+      });
+
+      const ntdcLineIds = ["ntdc-500", "ntdc-220", "ntdc-planned"];
+      for (const id of ntdcLineIds) {
+        map.on("click", id, (e) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          const props = f.properties as Record<string, unknown>;
+          onSelect({
+            kind: "line",
+            voltage: props.voltage_kv ? `${props.voltage_kv} kV` : "unknown",
+            name: props.name ? String(props.name) : undefined,
+            status: props.status ? String(props.status) : undefined,
+            source: NTDC_SOURCE_LABEL,
+          });
+        });
+      }
+
       const lineIds = LINE_DEFS.map((d) => d.id);
-      for (const id of [...lineIds, "plants-core"]) {
+      for (const id of [...lineIds, ...ntdcLineIds, "ntdc-subs", "plants-core"]) {
         map.on("mouseenter", id, () => {
           map.getCanvas().style.cursor = "pointer";
         });
@@ -293,6 +435,7 @@ export function GridMap({ layers, onSelect }: Props) {
           onSelect({
             kind: "line",
             voltage: String((f.properties as Record<string, unknown>).voltage),
+            source: "OSM 2026",
           });
         });
       }
@@ -331,16 +474,16 @@ export function GridMap({ layers, onSelect }: Props) {
             map.setPaintProperty("plants-pulse", "circle-stroke-opacity", 0.5 * Math.pow(1 - p, 1.5));
           }
 
-          // march the dash along the 500 kV backbone → current flowing
+          // march the dash along the NTDC 500 kV backbone → current flowing
           const step = Math.floor(now / 55) % DASH_SEQ.length;
-          if (step !== dashStep && map.getLayer("line-500-flow")) {
-            map.setPaintProperty("line-500-flow", "line-dasharray", DASH_SEQ[step]);
+          if (step !== dashStep && map.getLayer("ntdc-500-flow")) {
+            map.setPaintProperty("ntdc-500-flow", "line-dasharray", DASH_SEQ[step]);
             dashStep = step;
           }
           // 220 kV current — slower march so it reads as a distinct artery
           const step220 = Math.floor(now / 85) % DASH_SEQ.length;
-          if (step220 !== dashStep220 && map.getLayer("line-220-flow")) {
-            map.setPaintProperty("line-220-flow", "line-dasharray", DASH_SEQ[step220]);
+          if (step220 !== dashStep220 && map.getLayer("ntdc-220-flow")) {
+            map.setPaintProperty("ntdc-220-flow", "line-dasharray", DASH_SEQ[step220]);
             dashStep220 = step220;
           }
 
