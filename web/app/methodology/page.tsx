@@ -31,28 +31,28 @@ const LABELS = [
   {
     tag: "Measured",
     color: "text-ok",
-    glow: "bg-ok/10",
+    bar: "bg-ok",
     icon: Gauge,
     body: "Something we can point to in open data: where a plant sits, a line's voltage, how the network connects.",
   },
   {
     tag: "Derived",
     color: "text-flow",
-    glow: "bg-flow/10",
+    bar: "bg-flow",
     icon: Sigma,
     body: "Worked out from measured inputs, like line lengths, plant-to-node snapping, or which parts hang together as one backbone.",
   },
   {
     tag: "Synthetic",
     color: "text-warn",
-    glow: "bg-warn/10",
+    bar: "bg-warn",
     icon: FlaskConical,
     body: "Built from a proxy where we lack the real thing. Pakistan's demand shape borrows from South-Asian load patterns.",
   },
   {
     tag: "Forecast",
     color: "text-amber",
-    glow: "bg-amber/10",
+    bar: "bg-amber",
     icon: TrendingUp,
     body: "A model's best guess at future demand, with the uncertainty that comes with it.",
   },
@@ -60,8 +60,8 @@ const LABELS = [
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <div className="group h-full rounded-xl border border-line bg-panel p-5 shadow-panel transition-transform duration-200 hover:scale-[1.03] hover:shadow-glow">
-      <div className="tabular-nums text-2xl font-medium text-fg">{value}</div>
+    <div>
+      <div className="tabular-nums text-3xl font-semibold text-fg">{value}</div>
       <p className="mt-1 text-sm text-muted">{label}</p>
     </div>
   );
@@ -86,11 +86,11 @@ export default function MethodologyPage() {
         <Reveal>
           <h2 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-fg">
             <Database className="h-5 w-5 text-amber" strokeWidth={1.75} />
-            Data sources evaluated
+            Data sources
           </h2>
         </Reveal>
         <Reveal>
-          <div className="panel mt-6 overflow-x-auto">
+          <div className="mt-6 overflow-x-auto rounded-xl border border-line bg-panel">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line text-faint">
@@ -130,21 +130,16 @@ export default function MethodologyPage() {
             How we label every value
           </h2>
         </Reveal>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
+        <div className="mt-8 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
           {LABELS.map((l, i) => (
             <Reveal key={l.tag} delay={(i % 4) * 0.05}>
-              <div className="group h-full rounded-xl border border-line bg-panel p-6 shadow-panel transition-transform duration-200 hover:scale-[1.03] hover:shadow-glow">
-                <div className="relative mb-4 inline-flex">
-                  <span
-                    aria-hidden="true"
-                    className={`absolute -inset-3 rounded-full ${l.glow} blur-xl`}
-                  />
-                  <l.icon className={`relative h-8 w-8 ${l.color}`} strokeWidth={1.5} />
-                </div>
-                <span className={`block tabular-nums text-xs uppercase tracking-wider ${l.color}`}>
+              <div>
+                <span className={`block h-1 w-9 rounded-full ${l.bar}`} />
+                <l.icon className={`mt-4 h-8 w-8 ${l.color}`} strokeWidth={1.75} />
+                <span className={`mt-3 block text-xs font-semibold uppercase tracking-wider ${l.color}`}>
                   {l.tag}
                 </span>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{l.body}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">{l.body}</p>
               </div>
             </Reveal>
           ))}
@@ -163,7 +158,7 @@ export default function MethodologyPage() {
             stitches the loose ends into the largest connected backbone.
           </p>
         </Reveal>
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
           <Reveal><Stat value="3,887" label="Network nodes" /></Reveal>
           <Reveal delay={0.05}><Stat value="3,924" label="Transmission edges" /></Reveal>
           <Reveal delay={0.1}><Stat value="78.7%" label="km in one backbone" /></Reveal>
@@ -176,12 +171,12 @@ export default function MethodologyPage() {
         <Reveal>
           <h2 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-fg">
             <Brain className="h-5 w-5 text-amber" strokeWidth={1.75} />
-            Demand forecasting model
+            Demand model
           </h2>
         </Reveal>
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1fr]">
+        <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_1fr]">
           <Reveal>
-            <div className="panel p-6">
+            <div>
               <h3 className="font-display text-lg font-semibold text-fg">
                 Benchmark winner: LSTM
               </h3>
@@ -214,7 +209,7 @@ export default function MethodologyPage() {
             </div>
           </Reveal>
           <Reveal delay={0.05}>
-            <div className="panel border-warn/30 p-6">
+            <div className="border-l-2 border-warn/60 pl-5">
               <div className="flex items-center gap-2 text-warn">
                 <AlertTriangle className="h-4 w-4" strokeWidth={2} />
                 <span className="tabular-nums text-xs uppercase tracking-wider">

@@ -1,6 +1,7 @@
 /**
  * Typed client for the Wattlas FastAPI backend (localhost:8000).
- * The backend must be running:  venv/bin/uvicorn api.main:app --port 8000
+ * The backend must be running (from the project root):
+ *   .venv/bin/uvicorn api.main:app --port 8000     (or: ./run-backend.sh)
  */
 
 export const API_BASE = "http://localhost:8000";
@@ -137,8 +138,8 @@ export async function postScenario(req: ScenarioRequest): Promise<ScenarioRespon
     });
   } catch {
     throw new Error(
-      "Cannot reach the backend. Make sure it is running:\n" +
-      "  venv/bin/uvicorn api.main:app --port 8000"
+      "Cannot reach the backend. Start it from the project root:\n" +
+      "  .venv/bin/uvicorn api.main:app --port 8000   (or: ./run-backend.sh)"
     );
   }
   if (!res.ok) {
@@ -156,7 +157,10 @@ export async function fetchPlants(): Promise<Plant[]> {
   try {
     res = await fetch(`${API_BASE}/plants?has_capacity=true`);
   } catch {
-    throw new Error("Cannot reach the backend (GET /plants).");
+    throw new Error(
+      "Cannot reach the backend (GET /plants). Start it from the project root:\n" +
+      "  .venv/bin/uvicorn api.main:app --port 8000   (or: ./run-backend.sh)"
+    );
   }
   if (!res.ok) throw new Error(`/plants returned HTTP ${res.status}`);
   const data = await res.json();

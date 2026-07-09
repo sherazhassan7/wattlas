@@ -22,6 +22,7 @@ cd web && npm install && npm run dev          # → http://localhost:3000
 # 2) the scenario backend (terminal 2, from repo root)
 python3 -m venv .venv && .venv/bin/pip install -r api/requirements.txt
 .venv/bin/uvicorn api.main:app --port 8000    # → http://localhost:8000
+# once the venv exists, you can just run:  ./run-backend.sh
 ```
 
 The map works without the backend; only the scenario tools (add solar, raise

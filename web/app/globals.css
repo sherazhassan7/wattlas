@@ -14,11 +14,12 @@
   body {
     @apply bg-base text-fg font-sans antialiased;
     font-weight: 400;
-    /* Soft warm light — an amber bloom from the top and a faint deeper-amber
-       wash from the lower right. No grid; depth comes from light, not lines. */
+    letter-spacing: -0.006em;
+    /* Warm dusk light — a faint ember bloom from the top and a soft coral wash
+       from the lower right. Depth from light, not boxes. */
     background-image:
-      radial-gradient(120% 75% at 50% -20%, rgba(232, 161, 60, 0.12) 0%, rgba(232, 161, 60, 0) 55%),
-      radial-gradient(80% 60% at 108% 112%, rgba(196, 126, 37, 0.07) 0%, rgba(196, 126, 37, 0) 60%);
+      radial-gradient(115% 72% at 50% -18%, rgba(249, 115, 22, 0.10) 0%, rgba(249, 115, 22, 0) 55%),
+      radial-gradient(72% 55% at 106% 110%, rgba(251, 113, 133, 0.06) 0%, rgba(251, 113, 133, 0) 60%);
     background-repeat: no-repeat;
     background-attachment: fixed;
   }
@@ -31,17 +32,18 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    opacity: 0.08;
+    opacity: 0.045;
     background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='760'%20height='760'%3E%3Cfilter%20id='c'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.0075'%20numOctaves='2'%20seed='11'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA%20type='discrete'%20tableValues='0%200%200%200%200%201%200%200%200%200%200%200%200%200%201%200%200%200%200%200'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url(%23c)'/%3E%3C/svg%3E");
     background-size: 760px 760px;
   }
 
-  /* Headings + wordmark use the display serif */
+  /* Headings use Inter, tightly tracked for the display look */
   h1,
   h2,
   h3,
   h4 {
     @apply font-display;
+    letter-spacing: -0.022em;
   }
 
   /* Visible focus ring for keyboard users (accessibility) */
@@ -50,8 +52,8 @@
   }
 
   ::selection {
-    background: rgba(232, 161, 60, 0.28);
-    color: #1a1812;
+    background: rgba(249, 115, 22, 0.22);
+    color: #0f1729;
   }
 }
 
@@ -75,7 +77,7 @@
   }
 
   .btn-primary {
-    @apply btn bg-amber text-ink hover:bg-amber-dark hover:text-white shadow-glow;
+    @apply btn bg-amber text-white hover:bg-amber-dark shadow-glow;
   }
 
   .btn-ghost {
@@ -104,30 +106,30 @@
   background-size: 760px 760px;
 }
 
-/* ── MapLibre controls, retuned to the Wattlas paper theme ───────────────── */
+/* ── MapLibre controls, retuned to the cool Wattlas theme ────────────────── */
 .maplibregl-ctrl-group {
-  background: #fcfaf4 !important;
-  border: 1px solid #e6e0d2 !important;
+  background: #ffffff !important;
+  border: 1px solid #eae1da !important;
   border-radius: 10px !important;
-  box-shadow: 0 1px 2px rgba(26, 24, 18, 0.06),
-    0 10px 24px -14px rgba(26, 24, 18, 0.3) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 41, 0.06),
+    0 10px 24px -14px rgba(15, 23, 41, 0.28) !important;
   overflow: hidden;
 }
 .maplibregl-ctrl-group button + button {
-  border-top: 1px solid #e6e0d2 !important;
+  border-top: 1px solid #eae1da !important;
 }
 .maplibregl-ctrl button:hover {
-  background: #fbf0db !important;
+  background: #f4ede7 !important;
 }
 .maplibregl-ctrl-attrib.maplibregl-compact {
-  background: rgba(252, 250, 244, 0.9) !important;
+  background: rgba(255, 255, 255, 0.9) !important;
   border-radius: 8px !important;
 }
 .maplibregl-ctrl-attrib a {
-  color: #57534a !important;
+  color: #4a5567 !important;
 }
 .maplibregl-ctrl-attrib-button {
-  background-color: rgba(196, 126, 37, 0.12) !important;
+  background-color: rgba(194, 65, 12, 0.1) !important;
 }
 
 /* Respect users who prefer less motion */

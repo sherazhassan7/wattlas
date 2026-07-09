@@ -98,19 +98,19 @@ export function ContactForm() {
         .field {
           width: 100%;
           border-radius: 0.375rem;
-          border: 1px solid #E6E0D2;
-          background: #FBF6EC;
+          border: 1px solid #EAE1DA;
+          background: #FAF7F3;
           padding: 0.7rem 0.85rem;
           font-size: 0.9rem;
-          color: #211F1A;
+          color: #0F1729;
           min-height: 44px;
           transition: border-color 0.2s;
         }
-        .field::placeholder { color: #8A8576; }
+        .field::placeholder { color: #8B95A7; }
         .field:focus {
           outline: none;
-          border-color: rgba(196,126,37,0.7);
-          box-shadow: 0 0 0 3px rgba(232,161,60,0.15);
+          border-color: rgba(194,65,12,0.7);
+          box-shadow: 0 0 0 3px rgba(249,115,22,0.15);
         }
       `}</style>
     </form>

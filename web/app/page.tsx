@@ -1,46 +1,63 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  ArrowRight,
   Map as MapIcon,
   Network,
   LineChart,
   SlidersHorizontal,
   Layers,
   Cpu,
-  CircleDot,
 } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { PageCaveat } from "@/components/page-caveat";
+import { HeroBackdrop } from "@/components/hero-backdrop";
+import { StatsCarousel } from "@/components/stats-carousel";
 import { SITE, STATS } from "@/lib/site";
 
+// Each capability carries its own accent colour (icon + short rule) so the
+// section reads as colourful without boxing anything.
 const CAPABILITIES = [
   {
     icon: MapIcon,
+    accent: "text-cat-blue",
+    bar: "bg-cat-blue",
     title: "The grid on a map",
     body: "Every plant, substation and line on one map of Pakistan, coloured by fuel and voltage.",
   },
   {
     icon: Network,
+    accent: "text-cat-teal",
+    bar: "bg-cat-teal",
     title: "A real network model",
     body: "The high-voltage network as a graph, from 66 kV up to 500 kV, with the Matiari-to-Lahore HVDC link and the national backbone it connects to.",
   },
   {
     icon: SlidersHorizontal,
+    accent: "text-cat-violet",
+    bar: "bg-cat-violet",
     title: "What-if scenarios",
     body: "Add a solar farm, retire a thermal plant, or push demand up in a province, then see what it does to the rest of the system.",
   },
   {
     icon: LineChart,
+    accent: "text-cat-gold",
+    bar: "bg-cat-gold",
     title: "Demand forecasting",
     body: "Load forecasts with uncertainty bands, learned from South-Asian demand patterns and scaled to Pakistan.",
   },
   {
     icon: Layers,
+    accent: "text-cat-green",
+    bar: "bg-cat-green",
     title: "Capacity planning",
     body: "See where transmission runs tight and how much storage it takes to firm up renewables against a thinning reserve margin.",
   },
   {
     icon: Cpu,
+    accent: "text-cat-rose",
+    bar: "bg-cat-rose",
     title: "Energy transition analysis",
     body: "Compare renewable build-out strategies and what each one does to reliability, congestion and the emissions curve.",
   },
@@ -69,33 +86,14 @@ export default function HomePage() {
     <>
       {/* ───────────────────────── Hero ───────────────────────── */}
       <section className="relative isolate overflow-hidden bg-ink">
-        {/* Photographic background — save the wide pylon-sunset photo to
-            web/public/hero-pylons.jpg. Falls back to the dark ink colour. */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-cover bg-center"
-          style={{ backgroundImage: "url(/hero-pylons.jpg)" }}
-        />
-        {/* Legibility scrim: dark on the left/bottom, clearing toward the right */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10"
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(11,15,20,0.94) 0%, rgba(11,15,20,0.72) 38%, rgba(11,15,20,0.28) 72%, rgba(11,15,20,0.12) 100%), linear-gradient(0deg, rgba(11,15,20,0.6) 0%, rgba(11,15,20,0) 45%)",
-          }}
-        />
+        {/* Photo + scrim + subtle mouse-glide parallax */}
+        <HeroBackdrop />
         <div className="container-wide py-28 lg:py-40">
           <div className="max-w-2xl">
             <Reveal>
-              <span className="font-sans text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
-                National grid · digital twin
-              </span>
-            </Reveal>
-            <Reveal delay={0.05}>
-              <h1 className="mt-5 font-display text-5xl font-bold leading-[1.04] tracking-tight text-white sm:text-6xl lg:text-7xl">
-                Plan Pakistan&apos;s
-                <span className="block text-amber-light">electricity future</span>
+              <h1 className="font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-7xl">
+                Explore Pakistan&apos;s grid
+                <span className="block text-amber-light">and test what&apos;s next</span>
               </h1>
             </Reveal>
             <Reveal delay={0.1}>
@@ -120,91 +118,88 @@ export default function HomePage() {
                 </Link>
               </div>
             </Reveal>
-            <Reveal delay={0.2}>
-              <p className="mt-6 flex items-center gap-2 text-xs text-white/60">
-                <CircleDot className="h-3.5 w-3.5 text-amber-light" />
-                Research preview · built on open transmission &amp; generation data
-              </p>
-            </Reveal>
+          </div>
+        </div>
+
+        {/* Badge pinned to the bottom-left edge of the photo */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0">
+          <div className="container-wide pb-6">
+            <p className="flex items-center gap-2 text-xs text-white/60">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-light" />
+              Research preview · built from public data on Pakistan&apos;s plants
+              and power lines
+            </p>
           </div>
         </div>
       </section>
 
       {/* ───────────────────────── Stats band ───────────────────────── */}
       <section className="border-y border-line bg-panel/40">
-        <div className="container-wide grid grid-cols-2 gap-px lg:grid-cols-4">
-          {STATS.map((s, i) => (
-            <Reveal key={s.label} delay={i * 0.05}>
-              <div className="px-2 py-8 sm:px-6">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="tabular-nums text-3xl font-medium text-fg sm:text-4xl">
-                    {s.value}
-                  </span>
-                  <span className="tabular-nums text-sm text-amber">{s.unit}</span>
-                </div>
-                <p className="mt-2 text-sm text-muted">{s.label}</p>
-                <span className="pill mt-3">{s.note}</span>
-              </div>
-            </Reveal>
-          ))}
+        <div className="container-wide py-16 lg:py-20">
+          <Reveal>
+            <StatsCarousel items={STATS} />
+          </Reveal>
         </div>
       </section>
 
       {/* ───────────────────────── Capabilities ───────────────────────── */}
       <section className="container-wide py-20 lg:py-28">
         <Reveal>
-          <span className="eyebrow">Capabilities</span>
-          <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
-            What you can do with it
+          <h2 className="font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+            Capabilities
           </h2>
         </Reveal>
 
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+        <div className="mt-10 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
           {CAPABILITIES.map((c, i) => (
             <Reveal key={c.title} delay={(i % 3) * 0.05}>
-              <article className="group h-full rounded-xl border border-line bg-panel p-7 shadow-panel transition-transform duration-200 hover:scale-[1.03] hover:shadow-glow">
-                <div className="relative mb-5 inline-flex">
-                  <span
-                    aria-hidden="true"
-                    className="absolute -inset-3 rounded-full bg-amber/10 blur-xl"
-                  />
-                  <c.icon className="relative h-9 w-9 text-amber" strokeWidth={1.5} />
-                </div>
-                <h3 className="font-display text-lg font-semibold text-fg">
+              <div className="group">
+                <span className={`block h-1 w-9 rounded-full ${c.bar}`} />
+                <c.icon className={`mt-5 h-8 w-8 ${c.accent}`} strokeWidth={1.75} />
+                <h3 className="mt-4 font-display text-lg font-semibold text-fg">
                   {c.title}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{c.body}</p>
-              </article>
+              </div>
             </Reveal>
           ))}
         </div>
       </section>
 
       {/* ───────────────────────── How it works ───────────────────────── */}
-      <section className="border-t border-line bg-panel/30">
+      <section className="border-y border-line bg-panel/40">
         <div className="container-wide py-20 lg:py-28">
           <Reveal>
-            <span className="eyebrow">How it works</span>
-            <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
-              From open data to decision support
+            <h2 className="font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+              How it works
             </h2>
           </Reveal>
 
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
+          <div className="mt-12 flex flex-col gap-8 md:flex-row md:items-start md:gap-4">
             {STEPS.map((step, i) => (
-              <Reveal key={step.n} delay={i * 0.08}>
-                <div className="group h-full rounded-xl border border-line bg-panel p-7 shadow-panel transition-transform duration-200 hover:scale-[1.03] hover:shadow-glow">
-                  <span className="font-display text-2xl font-bold tabular-nums text-amber">
-                    {step.n}
-                  </span>
-                  <h3 className="mt-3 font-display text-xl font-semibold text-fg">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">
-                    {step.body}
-                  </p>
-                </div>
-              </Reveal>
+              <Fragment key={step.n}>
+                <Reveal delay={i * 0.08} className="md:flex-1">
+                  <div className="flex items-start gap-4">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber/10 font-display text-lg font-bold text-amber">
+                      {i + 1}
+                    </span>
+                    <div>
+                      <h3 className="font-display text-lg font-semibold text-fg">
+                        {step.title}
+                      </h3>
+                      <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                        {step.body}
+                      </p>
+                    </div>
+                  </div>
+                </Reveal>
+                {i < STEPS.length - 1 && (
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="hidden h-6 w-6 shrink-0 self-center text-faint md:mt-3 md:block"
+                  />
+                )}
+              </Fragment>
             ))}
           </div>
         </div>
@@ -226,7 +221,7 @@ export default function HomePage() {
               className="absolute inset-0 -z-10"
               style={{
                 background:
-                  "linear-gradient(0deg, rgba(11,15,20,0.86) 0%, rgba(11,15,20,0.62) 100%)",
+                  "linear-gradient(0deg, rgba(23,17,15,0.86) 0%, rgba(23,17,15,0.62) 100%)",
               }}
             />
             <h2 className="mx-auto max-w-2xl font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">

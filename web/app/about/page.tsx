@@ -4,6 +4,8 @@ import { Target, Compass, ShieldCheck } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { PageHeader } from "@/components/page-header";
 import { PageCaveat } from "@/components/page-caveat";
+import { AudienceRotator } from "@/components/audience-rotator";
+import { PylonsGraphic } from "@/components/pylons-graphic";
 
 export const metadata: Metadata = {
   title: "About",
@@ -14,16 +16,22 @@ export const metadata: Metadata = {
 const PRINCIPLES = [
   {
     icon: Target,
+    accent: "text-cat-blue",
+    bar: "bg-cat-blue",
     title: "Built to answer real questions",
     body: "The kind planners actually ask, about congestion, reserve margins and where the next plant should go. Looking good is secondary.",
   },
   {
     icon: ShieldCheck,
+    accent: "text-cat-teal",
+    bar: "bg-cat-teal",
     title: "Honest about uncertainty",
     body: "We don't fake grid data. Whether a value is measured, derived or forecast, it's labelled so you can tell them apart.",
   },
   {
     icon: Compass,
+    accent: "text-cat-violet",
+    bar: "bg-cat-violet",
     title: "Power-systems methods first",
     body: "We reach for graph topology, capacity factors and load shapes before generic software shortcuts.",
   },
@@ -69,57 +77,53 @@ export default function AboutPage() {
       <div className="container-wide py-16 lg:py-24">
         {/* Audience */}
         <Reveal>
-          <div className="flex flex-wrap gap-2">
-            {AUDIENCE.map((a) => (
-              <span key={a} className="pill text-muted">
-                {a}
-              </span>
-            ))}
+          <div className="mx-auto max-w-3xl py-6 text-center">
+            <AudienceRotator items={AUDIENCE} />
           </div>
         </Reveal>
 
         {/* Principles */}
-        <section className="mt-16">
-        <div className="grid gap-4 sm:gap-5 md:grid-cols-3">
+        <section className="mt-14">
+        <div className="grid gap-x-8 gap-y-10 md:grid-cols-3">
           {PRINCIPLES.map((p, i) => (
             <Reveal key={p.title} delay={i * 0.05}>
-              <article className="group h-full rounded-xl border border-line bg-panel p-7 shadow-panel transition-transform duration-200 hover:scale-[1.03] hover:shadow-glow">
-                <div className="relative mb-5 inline-flex">
-                  <span
-                    aria-hidden="true"
-                    className="absolute -inset-3 rounded-full bg-amber/10 blur-xl"
-                  />
-                  <p.icon className="relative h-9 w-9 text-amber" strokeWidth={1.5} />
-                </div>
-                <h2 className="font-display text-lg font-semibold text-fg">
+              <div>
+                <span className={`block h-1 w-9 rounded-full ${p.bar}`} />
+                <p.icon className={`mt-5 h-8 w-8 ${p.accent}`} strokeWidth={1.75} />
+                <h2 className="mt-4 font-display text-lg font-semibold text-fg">
                   {p.title}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{p.body}</p>
-              </article>
+              </div>
             </Reveal>
           ))}
         </div>
       </section>
 
       {/* Story */}
-      <section className="mx-auto mt-16 max-w-2xl">
+      <section className="mt-16 grid items-center gap-10 md:grid-cols-2 lg:gap-16">
         <Reveal>
-          <h2 className="font-display text-2xl font-bold tracking-tight text-fg">
-            Why we built it
-          </h2>
-          <div className="mt-4 space-y-4 text-muted">
-            <p>
-              Pakistan&apos;s power system runs on hard questions. Where should
-              the next renewables go? Which corridors will congest first? How
-              much storage does the grid actually need, and how fast will demand
-              climb over the next decade?
-            </p>
-            <p>
-              Answering any of them usually means stitching together scattered
-              datasets and a pile of proprietary tools. We wanted one model you
-              could open in a browser, with the assumptions behind each number
-              in plain sight rather than buried.
-            </p>
+          <PylonsGraphic className="mx-auto w-full max-w-md md:mx-0" />
+        </Reveal>
+        <Reveal delay={0.08}>
+          <div>
+            <h2 className="font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+              Why we built it
+            </h2>
+            <div className="mt-4 space-y-4 text-muted">
+              <p>
+                Pakistan&apos;s power system runs on hard questions. Where should
+                the next renewables go? Which corridors will congest first? How
+                much storage does the grid actually need, and how fast will
+                demand climb over the next decade?
+              </p>
+              <p>
+                Answering any of them usually means stitching together scattered
+                datasets and a pile of proprietary tools. We wanted one model
+                you could open in a browser, with the assumptions behind each
+                number in plain sight rather than buried.
+              </p>
+            </div>
           </div>
         </Reveal>
       </section>
@@ -127,8 +131,7 @@ export default function AboutPage() {
       {/* Team */}
       <section className="mt-20 text-center">
         <Reveal>
-          <span className="eyebrow">The team</span>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl">
             Two people, one grid
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-muted">
@@ -161,7 +164,7 @@ export default function AboutPage() {
                     className="pointer-events-none absolute inset-0 rounded-full"
                     style={{
                       boxShadow:
-                        "inset 0 0 0 1px rgba(196,126,37,0.25), inset 0 0 30px -14px rgba(196,126,37,0.6)",
+                        "inset 0 0 0 1px rgba(194,65,12,0.25), inset 0 0 30px -14px rgba(194,65,12,0.6)",
                     }}
                   />
                 </div>
@@ -169,7 +172,6 @@ export default function AboutPage() {
                   <p className="font-display text-xl font-semibold text-fg">
                     {m.name}
                   </p>
-                  <p className="mt-1 text-sm text-muted">{m.role}</p>
                 </figcaption>
               </figure>
             </Reveal>
