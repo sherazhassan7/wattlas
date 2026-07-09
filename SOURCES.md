@@ -15,6 +15,20 @@ same sources in the future.
 | PTGM (Nisar et al., 2015) | `data/external/ptgm/` | City→substation demand allocation (43M people) |
 | Bangladesh NTDC hourly load | `data/clean/bd_demand_weather_ml.csv` | Demand model training (temporal shape only) |
 | NTDC PSS/E case (SP-2025-Normal) | `data/external/ntdc/SP-2025-Normal.raw` | Measured inter-provincial cut-set capacities (analysis/) |
+| NTDC DISCO MTLF 2026-35 (permissioned, ISMO) | `data/external/ntdc/Consolidated_DISCO_MTLF_2026-35.xlsx` | Real DISCO-wise peak MW (FY24-25 base + 10-yr forecast) and per-grid-station max demand — replaces PTGM proxy at integration |
+| NTDC network KMZ 12-09-2024 (permissioned, ISMO) | `data/external/ntdc/NTDC_as_on_12-09-2024.kmz` | Real coordinates: 100 existing 220/500kV grid stations, ~15,700 km line routes (tower-level), ongoing/future incl. 765kV |
+| NTDC DISCO & NGC planning maps (permissioned, ISMO) | `data/external/disco_maps/` (13 PDFs) | Visual validation/citation only |
+
+### NTDC DISCO & NGC network planning maps — PERMISSIONED, visual reference only
+- **Files:** `data/external/disco_maps/` — 13 single-page PDFs (NGC Existing 2025;
+  PESCO/TESCO/HAZECO/IESCO/GEPCO/LESCO-A/LESCO-B/FESCO/MEPCO/HESCO/SEPCO/QESCO
+  expansion plans to 2029/2031), NTDC G.M. Power System Planning, drawn Feb 2026.
+- **Provenance:** obtained via ISMO, used with permission (Jul 2026).
+- **Assessment (Jul 2026):** evaluated, used for **visual validation/citation only** —
+  stylized geographic schematics with **no machine-readable coordinates or text**
+  (labels are vector outlines; no GeoPDF georeferencing). Topology they show already
+  exists electrically in the PSS/E case; coordinates come from the KMZ instead.
+  Only unique content: DISCO-level planned 132kV expansion (2029/2031), not extracted.
 
 ### NTDC PSS/E power-flow case — PERMISSIONED, not redistributable
 - **File:** `data/external/ntdc/SP-2025-Normal.raw` — "KE LTP-PEAK LOAD SUMMER 2025
