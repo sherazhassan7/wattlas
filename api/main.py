@@ -47,21 +47,28 @@ from regional_balance import (          # noqa: E402  (after sys.path manipulati
     load_regional_state,
     temp_demand_delta,
 )
+from corridor_stress import (           # noqa: E402
+    HONEST_LABEL as CORRIDOR_MODEL_LABEL,
+    corridor_stress_from_balance,
+    load_corridors,
+)
 
 # ── Application state ─────────────────────────────────────────────────────────
 
 _state: Any = None          # RegionalState, populated at startup
 _plants_df: pd.DataFrame    # plants_master.csv, populated at startup
+_corridors: list = []       # measured cut-set edges, populated at startup
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _state, _plants_df
+    global _state, _plants_df, _corridors
     _state = load_regional_state(
         plants_path  = str(ROOT / "data" / "clean" / "plants_master.csv"),
         weights_path = str(ROOT / "data" / "clean" / "pk_spatial_weights.csv"),
     )
     _plants_df = pd.read_csv(ROOT / "data" / "clean" / "plants_master.csv")
+    _corridors = load_corridors()
     yield
 
 
@@ -197,6 +204,8 @@ def baseline(
             "proportionally. Assumes unconstrained national interconnection. Not power-flow."
         ),
         "provinces": _df_to_rows(df),
+        "corridors": corridor_stress_from_balance(df, _corridors),
+        "corridor_model": CORRIDOR_MODEL_LABEL,
     }
 
 
@@ -247,6 +256,11 @@ def scenario(req: ScenarioRequest):
         ),
         "provinces_before": _df_to_rows(result.before_prov),
         "provinces_after": _df_to_rows(result.after_prov),
+        "corridors_before": corridor_stress_from_balance(result.before_prov,
+                                                         _corridors),
+        "corridors_after": corridor_stress_from_balance(result.after_prov,
+                                                        _corridors),
+        "corridor_model": CORRIDOR_MODEL_LABEL,
     }
 
 

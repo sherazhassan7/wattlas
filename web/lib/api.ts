@@ -66,6 +66,19 @@ export interface ProvinceRow {
   delivered_balance_mw: number;
 }
 
+/** Corridor stress row — required transfer (zonal balance model) vs measured
+    cut-set capacity (PSS/E). Zonal estimate, NOT solved line flow; the API's
+    corridor_model string carries the full label. */
+export interface CorridorRow {
+  corridor:     string;
+  kind:         "ac" | "hvdc";
+  required_mw:  number;
+  capacity:     number;
+  capacity_min: number;
+  capacity_max: number;
+  utilization:  number;
+}
+
 export interface ScenarioResponse {
   scenario:            string;
   scenario_label:      string;
@@ -82,6 +95,24 @@ export interface ScenarioResponse {
   transfer_model:      string;
   provinces_before:    ProvinceRow[];
   provinces_after:     ProvinceRow[];
+  corridors_before?:   CorridorRow[];
+  corridors_after?:    CorridorRow[];
+  corridor_model?:     string;
+}
+
+/** Static fallback for the corridor layer (web/public/data/corridor_stress.json),
+    used when the backend is offline. Produced by analysis/corridor_stress.py. */
+export interface CorridorStressStatic {
+  label: string;
+  scenarios: { id: string; label: string; time: string; demand_mw: number }[];
+  actions: { id: string; label: string }[];
+  entries: Record<string, Record<string, {
+    corridors: CorridorRow[];
+    provinces: Record<string, {
+      balance_mw: number; transfer_mw: number;
+      demand_mw: number; avail_mw: number;
+    }>;
+  }>>;
 }
 
 export interface Plant {

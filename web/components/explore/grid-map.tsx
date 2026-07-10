@@ -55,11 +55,31 @@ export type Selection =
       transformerSource?: string;
       genSource?: string;
     }
+  | {
+      kind: "corridor";
+      corridor: string;
+      lineName: string;
+      hvdc: boolean;
+      requiredMw?: number;
+      capacityMva?: number;
+      utilization?: number;
+      geometrySource: string;
+    }
   | null;
+
+/** Per-corridor stress numbers (zonal estimate — see corridor_model label). */
+export interface CorridorStress {
+  corridor: string;
+  kind: string;
+  required_mw: number;
+  capacity: number;
+  utilization: number;
+}
 
 interface Props {
   layers: Record<string, boolean>;
   onSelect: (s: Selection) => void;
+  corridors?: CorridorStress[] | null;
 }
 
 /* Fuel → colour. Tuned to sit in Wattlas's warm "paper" register: renewables
@@ -128,12 +148,29 @@ const NTDC_VOLT_COLOR: any = [
 ];
 const SUB_COLOR = "#46586A";
 
-export function GridMap({ layers, onSelect }: Props) {
+/* Corridor stress buckets: required transfer vs rated capacity.
+   <60% headroom, 60–90% tight, >=90% at/over. Zonal estimate — the layer
+   caption carries the full honesty label. */
+const CORRIDOR_GREEN = "#2E9E8B";
+const CORRIDOR_AMBER = "#E8A13C";
+const CORRIDOR_RED = "#B23A2E";
+const CORRIDOR_GRAY = "#B6AE9C";
+
+function corridorColor(util: number): string {
+  if (util >= 0.9) return CORRIDOR_RED;
+  if (util >= 0.6) return CORRIDOR_AMBER;
+  return CORRIDOR_GREEN;
+}
+
+export function GridMap({ layers, onSelect, corridors }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const loadedRef = useRef(false);
   const layersRef = useRef(layers);
   layersRef.current = layers;
+  const corridorsRef = useRef<Map<string, CorridorStress>>(new Map());
+  const corridorsPropRef = useRef<CorridorStress[] | null | undefined>(corridors);
+  corridorsPropRef.current = corridors;
   const mvLoadedRef = useRef(false);
   const mvLoadingRef = useRef(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -156,6 +193,8 @@ export function GridMap({ layers, onSelect }: Props) {
     set("ntdc-220", !!cur.ntdc220);
     set("ntdc-220-flow", !!cur.ntdc220);
     set("ntdc-planned", !!cur.ntdcPlanned);
+    set("corridor-ac", !!cur.corridor);
+    set("corridor-hvdc", !!cur.corridor);
     set("ntdc-subs", !!cur.subs);
     set("ntdc-subs-ring", !!cur.subs);
     // OSM legacy layers
@@ -165,6 +204,34 @@ export function GridMap({ layers, onSelect }: Props) {
     set("line-66", !!cur["66"]);
     set("line-unknown", !!cur.unknown);
   }
+
+  /** Recolour the corridor layers from the latest stress numbers (live API
+      result or static baseline). Gray = no data for that corridor. */
+  function applyCorridorPaint() {
+    const map = mapRef.current;
+    if (!map || !loadedRef.current) return;
+    const cur = corridorsPropRef.current ?? [];
+    corridorsRef.current = new Map(cur.map((c) => [c.corridor, c]));
+    const expr: any[] = ["match", ["get", "corridor"]];
+    for (const c of cur) {
+      expr.push(c.corridor, corridorColor(c.utilization));
+    }
+    expr.push(CORRIDOR_GRAY);
+    for (const id of ["corridor-ac", "corridor-hvdc"]) {
+      if (map.getLayer(id)) {
+        map.setPaintProperty(
+          id,
+          "line-color",
+          cur.length ? (expr as any) : CORRIDOR_GRAY
+        );
+      }
+    }
+  }
+  const corridorsDep = JSON.stringify(corridors ?? null);
+  useEffect(() => {
+    applyCorridorPaint();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [corridorsDep]);
 
   // init once
   useEffect(() => {
@@ -209,10 +276,11 @@ export function GridMap({ layers, onSelect }: Props) {
       requestAnimationFrame(() => map.resize());
       setTimeout(() => map.resize(), 300);
       console.info("[wattlas map] style loaded");
-      const [data, ntdcLines, ntdcSubs] = await Promise.all([
+      const [data, ntdcLines, ntdcSubs, corridorLines] = await Promise.all([
         fetch("/data/grid.json").then((r) => r.json()),
         fetch("/data/ntdc_lines.geojson").then((r) => r.json()),
         fetch("/data/ntdc_substations.geojson").then((r) => r.json()),
+        fetch("/data/corridor_lines.geojson").then((r) => r.json()),
       ]);
 
       const plantsGeo: any = {
@@ -231,6 +299,7 @@ export function GridMap({ layers, onSelect }: Props) {
       map.addSource("lines", { type: "geojson", data: data.lines });
       map.addSource("ntdc-lines", { type: "geojson", data: ntdcLines });
       map.addSource("ntdc-subs", { type: "geojson", data: ntdcSubs });
+      map.addSource("corridor-lines", { type: "geojson", data: corridorLines });
 
       // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
       for (const d of LINE_DEFS) {
@@ -329,6 +398,88 @@ export function GridMap({ layers, onSelect }: Props) {
         },
       });
 
+      // ── Corridor stress overlay ───────────────────────────────────────
+      // Inter-provincial cut-set member routes, coloured by utilisation =
+      // required transfer (zonal balance model) / rated capacity (PSS/E).
+      // Zonal estimate, NOT power-flow-solved line flows — the caption in
+      // the console carries the full label. Colour is driven per corridor
+      // from the `corridors` prop (live API result or static baseline).
+      map.addLayer({
+        id: "corridor-ac",
+        type: "line",
+        source: "corridor-lines",
+        filter: ["==", ["get", "kind"], "ac"] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": CORRIDOR_GRAY,
+          "line-opacity": 0.92,
+          "line-width": lineWidth(3.4),
+        },
+      });
+      map.addLayer({
+        id: "corridor-hvdc",
+        type: "line",
+        source: "corridor-lines",
+        filter: ["==", ["get", "kind"], "hvdc"] as any,
+        layout: { "line-cap": "butt", "line-join": "round" },
+        paint: {
+          "line-color": CORRIDOR_GRAY,
+          "line-opacity": 0.92,
+          "line-width": lineWidth(2.6),
+          "line-dasharray": [1.6, 1.2],
+        },
+      });
+
+      const corridorPopup = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        maxWidth: "290px",
+        className: "corridor-popup",
+      });
+      const corridorHtml = (props: Record<string, unknown>) => {
+        const c = corridorsRef.current.get(String(props.corridor));
+        const head = `<strong>${String(props.corridor)
+          .replace("<->", " ↔ ")}</strong><br/>${String(props.kmz_name ?? "")}`;
+        if (!c) return `${head}<br/><em>no stress data loaded</em>`;
+        const pct = (c.utilization * 100).toFixed(1);
+        const unit = c.kind === "hvdc" ? "MW" : "MVA";
+        return (
+          `${head}<br/>` +
+          `required ${Math.round(c.required_mw).toLocaleString()} MW / ` +
+          `capacity ${Math.round(c.capacity).toLocaleString()} ${unit}` +
+          `<br/><strong>${pct}% utilised</strong>` +
+          `<br/><em>required transfer (balance model) vs rated capacity ` +
+          `(PSS/E) — zonal estimate, not solved line flow</em>`
+        );
+      };
+      for (const id of ["corridor-ac", "corridor-hvdc"]) {
+        map.on("mousemove", id, (e) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          corridorPopup
+            .setLngLat(e.lngLat)
+            .setHTML(corridorHtml(f.properties as Record<string, unknown>))
+            .addTo(map);
+        });
+        map.on("mouseleave", id, () => corridorPopup.remove());
+        map.on("click", id, (e) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          const props = f.properties as Record<string, unknown>;
+          const c = corridorsRef.current.get(String(props.corridor));
+          onSelect({
+            kind: "corridor",
+            corridor: String(props.corridor),
+            lineName: String(props.kmz_name ?? ""),
+            hvdc: props.kind === "hvdc",
+            requiredMw: c?.required_mw,
+            capacityMva: c?.capacity,
+            utilization: c?.utilization,
+            geometrySource: String(props.geometry_source ?? ""),
+          });
+        });
+      }
+
       // NTDC grid stations — named, clickable. Diamond-feel: dark core with a
       // white ring so they read as infrastructure, distinct from plant dots.
       map.addLayer({
@@ -397,6 +548,7 @@ export function GridMap({ layers, onSelect }: Props) {
 
       loadedRef.current = true;
       applyVisibility();
+      applyCorridorPaint();
       setStatus("ready");
 
       // interactions

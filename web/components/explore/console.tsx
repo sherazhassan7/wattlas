@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Map as MapIcon,
@@ -26,6 +26,8 @@ import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults } from "./scenario-results";
 import {
   postScenario,
+  type CorridorRow,
+  type CorridorStressStatic,
   type ScenarioRequest,
   type ScenarioResponse,
 } from "@/lib/api";
@@ -55,6 +57,7 @@ type ViewId = (typeof VIEWS)[number]["id"];
 
 const LAYERS = [
   { id: "plants",      label: "Power plants",                       swatch: "#E8A13C", count: 231,   estimated: false },
+  { id: "corridor",    label: "Corridor stress — transfer vs capacity", swatch: "#2E9E8B", count: 7, estimated: false },
   { id: "ntdc500",     label: "500 kV — NTDC GIS",                  swatch: "#B23A2E", count: 73,    estimated: false },
   { id: "ntdc220",     label: "220 kV — NTDC GIS",                  swatch: "#C47E25", count: 115,   estimated: false },
   { id: "ntdcPlanned", label: "Planned / ongoing — NTDC (incl. 765 kV)", swatch: "#8A4FA8", count: 70, estimated: false },
@@ -90,7 +93,8 @@ export function ExploreConsole() {
   const [view, setView]       = useState<ViewId>("geographic");
   const [selected, setSelected] = useState<Selection>(null);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
-    plants: true, ntdc500: true, ntdc220: true, ntdcPlanned: false, subs: true,
+    plants: true, corridor: true, ntdc500: true, ntdc220: true,
+    ntdcPlanned: false, subs: true,
     "132": true, "66": false, osmhv: false, unknown: false, mv: false,
   });
 
@@ -99,6 +103,25 @@ export function ExploreConsole() {
   const [loading, setLoading]         = useState(false);
   const [result, setResult]           = useState<ScenarioResponse | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
+
+  // Corridor stress state: static baseline (precomputed JSON) + live override
+  // when a scenario result carries corridors_after from the backend.
+  const [corridorStatic, setCorridorStatic] = useState<CorridorStressStatic | null>(null);
+  const [corridorScenario, setCorridorScenario] = useState<string>("peak");
+  const [corridorUseLive, setCorridorUseLive] = useState(true);
+
+  useEffect(() => {
+    fetch("/data/corridor_stress.json")
+      .then((r) => r.json())
+      .then(setCorridorStatic)
+      .catch(() => setCorridorStatic(null));
+  }, []);
+
+  const liveCorridors: CorridorRow[] | null =
+    (corridorUseLive && result?.corridors_after) || null;
+  const staticCorridors: CorridorRow[] | null =
+    corridorStatic?.entries?.[corridorScenario]?.baseline?.corridors ?? null;
+  const corridorData = liveCorridors ?? staticCorridors;
 
   const toggle = (id: string) =>
     setLayers((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -119,6 +142,7 @@ export function ExploreConsole() {
     try {
       const res = await postScenario(req);
       setResult(res);
+      setCorridorUseLive(true);   // new result takes over the corridor layer
     } catch (err) {
       setScenarioError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -194,6 +218,97 @@ export function ExploreConsole() {
               ))}
             </ul>
           </section>
+
+          {/* Corridor stress panel */}
+          {layers.corridor && (
+            <section className="panel p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-fg">Corridor stress</h2>
+                {liveCorridors ? (
+                  <span className="pill bg-ok/10 text-ok border-ok/20">Live scenario</span>
+                ) : (
+                  <span className="pill">Baseline</span>
+                )}
+              </div>
+
+              {liveCorridors && result ? (
+                <div className="mt-2">
+                  <p className="text-[11px] leading-snug text-muted">{result.action_desc}</p>
+                  <button
+                    onClick={() => setCorridorUseLive(false)}
+                    className="mt-1 text-[11px] text-amber underline-offset-2 hover:underline"
+                  >
+                    Show baseline instead
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 flex gap-1">
+                  {(corridorStatic?.scenarios ?? []).map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => setCorridorScenario(s.id)}
+                      className={`rounded-full border px-2 py-0.5 text-[11px] capitalize transition-colors ${
+                        corridorScenario === s.id
+                          ? "border-amber bg-amber/10 text-fg"
+                          : "border-line text-muted hover:bg-elevated"
+                      }`}
+                    >
+                      {s.id.replace("_", " ")}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <ul className="mt-3 space-y-1.5">
+                {(corridorData ?? []).map((c) => {
+                  const pct = c.utilization * 100;
+                  const color =
+                    pct >= 90 ? "#B23A2E" : pct >= 60 ? "#E8A13C" : "#2E9E8B";
+                  return (
+                    <li key={c.corridor} className="flex items-center gap-2 text-[11px]">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="flex-1 truncate text-muted">
+                        {c.corridor.replace("<->", " ↔ ")}
+                      </span>
+                      <span className="tabular-nums text-faint">
+                        {Math.round(c.required_mw).toLocaleString()}/
+                        {Math.round(c.capacity).toLocaleString()}
+                      </span>
+                      <span className="w-11 text-right tabular-nums font-semibold text-fg">
+                        {pct.toFixed(1)}%
+                      </span>
+                    </li>
+                  );
+                })}
+                {!corridorData && (
+                  <li className="text-[11px] text-faint">Loading corridor data…</li>
+                )}
+              </ul>
+
+              <div className="mt-3 flex items-center gap-3 text-[10px] text-faint">
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#2E9E8B" }} />
+                  headroom
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#E8A13C" }} />
+                  tight (≥60%)
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#B23A2E" }} />
+                  at/over (≥90%)
+                </span>
+              </div>
+
+              <p className="mt-2 text-[10px] leading-relaxed text-faint">
+                {corridorStatic?.label ??
+                  "Corridor utilisation = required inter-provincial transfer (zonal balance model) vs rated cut-set capacity (measured, PSS/E). Zonal estimate, not power-flow-solved line flows."}
+              </p>
+            </section>
+          )}
 
           {/* Scenario toolkit */}
           <section className="panel p-4">
@@ -306,7 +421,7 @@ export function ExploreConsole() {
 
           {/* Map */}
           <div className="panel relative h-[440px] overflow-hidden sm:h-[520px] lg:h-[600px]">
-            <GridMap layers={layers} onSelect={setSelected} />
+            <GridMap layers={layers} onSelect={setSelected} corridors={corridorData} />
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[6] rounded-xl"
@@ -443,6 +558,48 @@ export function ExploreConsole() {
                   {!selected.rateSource && selected.matchNote && (
                     <Row k="Why no rating" v={selected.matchNote} />
                   )}
+                </dl>
+              </div>
+            )}
+
+            {selected?.kind === "corridor" && (
+              <div className="mt-4">
+                <p className="font-display text-lg font-semibold leading-tight text-fg">
+                  {selected.corridor.replace("<->", " ↔ ")}
+                </p>
+                <span className="pill mt-2">
+                  {selected.hvdc ? "HVDC corridor" : "AC corridor (cut-set)"}
+                </span>
+                <dl className="mt-4 space-y-2 text-sm">
+                  <Row k="Route" v={selected.lineName} />
+                  {selected.requiredMw != null && (
+                    <Row
+                      k="Required transfer"
+                      v={`${Math.round(selected.requiredMw).toLocaleString()} MW (balance model)`}
+                      num
+                    />
+                  )}
+                  {selected.capacityMva != null && (
+                    <Row
+                      k="Rated capacity"
+                      v={`${Math.round(selected.capacityMva).toLocaleString()} ${
+                        selected.hvdc ? "MW" : "MVA"
+                      } (PSS/E, measured)`}
+                      num
+                    />
+                  )}
+                  {selected.utilization != null && (
+                    <Row
+                      k="Utilisation"
+                      v={`${(selected.utilization * 100).toFixed(1)}%`}
+                      num
+                    />
+                  )}
+                  <Row k="Geometry" v={selected.geometrySource} />
+                  <Row
+                    k="Method"
+                    v="Zonal estimate — required inter-provincial transfer routed capacity-proportionally. Not power-flow-solved line flow."
+                  />
                 </dl>
               </div>
             )}
