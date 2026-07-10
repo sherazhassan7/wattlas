@@ -17,7 +17,23 @@ export type Selection =
       lon: number;
       lat: number;
     }
-  | { kind: "line"; voltage: string; name?: string; status?: string; source: string }
+  | {
+      kind: "line";
+      voltage: string;
+      name?: string;
+      status?: string;
+      source: string;
+      /* PSS/E attachment (Stage 2) — present only on matched routes */
+      elecStatus?: string;
+      fromName?: string;
+      toName?: string;
+      circuits?: number;
+      circuitsInService?: number;
+      ratePerCkt?: string;
+      rateTotalMva?: number;
+      rateSource?: string;
+      matchNote?: string;
+    }
   | {
       kind: "substation";
       name: string;
@@ -25,6 +41,19 @@ export type Selection =
       status: string;
       lon: number;
       lat: number;
+      /* PSS/E attachment (Stage 2) — present only on matched stations */
+      elecStatus?: string;
+      matchConfidence?: string;
+      psseBus?: number;
+      psseBusName?: string;
+      psseKv?: number;
+      transformerMva?: number;
+      transformerMvaInstalled?: number;
+      genMw?: number;
+      genMwInstalled?: number;
+      kvSource?: string;
+      transformerSource?: string;
+      genSource?: string;
     }
   | null;
 
@@ -387,12 +416,14 @@ export function GridMap({ layers, onSelect }: Props) {
         });
       });
 
-      // NTDC substations — click to see the station name
+      // NTDC substations — click for name + PSS/E electrical attributes
       map.on("click", "ntdc-subs", (e) => {
         const f = e.features?.[0];
         if (!f) return;
         const coords = (f.geometry as any).coordinates as [number, number];
         const props = f.properties as Record<string, unknown>;
+        const num = (v: unknown) => (v == null ? undefined : Number(v));
+        const str = (v: unknown) => (v == null ? undefined : String(v));
         onSelect({
           kind: "substation",
           name: String(props.name || "Unnamed station"),
@@ -400,6 +431,18 @@ export function GridMap({ layers, onSelect }: Props) {
           status: String(props.status ?? "existing"),
           lon: coords[0],
           lat: coords[1],
+          elecStatus: str(props.elec_status),
+          matchConfidence: str(props.match_confidence),
+          psseBus: num(props.psse_bus),
+          psseBusName: str(props.psse_bus_name),
+          psseKv: num(props.psse_kv),
+          transformerMva: num(props.transformer_mva),
+          transformerMvaInstalled: num(props.transformer_mva_installed),
+          genMw: num(props.gen_mw),
+          genMwInstalled: num(props.gen_mw_installed),
+          kvSource: str(props.psse_kv_source),
+          transformerSource: str(props.transformer_mva_source),
+          genSource: str(props.gen_mw_source),
         });
       });
 
@@ -409,12 +452,23 @@ export function GridMap({ layers, onSelect }: Props) {
           const f = e.features?.[0];
           if (!f) return;
           const props = f.properties as Record<string, unknown>;
+          const num = (v: unknown) => (v == null ? undefined : Number(v));
+          const str = (v: unknown) => (v == null ? undefined : String(v));
           onSelect({
             kind: "line",
             voltage: props.voltage_kv ? `${props.voltage_kv} kV` : "unknown",
             name: props.name ? String(props.name) : undefined,
             status: props.status ? String(props.status) : undefined,
             source: NTDC_SOURCE_LABEL,
+            elecStatus: str(props.elec_status),
+            fromName: str(props.psse_from_name),
+            toName: str(props.psse_to_name),
+            circuits: num(props.n_circuits),
+            circuitsInService: num(props.circuits_in_service),
+            ratePerCkt: str(props.rate1_mva_per_ckt),
+            rateTotalMva: num(props.rate_mva_total_in_service),
+            rateSource: str(props.rate_source),
+            matchNote: str(props.match_note),
           });
         });
       }

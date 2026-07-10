@@ -415,10 +415,34 @@ export function ExploreConsole() {
                 {selected.status && selected.status !== "existing" && (
                   <span className="pill mt-2 capitalize">{selected.status}</span>
                 )}
+                {selected.elecStatus?.startsWith("geographic only") && (
+                  <span className="pill mt-2">geometry only — no electrical match</span>
+                )}
                 <dl className="mt-4 space-y-2 text-sm">
                   <Row k="Type" v="Transmission line" />
                   <Row k="Voltage" v={selected.voltage === "unknown" ? "unlabelled" : selected.voltage} />
-                  <Row k="Source" v={selected.source} />
+                  {selected.fromName && selected.toName && (
+                    <Row k="PSS/E branch" v={`${selected.fromName} — ${selected.toName}`} />
+                  )}
+                  {selected.rateTotalMva != null && (
+                    <Row
+                      k="Thermal rating"
+                      v={`${selected.rateTotalMva.toLocaleString()} MVA${
+                        selected.circuits
+                          ? ` (${selected.circuitsInService ?? selected.circuits}/${selected.circuits} ckt in service)`
+                          : ""
+                      }`}
+                      num
+                    />
+                  )}
+                  {selected.ratePerCkt && (
+                    <Row k="Per circuit" v={`${selected.ratePerCkt} MVA`} num />
+                  )}
+                  <Row k="Geometry source" v={selected.source} />
+                  {selected.rateSource && <Row k="Rating source" v={selected.rateSource} />}
+                  {!selected.rateSource && selected.matchNote && (
+                    <Row k="Why no rating" v={selected.matchNote} />
+                  )}
                 </dl>
               </div>
             )}
@@ -429,14 +453,54 @@ export function ExploreConsole() {
                   {selected.name}
                 </p>
                 <span className="pill mt-2 capitalize">{selected.status}</span>
+                {selected.elecStatus?.startsWith("geographic only") && (
+                  <span className="pill mt-2">geographic only — no electrical match</span>
+                )}
+                {selected.matchConfidence && selected.psseBus != null && (
+                  <span className="pill mt-2">
+                    PSS/E match · {selected.matchConfidence} confidence
+                  </span>
+                )}
                 <dl className="mt-4 space-y-2 text-sm">
                   <Row k="Type" v="Grid station" />
                   <Row
                     k="Voltage"
                     v={selected.voltage_kv == null ? "unlabelled" : `${selected.voltage_kv} kV`}
                   />
+                  {selected.psseBus != null && (
+                    <Row
+                      k="PSS/E bus"
+                      v={`${selected.psseBus} ${selected.psseBusName ?? ""} (${selected.psseKv ?? "?"} kV)`}
+                    />
+                  )}
+                  {selected.transformerMva != null && (
+                    <Row
+                      k="Transformation"
+                      v={`${selected.transformerMva.toLocaleString()} MVA in service${
+                        selected.transformerMvaInstalled &&
+                        selected.transformerMvaInstalled !== selected.transformerMva
+                          ? ` (${selected.transformerMvaInstalled.toLocaleString()} installed)`
+                          : ""
+                      }`}
+                      num
+                    />
+                  )}
+                  {selected.genMwInstalled != null && (
+                    <Row
+                      k="Generation"
+                      v={`${(selected.genMw ?? 0).toLocaleString()} MW in service${
+                        selected.genMwInstalled !== selected.genMw
+                          ? ` (${selected.genMwInstalled.toLocaleString()} installed)`
+                          : ""
+                      }`}
+                      num
+                    />
+                  )}
                   <Row k="Coordinates" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
-                  <Row k="Source" v="NTDC GIS (permissioned)" />
+                  <Row k="Geometry source" v="NTDC GIS (permissioned)" />
+                  {selected.psseBus != null && (
+                    <Row k="Electrical source" v="PSS/E SP-2025-Normal (NTDC, measured)" />
+                  )}
                 </dl>
               </div>
             )}
