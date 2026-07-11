@@ -48,3 +48,4 @@ sector_total_ntdc_gwh,97338,GWh,FY23,actual,IGCEP_2024-34,Annexure A-6 (p.111),N
 ke_installed_capacity,3310,MW,Jun 2023,actual,IGCEP_2024-34,"p.16, Section 2.2","K-Electric system; 96.2% thermal, 3.8% RE"
 ke_energy,18357,GWh,FY22-23,actual,IGCEP_2024-34,Table 4-5 base year,K-Electric annual energy served
 ke_peak,3654,MW,FY22-23,actual,IGCEP_2024-34,Table 4-5 base year,K-Electric peak demand; serves Karachi
+ke_winter_evening_derived,2574,MW,Jan 2027 (paired),derived_estimate,IGCEP_2024-34 + TSEP_2024-34,"Table 4-7 (p.33) x p.49 Table 5-8 implied ratio","DERIVED ESTIMATE not measured: KE FY24-25 medium peak 4,290 MW x 0.60 winter/summer ratio (TSEP-implied). Used as the KE component of the night_peak scenario total (15,927 + 2,574 = 18,501 MW). Anchor sensitivity: FY22-23 actual KE peak 3,654 would give 2,192 MW"

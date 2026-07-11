@@ -58,6 +58,34 @@ import pandas as pd
 
 PROVINCES = ["Punjab", "Sindh", "KPK", "Balochistan", "ICT", "AJK/GB"]
 
+# ── K-Electric anchors (used in the night_peak total and as cross-checks) ────
+# KE summer peak: measured reference figure from IGCEP-2024 Table 4-7 (p.33),
+# FY24-25 medium scenario ("NTDC=25,579 + KE=4,290") — pk_demand_reference.csv.
+KE_PEAK_FY2425_MW = 4_290
+KE_SOURCE = "IGCEP-2024 Table 4-7 — K-Electric FY24-25 medium scenario peak"
+
+# Winter-evening / summer-peak ratio: ~0.60, implied by TSEP-2024 p.49
+# Table 5-8 (Jan-2027 NTDC+DISCOs 15,927 MW vs July-2026 summer ~26-27 GW) —
+# recorded as winter_peak_fraction_of_summer in pk_demand_reference.csv.
+KE_WINTER_RATIO = 0.60
+
+# DERIVED ESTIMATE — NOT MEASURED. TSEP's Jan-2027 winter-evening case
+# excludes K-Electric, but our provincial demand shares (PTGM) include
+# Karachi. To keep the total and the shares consistent, a KE winter-evening
+# component is DERIVED from two cited anchors and added to the total:
+#     KE winter evening ≈ KE summer peak (IGCEP-2024 T4-7, 4,290 MW)
+#                         × winter/summer ratio (TSEP-2024-implied, 0.60)
+#                       = 2,574 MW
+# Anchor choice: the FY24-25 medium-scenario peak (4,290) is used because
+# its vintage sits closest to the Jan-2027 TSEP case and it is the
+# engine's established KE anchor. The FY22-23 ACTUAL KE peak is 3,654 MW
+# (pk_demand_reference.csv, IGCEP Table 4-5) and would give 2,192 MW —
+# i.e. the derived component carries roughly ±400 MW anchor sensitivity.
+# The national winter/summer ratio is applied to KE for lack of a
+# KE-specific winter figure; Karachi's milder winters may make the true
+# ratio lower. Labeled "derived estimate" everywhere the total is shown.
+KE_NIGHT_PEAK_MW = round(KE_PEAK_FY2425_MW * KE_WINTER_RATIO)   # 2,574
+
 DEMAND_SCENARIOS: dict[str, dict] = {
     "peak": {
         "mw":   30_150,
@@ -65,12 +93,14 @@ DEMAND_SCENARIOS: dict[str, dict] = {
         "time":  "summer daytime (Aug)",
     },
     "night_peak": {
-        # NOTE: this total EXCLUDES K-Electric (TSEP's Jan-2027 case covers
-        # NTDC + DISCOs only). The allocation therefore uses KE-exclusive
-        # demand shares — see province_dem_share_ex_ke below.
-        "mw":   15_927,
-        "label": ("planning model — TSEP-2024 p.49 Table 5-8 (Jan-2027 "
-                  "winter-evening load-flow case; excludes K-Electric)"),
+        "mw":   15_927 + KE_NIGHT_PEAK_MW,   # 18,501 — KE-inclusive
+        "label": ("planning model + derived estimate — TSEP-2024 p.49 "
+                  "Table 5-8 Jan-2027 NTDC+DISCOs winter-evening load-flow "
+                  "(15,927 MW, excludes KE) + derived KE winter-evening "
+                  f"component {KE_NIGHT_PEAK_MW:,} MW (= KE FY24-25 peak "
+                  f"{KE_PEAK_FY2425_MW:,} MW [IGCEP-2024 Table 4-7] × "
+                  f"{KE_WINTER_RATIO:.2f} winter/summer ratio [TSEP-2024-"
+                  "implied]; derived estimate, not measured)"),
         "time":  "winter evening ~20:00 (Jan)",
     },
     "average": {
@@ -102,10 +132,6 @@ AVAIL: dict[str, dict[str, float]] = {
         "biomass;coal": 0.40, "unknown": 0.55,
     },
 }
-
-# KE measured anchor (from IGCEP-2024 Table 4-7, cited in pk_demand_reference.csv)
-KE_PEAK_FY2425_MW = 4_290   # measured; used as cross-check only, not in weighting
-KE_SOURCE = "IGCEP-2024 Table 4-7 — K-Electric FY24-25 medium scenario peak"
 
 # ── Temperature-demand sensitivity ────────────────────────────────────────────
 # Source: REAL PAKISTANI DATA — NPCC Computed Demand + REWDP weather, Jul 2023–Nov 2024.
@@ -205,17 +231,10 @@ class RegionalState:
     province_gen:       pd.DataFrame   # index=province, cols=fuel nameplate sums
     province_dem_share: dict           # province → fraction of national demand (sums to 1.0)
     dem_share_source:   str            # provenance label for demand shares
-    # KE-exclusive shares for the night_peak scenario, whose 15,927 MW total
-    # (TSEP Jan-2027 case) excludes K-Electric. Reconciliation choice:
-    # REMOVE the KE-area PTGM weights rather than add a KE winter MW figure,
-    # because no citable KE winter load exists in our extracted references —
-    # inventing one would break the no-fabrication rule. KE territory is
-    # approximated by the Karachi-metro/Hub coastal box (lat 24.5-25.4,
-    # lon 66.5-67.6) over the PTGM weight points. Generation-side caveat,
-    # stated for the record: KE-area plants remain in provincial availability
-    # (they feed the interconnected grid and our data cannot separate
-    # KE-dedicated dispatch), so Sindh's night-peak surplus is an upper bound.
-    province_dem_share_ex_ke: dict = field(default_factory=dict)
+    # night_peak reconciliation lives in DEMAND_SCENARIOS: the KE-exclusive
+    # TSEP total is made KE-inclusive by ADDING a derived KE winter-evening
+    # component (KE_NIGHT_PEAK_MW — derived estimate, cited anchors), so the
+    # KE-inclusive PTGM shares apply to every scenario uniformly.
 
 
 @dataclass
@@ -265,17 +284,6 @@ def load_regional_state(
         if p not in prov_dem.index:
             prov_dem[p] = 0.0
 
-    # KE-exclusive shares (night_peak): drop weight points in the K-Electric
-    # service-territory box (Karachi metro + Hub coastal strip), renormalise.
-    ke_box = ((weights_df["latitude"] >= 24.5) & (weights_df["latitude"] <= 25.4)
-              & (weights_df["longitude"] >= 66.5) & (weights_df["longitude"] <= 67.6))
-    ex_ke = weights_df[~ke_box]
-    prov_dem_ex_ke = ex_ke.groupby("province")["demand_weight"].sum()
-    prov_dem_ex_ke = prov_dem_ex_ke / prov_dem_ex_ke.sum()
-    for p in PROVINCES:
-        if p not in prov_dem_ex_ke.index:
-            prov_dem_ex_ke[p] = 0.0
-
     dem_share_source = (
         "estimated — PTGM 2015 city-population proximity weights (272 cities, 43.3M people), "
         "allocated to provinces by coordinate. Cross-check: KE Karachi peak FY24-25 = "
@@ -300,7 +308,6 @@ def load_regional_state(
         province_gen=province_gen,
         province_dem_share=prov_dem.to_dict(),
         dem_share_source=dem_share_source,
-        province_dem_share_ex_ke=prov_dem_ex_ke.to_dict(),
     )
 
 
@@ -323,13 +330,10 @@ def compute_regional_balance(
     avail_d  = AVAIL[scenario]
     nat_mw   = nat_mw_override if nat_mw_override is not None \
                else DEMAND_SCENARIOS[scenario]["mw"]
-    # night_peak's national total excludes K-Electric (TSEP Jan-2027 case),
-    # so it is allocated with the KE-exclusive shares (see RegionalState).
-    default_share = (state.province_dem_share_ex_ke
-                     if scenario == "night_peak" and state.province_dem_share_ex_ke
-                     else state.province_dem_share)
+    # All scenario totals are KE-inclusive (night_peak carries a derived KE
+    # component — see DEMAND_SCENARIOS), matching the KE-inclusive shares.
     dem_share = dem_share_override if dem_share_override is not None \
-                else default_share
+                else state.province_dem_share
 
     # Available gen per province
     if plants_override is not None:
@@ -477,11 +481,7 @@ def apply_regional_scenario(
     before_sys = before_df.loc["SYSTEM", "balance_mw"]
 
     plants_mod     = state.plants_df.copy()
-    # start from the scenario's own share base (night_peak uses KE-exclusive)
-    dem_share_mod  = dict(state.province_dem_share_ex_ke
-                          if scenario == "night_peak"
-                          and state.province_dem_share_ex_ke
-                          else state.province_dem_share)
+    dem_share_mod  = dict(state.province_dem_share)
     nat_override: Optional[float] = baseline_nat_mw  # carry temp adjustment through to after
     action_desc = ""
 
