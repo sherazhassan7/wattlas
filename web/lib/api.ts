@@ -79,6 +79,18 @@ export interface CorridorRow {
   utilization:  number;
 }
 
+/** Zone balance for the map's province shading — the engine's province rows
+    aggregated to the 5 corridor-model zones (ICT folded into Punjab).
+    delivered_balance_mw = balance after the proportional transfer pool. */
+export interface ZoneBalance {
+  zone:                 string;
+  avail_mw:             number;
+  demand_mw:            number;
+  balance_mw:           number;
+  transfer_mw:          number;
+  delivered_balance_mw: number;
+}
+
 export interface ScenarioResponse {
   scenario:            string;
   scenario_label:      string;
@@ -97,6 +109,8 @@ export interface ScenarioResponse {
   provinces_after:     ProvinceRow[];
   corridors_before?:   CorridorRow[];
   corridors_after?:    CorridorRow[];
+  zones_before?:       ZoneBalance[];
+  zones_after?:        ZoneBalance[];
   corridor_model?:     string;
 }
 
@@ -112,6 +126,7 @@ export interface CorridorStressStatic {
       balance_mw: number; transfer_mw: number;
       demand_mw: number; avail_mw: number;
     }>;
+    zones: ZoneBalance[];
   }>>;
 }
 

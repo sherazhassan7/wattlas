@@ -51,6 +51,7 @@ from corridor_stress import (           # noqa: E402
     HONEST_LABEL as CORRIDOR_MODEL_LABEL,
     corridor_stress_from_balance,
     load_corridors,
+    zone_balances,
 )
 
 # ── Application state ─────────────────────────────────────────────────────────
@@ -205,6 +206,7 @@ def baseline(
         ),
         "provinces": _df_to_rows(df),
         "corridors": corridor_stress_from_balance(df, _corridors),
+        "zones": zone_balances(df),
         "corridor_model": CORRIDOR_MODEL_LABEL,
     }
 
@@ -260,6 +262,8 @@ def scenario(req: ScenarioRequest):
                                                          _corridors),
         "corridors_after": corridor_stress_from_balance(result.after_prov,
                                                         _corridors),
+        "zones_before": zone_balances(result.before_prov),
+        "zones_after": zone_balances(result.after_prov),
         "corridor_model": CORRIDOR_MODEL_LABEL,
     }
 

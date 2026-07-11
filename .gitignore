@@ -31,6 +31,11 @@ data/external/ptgm/
 # Pakistan clip (19 MB) is committed as data/external/gridfinder/pakistan_mv_predicted.geojson
 data/external/gridfinder/grid.gpkg
 
+# Natural Earth admin-1 source zip (15 MB) — re-downloaded on demand by
+# data/scripts/build_province_shapes.py (URL + version pinned there);
+# the processed web/public/data/provinces.geojson IS committed
+data/external/naturalearth/
+
 # Editor
 .vscode/
 .idea/

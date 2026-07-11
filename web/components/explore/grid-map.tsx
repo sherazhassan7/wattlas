@@ -65,6 +65,15 @@ export type Selection =
       utilization?: number;
       geometrySource: string;
     }
+  | {
+      kind: "province";
+      zone: string;
+      availMw?: number;
+      demandMw?: number;
+      balanceMw?: number;
+      transferMw?: number;
+      deliveredMw?: number;
+    }
   | null;
 
 /** Per-corridor stress numbers (zonal estimate — see corridor_model label). */
@@ -76,10 +85,21 @@ export interface CorridorStress {
   utilization: number;
 }
 
+/** Per-zone balance for province shading (engine values, ICT in Punjab). */
+export interface ZoneShade {
+  zone: string;
+  avail_mw: number;
+  demand_mw: number;
+  balance_mw: number;
+  transfer_mw: number;
+  delivered_balance_mw: number;
+}
+
 interface Props {
   layers: Record<string, boolean>;
   onSelect: (s: Selection) => void;
   corridors?: CorridorStress[] | null;
+  zones?: ZoneShade[] | null;
 }
 
 /* Fuel → colour. Tuned to sit in Wattlas's warm "paper" register: renewables
@@ -162,7 +182,23 @@ function corridorColor(util: number): string {
   return CORRIDOR_GREEN;
 }
 
-export function GridMap({ layers, onSelect, corridors }: Props) {
+/* Province shading: deficit provinces on a red ramp scaled by the DELIVERED
+   deficit (after transfers — what actually goes unserved); provinces with no
+   residual deficit on a light green ramp scaled by their pre-transfer
+   surplus (the pool drains exporters to delivered = 0 by construction).
+   2,500 MW saturates the ramp. Fill alpha is baked in so the basemap and
+   line layers stay readable above. */
+function zoneFill(z: ZoneShade): string {
+  const d = z.delivered_balance_mw;
+  if (d < -1) {
+    const t = Math.min(1, Math.abs(d) / 2500);
+    return `rgba(178, 58, 46, ${(0.1 + 0.38 * t).toFixed(3)})`;
+  }
+  const s = Math.min(1, Math.max(0, z.balance_mw) / 2500);
+  return `rgba(46, 158, 139, ${(0.06 + 0.2 * s).toFixed(3)})`;
+}
+
+export function GridMap({ layers, onSelect, corridors, zones }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const loadedRef = useRef(false);
@@ -171,6 +207,9 @@ export function GridMap({ layers, onSelect, corridors }: Props) {
   const corridorsRef = useRef<Map<string, CorridorStress>>(new Map());
   const corridorsPropRef = useRef<CorridorStress[] | null | undefined>(corridors);
   corridorsPropRef.current = corridors;
+  const zonesRef = useRef<Map<string, ZoneShade>>(new Map());
+  const zonesPropRef = useRef<ZoneShade[] | null | undefined>(zones);
+  zonesPropRef.current = zones;
   const mvLoadedRef = useRef(false);
   const mvLoadingRef = useRef(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -195,6 +234,8 @@ export function GridMap({ layers, onSelect, corridors }: Props) {
     set("ntdc-planned", !!cur.ntdcPlanned);
     set("corridor-ac", !!cur.corridor);
     set("corridor-hvdc", !!cur.corridor);
+    set("province-fill", !!cur.provinces);
+    set("province-outline", !!cur.provinces);
     set("ntdc-subs", !!cur.subs);
     set("ntdc-subs-ring", !!cur.subs);
     // OSM legacy layers
@@ -232,6 +273,32 @@ export function GridMap({ layers, onSelect, corridors }: Props) {
     applyCorridorPaint();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [corridorsDep]);
+
+  /** Reshade provinces from the latest engine zone balances (live scenario
+      result or static baseline) — same data path as the corridor layer. */
+  function applyZonePaint() {
+    const map = mapRef.current;
+    if (!map || !loadedRef.current) return;
+    const cur = zonesPropRef.current ?? [];
+    zonesRef.current = new Map(cur.map((z) => [z.zone, z]));
+    const expr: any[] = ["match", ["get", "zone"]];
+    for (const z of cur) {
+      expr.push(z.zone, zoneFill(z));
+    }
+    expr.push("rgba(0,0,0,0)");
+    if (map.getLayer("province-fill")) {
+      map.setPaintProperty(
+        "province-fill",
+        "fill-color",
+        cur.length ? (expr as any) : "rgba(0,0,0,0)"
+      );
+    }
+  }
+  const zonesDep = JSON.stringify(zones ?? null);
+  useEffect(() => {
+    applyZonePaint();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zonesDep]);
 
   // init once
   useEffect(() => {
@@ -276,12 +343,14 @@ export function GridMap({ layers, onSelect, corridors }: Props) {
       requestAnimationFrame(() => map.resize());
       setTimeout(() => map.resize(), 300);
       console.info("[wattlas map] style loaded");
-      const [data, ntdcLines, ntdcSubs, corridorLines] = await Promise.all([
-        fetch("/data/grid.json").then((r) => r.json()),
-        fetch("/data/ntdc_lines.geojson").then((r) => r.json()),
-        fetch("/data/ntdc_substations.geojson").then((r) => r.json()),
-        fetch("/data/corridor_lines.geojson").then((r) => r.json()),
-      ]);
+      const [data, ntdcLines, ntdcSubs, corridorLines, provinces] =
+        await Promise.all([
+          fetch("/data/grid.json").then((r) => r.json()),
+          fetch("/data/ntdc_lines.geojson").then((r) => r.json()),
+          fetch("/data/ntdc_substations.geojson").then((r) => r.json()),
+          fetch("/data/corridor_lines.geojson").then((r) => r.json()),
+          fetch("/data/provinces.geojson").then((r) => r.json()),
+        ]);
 
       const plantsGeo: any = {
         type: "FeatureCollection",
@@ -300,6 +369,30 @@ export function GridMap({ layers, onSelect, corridors }: Props) {
       map.addSource("ntdc-lines", { type: "geojson", data: ntdcLines });
       map.addSource("ntdc-subs", { type: "geojson", data: ntdcSubs });
       map.addSource("corridor-lines", { type: "geojson", data: corridorLines });
+      map.addSource("provinces", { type: "geojson", data: provinces });
+
+      // ── Province balance shading ──────────────────────────────────────
+      // Added FIRST so every network layer draws above the fill. Colour is
+      // driven per zone from the `zones` prop (engine delivered balances —
+      // live API result or static baseline); alpha is baked into the fill
+      // so the basemap stays readable. Boundaries: Natural Earth,
+      // cartographic context only.
+      map.addLayer({
+        id: "province-fill",
+        type: "fill",
+        source: "provinces",
+        paint: { "fill-color": "rgba(0,0,0,0)" },
+      });
+      map.addLayer({
+        id: "province-outline",
+        type: "line",
+        source: "provinces",
+        paint: {
+          "line-color": "#8A8275",
+          "line-opacity": 0.35,
+          "line-width": 1,
+        },
+      });
 
       // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
       for (const d of LINE_DEFS) {
@@ -546,9 +639,69 @@ export function GridMap({ layers, onSelect, corridors }: Props) {
         },
       });
 
+      // Province hover/click — engine numbers with source labels. Suppressed
+      // when the cursor is over a more specific interactive layer above.
+      const OVERLAYS = [
+        "corridor-ac", "corridor-hvdc", "ntdc-subs", "plants-core",
+        "ntdc-500", "ntdc-220", "ntdc-planned",
+      ];
+      const overlayAt = (pt: maplibregl.PointLike) =>
+        map.queryRenderedFeatures(pt, {
+          layers: OVERLAYS.filter((l) => !!map.getLayer(l)),
+        }).length > 0;
+
+      const provincePopup = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        maxWidth: "300px",
+        className: "corridor-popup",
+      });
+      map.on("mousemove", "province-fill", (e) => {
+        if (overlayAt(e.point)) {
+          provincePopup.remove();
+          return;
+        }
+        const f = e.features?.[0];
+        if (!f) return;
+        const z = zonesRef.current.get(String((f.properties as any).zone));
+        if (!z) {
+          provincePopup.remove();
+          return;
+        }
+        const fmt = (v: number) => Math.round(v).toLocaleString();
+        provincePopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${z.zone}</strong><br/>` +
+            `available gen ${fmt(z.avail_mw)} MW · demand ${fmt(z.demand_mw)} MW<br/>` +
+            `<strong>delivered balance ${fmt(z.delivered_balance_mw)} MW</strong>` +
+            (z.delivered_balance_mw < -1 ? " (unserved deficit)" : "") +
+            `<br/><em>zonal balance model — availability factors assumed, ` +
+            `provincial demand split estimated (PTGM proxy)</em>`
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "province-fill", () => provincePopup.remove());
+      map.on("click", "province-fill", (e) => {
+        if (overlayAt(e.point)) return;
+        const f = e.features?.[0];
+        if (!f) return;
+        const z = zonesRef.current.get(String((f.properties as any).zone));
+        onSelect({
+          kind: "province",
+          zone: String((f.properties as any).zone),
+          availMw: z?.avail_mw,
+          demandMw: z?.demand_mw,
+          balanceMw: z?.balance_mw,
+          transferMw: z?.transfer_mw,
+          deliveredMw: z?.delivered_balance_mw,
+        });
+      });
+
       loadedRef.current = true;
       applyVisibility();
       applyCorridorPaint();
+      applyZonePaint();
       setStatus("ready");
 
       // interactions

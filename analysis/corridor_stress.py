@@ -34,7 +34,7 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 from corridor_stress import (  # noqa: E402
-    HONEST_LABEL, corridor_stress_from_balance, load_corridors,
+    HONEST_LABEL, corridor_stress_from_balance, load_corridors, zone_balances,
 )
 from regional_balance import (  # noqa: E402
     DEMAND_SCENARIOS, apply_regional_scenario, compute_regional_balance,
@@ -183,7 +183,8 @@ def main() -> None:
                     n_member_routes_on_map=len(members.get(c["corridor"], [])),
                 ))
             json_entries.setdefault(scen, {})[act["id"]] = dict(
-                corridors=corr_out, provinces=prov_info)
+                corridors=corr_out, provinces=prov_info,
+                zones=zone_balances(bal))
 
     with OUT_CSV.open("w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(csv_rows[0].keys()))

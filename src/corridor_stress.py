@@ -146,3 +146,33 @@ def corridor_stress_from_balance(balance_df: pd.DataFrame,
             utilization=round(req / e["cap"], 4),
         ))
     return out
+
+
+def zone_balances(balance_df: pd.DataFrame) -> list[dict]:
+    """Engine balance table -> the same 5 zones the corridor graph uses
+    (ICT folded into Punjab), for the map's province-shading layer.
+
+    delivered_balance_mw = local balance + inter-provincial transfer (the
+    engine's proportional pool) — what the results panel already shows,
+    aggregated to zones. Negative = unserved deficit even after transfers.
+    """
+    zones = {z: dict(zone=z, avail_mw=0.0, demand_mw=0.0, balance_mw=0.0,
+                     transfer_mw=0.0, delivered_balance_mw=0.0)
+             for z in ZONES}
+    for prov in balance_df.index:
+        if prov == "SYSTEM":
+            continue
+        z = "Punjab" if prov == "ICT" else str(prov)
+        row = balance_df.loc[prov]
+        d = zones[z]
+        d["avail_mw"] += float(row["avail_mw"])
+        d["demand_mw"] += float(row["demand_mw"])
+        d["balance_mw"] += float(row["balance_mw"])
+        d["transfer_mw"] += float(row["transfer_mw"])
+        d["delivered_balance_mw"] += float(row["delivered_balance_mw"])
+    out = []
+    for z in ZONES:
+        d = zones[z]
+        out.append({k: (round(v, 1) if isinstance(v, float) else v)
+                    for k, v in d.items()})
+    return out

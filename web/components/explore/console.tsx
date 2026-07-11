@@ -30,6 +30,7 @@ import {
   type CorridorStressStatic,
   type ScenarioRequest,
   type ScenarioResponse,
+  type ZoneBalance,
 } from "@/lib/api";
 
 /* Map renders client-side only (MapLibre needs the browser) */
@@ -57,6 +58,7 @@ type ViewId = (typeof VIEWS)[number]["id"];
 
 const LAYERS = [
   { id: "plants",      label: "Power plants",                       swatch: "#E8A13C", count: 231,   estimated: false },
+  { id: "provinces",   label: "Province balance — delivered (model)", swatch: "#B23A2E", count: 5,  estimated: true },
   { id: "corridor",    label: "Corridor stress — transfer vs capacity", swatch: "#2E9E8B", count: 7, estimated: false },
   { id: "ntdc500",     label: "500 kV — NTDC GIS",                  swatch: "#B23A2E", count: 73,    estimated: false },
   { id: "ntdc220",     label: "220 kV — NTDC GIS",                  swatch: "#C47E25", count: 115,   estimated: false },
@@ -93,8 +95,8 @@ export function ExploreConsole() {
   const [view, setView]       = useState<ViewId>("geographic");
   const [selected, setSelected] = useState<Selection>(null);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
-    plants: true, corridor: true, ntdc500: true, ntdc220: true,
-    ntdcPlanned: false, subs: true,
+    plants: true, provinces: true, corridor: true, ntdc500: true,
+    ntdc220: true, ntdcPlanned: false, subs: true,
     "132": true, "66": false, osmhv: false, unknown: false, mv: false,
   });
 
@@ -122,6 +124,14 @@ export function ExploreConsole() {
   const staticCorridors: CorridorRow[] | null =
     corridorStatic?.entries?.[corridorScenario]?.baseline?.corridors ?? null;
   const corridorData = liveCorridors ?? staticCorridors;
+
+  // Province shading follows the same live-vs-baseline switch as corridors —
+  // both come from the same engine result / static entry.
+  const liveZones: ZoneBalance[] | null =
+    (corridorUseLive && result?.zones_after) || null;
+  const staticZones: ZoneBalance[] | null =
+    corridorStatic?.entries?.[corridorScenario]?.baseline?.zones ?? null;
+  const zoneData = liveZones ?? staticZones;
 
   const toggle = (id: string) =>
     setLayers((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -421,7 +431,12 @@ export function ExploreConsole() {
 
           {/* Map */}
           <div className="panel relative h-[440px] overflow-hidden sm:h-[520px] lg:h-[600px]">
-            <GridMap layers={layers} onSelect={setSelected} corridors={corridorData} />
+            <GridMap
+              layers={layers}
+              onSelect={setSelected}
+              corridors={corridorData}
+              zones={zoneData}
+            />
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[6] rounded-xl"
@@ -558,6 +573,80 @@ export function ExploreConsole() {
                   {!selected.rateSource && selected.matchNote && (
                     <Row k="Why no rating" v={selected.matchNote} />
                   )}
+                </dl>
+              </div>
+            )}
+
+            {selected?.kind === "province" && (
+              <div className="mt-4">
+                <p className="font-display text-lg font-semibold leading-tight text-fg">
+                  {selected.zone}
+                </p>
+                <span
+                  className="pill mt-2"
+                  style={
+                    (selected.deliveredMw ?? 0) < -1
+                      ? { color: "#B23A2E", borderColor: "#B23A2E44" }
+                      : { color: "#2E9E8B", borderColor: "#2E9E8B44" }
+                  }
+                >
+                  {(selected.deliveredMw ?? 0) < -1
+                    ? "deficit after transfers"
+                    : "no unserved deficit"}
+                </span>
+                <dl className="mt-4 space-y-2 text-sm">
+                  {selected.availMw != null && (
+                    <Row
+                      k="Available gen"
+                      v={`${Math.round(selected.availMw).toLocaleString()} MW`}
+                      num
+                    />
+                  )}
+                  {selected.demandMw != null && (
+                    <Row
+                      k="Demand"
+                      v={`${Math.round(selected.demandMw).toLocaleString()} MW`}
+                      num
+                    />
+                  )}
+                  {selected.balanceMw != null && (
+                    <Row
+                      k="Local balance"
+                      v={`${Math.round(selected.balanceMw).toLocaleString()} MW`}
+                      num
+                    />
+                  )}
+                  {selected.transferMw != null && (
+                    <Row
+                      k="Transfer"
+                      v={`${selected.transferMw >= 0 ? "+" : ""}${Math.round(
+                        selected.transferMw
+                      ).toLocaleString()} MW ${
+                        selected.transferMw >= 0 ? "imported" : "exported"
+                      }`}
+                      num
+                    />
+                  )}
+                  {selected.deliveredMw != null && (
+                    <Row
+                      k="Delivered balance"
+                      v={`${Math.round(selected.deliveredMw).toLocaleString()} MW`}
+                      num
+                    />
+                  )}
+                  <Row
+                    k="Gen source"
+                    v="OpenGridPK/OSM plant inventory × assumption-labeled availability factors"
+                  />
+                  <Row
+                    k="Demand source"
+                    v="National total measured (NEPRA/NPCC); provincial split estimated (PTGM 2015 population proxy)"
+                  />
+                  <Row
+                    k="Transfer model"
+                    v="Simplified proportional zonal pool — not power-flow. ICT folded into Punjab."
+                  />
+                  <Row k="Boundaries" v="Natural Earth (cartographic context only)" />
                 </dl>
               </div>
             )}
