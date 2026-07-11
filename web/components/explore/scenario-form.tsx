@@ -159,7 +159,7 @@ function AddPlantForm({
         <label className={LBL}>Nameplate capacity (MW)</label>
         <input
           type="number"
-          min={1}
+          min={50}
           max={10000}
           step={50}
           value={capacity}
