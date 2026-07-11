@@ -668,16 +668,15 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           provincePopup.remove();
           return;
         }
-        const fmt = (v: number) => Math.round(v).toLocaleString();
+        // hover = glance only; the full breakdown + source caveats live in
+        // the click inspector panel
+        const d = Math.round(z.delivered_balance_mw);
         provincePopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${z.zone}</strong><br/>` +
-            `available gen ${fmt(z.avail_mw)} MW · demand ${fmt(z.demand_mw)} MW<br/>` +
-            `<strong>delivered balance ${fmt(z.delivered_balance_mw)} MW</strong>` +
-            (z.delivered_balance_mw < -1 ? " (unserved deficit)" : "") +
-            `<br/><em>zonal balance model — availability factors assumed, ` +
-            `provincial demand split estimated (PTGM proxy)</em>`
+            `<strong>${z.zone}</strong> · ` +
+            `${d >= 0 ? "+" : "−"}${Math.abs(d).toLocaleString()} MW` +
+            `${d < -1 ? " deficit" : ""} <em>· click for detail</em>`
           )
           .addTo(map);
       });

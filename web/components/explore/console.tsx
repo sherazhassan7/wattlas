@@ -3,10 +3,6 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  Map as MapIcon,
-  Share2,
-  Zap,
-  Flame,
   Sun,
   Wind,
   BatteryCharging,
@@ -48,14 +44,6 @@ const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
 
 /* ── config ──────────────────────────────────────────────────────────────── */
 
-const VIEWS = [
-  { id: "geographic", label: "Geographic", icon: MapIcon, live: true },
-  { id: "network",    label: "Network",    icon: Share2,  live: false },
-  { id: "flow",       label: "Energy flow", icon: Zap,   live: false },
-  { id: "heatmap",    label: "Demand heatmap", icon: Flame, live: false },
-] as const;
-type ViewId = (typeof VIEWS)[number]["id"];
-
 const LAYERS = [
   { id: "plants",      label: "Power plants",                       swatch: "#E8A13C", count: 231,   estimated: false },
   { id: "provinces",   label: "Province balance — delivered (model)", swatch: "#B23A2E", count: 5,  estimated: true },
@@ -84,7 +72,7 @@ const SCENARIO_TOOLS = [
 
 const KPIS = [
   { value: "48,316", unit: "MW", label: "Installed capacity", note: "measured"  },
-  { value: "78.7",   unit: "%",  label: "Backbone coverage",  note: "measured"  },
+  { value: "99.5",   unit: "%",  label: "Backbone coverage",  note: "measured — NTDC GIS" },
   { value: "3,887",  unit: "",   label: "Network nodes",      note: "measured"  },
   { value: "2.13",   unit: "%",  label: "Forecast MAPE",      note: "test set"  },
 ];
@@ -92,7 +80,6 @@ const KPIS = [
 /* ── component ───────────────────────────────────────────────────────────── */
 
 export function ExploreConsole() {
-  const [view, setView]       = useState<ViewId>("geographic");
   const [selected, setSelected] = useState<Selection>(null);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
@@ -135,8 +122,6 @@ export function ExploreConsole() {
 
   const toggle = (id: string) =>
     setLayers((prev) => ({ ...prev, [id]: !prev[id] }));
-
-  const activeView = VIEWS.find((v) => v.id === view)!;
 
   function handleToolClick(id: ToolId) {
     // Toggle off if already selected
@@ -397,38 +382,6 @@ export function ExploreConsole() {
 
         {/* ── Center: map + tabs + KPIs + results ─────────────────────── */}
         <section className="flex flex-col gap-4">
-          {/* View tabs */}
-          <div
-            role="tablist"
-            aria-label="Map view"
-            className="flex gap-1 rounded-xl border border-line bg-panel p-1"
-          >
-            {VIEWS.map((v) => {
-              const active = view === v.id;
-              return (
-                <button
-                  key={v.id}
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setView(v.id)}
-                  className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors duration-200 sm:text-sm ${
-                    active
-                      ? "bg-amber text-ink"
-                      : "text-muted hover:bg-elevated hover:text-fg"
-                  }`}
-                >
-                  <v.icon className="h-4 w-4" strokeWidth={1.75} />
-                  <span className="hidden sm:inline">{v.label}</span>
-                  {!v.live && (
-                    <span className="hidden text-[9px] uppercase tracking-wider opacity-70 lg:inline">
-                      soon
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
           {/* Map */}
           <div className="panel relative h-[440px] overflow-hidden sm:h-[520px] lg:h-[600px]">
             <GridMap
@@ -445,22 +398,6 @@ export function ExploreConsole() {
             <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm">
               30.40° N · 69.30° E
             </div>
-            {!activeView.live && (
-              <div className="absolute inset-0 z-20 grid place-items-center bg-base/70 backdrop-blur-sm">
-                <div className="max-w-xs px-6 text-center">
-                  <activeView.icon className="mx-auto h-7 w-7 text-amber" strokeWidth={1.5} />
-                  <p className="mt-3 font-display text-lg font-semibold text-fg">
-                    {activeView.label} view
-                  </p>
-                  <p className="mt-1 text-sm text-muted">
-                    Planned. The geographic map is live now — switch back any time.
-                  </p>
-                  <button onClick={() => setView("geographic")} className="btn-ghost mt-4 text-sm">
-                    Back to map
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* KPI bar */}
@@ -768,6 +705,38 @@ export function ExploreConsole() {
                 <li className="text-xs text-faint">All layers hidden.</li>
               )}
             </ul>
+            {layers.provinces && (
+              <div className="mt-3 rounded-md border border-line bg-elevated px-3 py-2">
+                <p className="text-[11px] font-semibold text-fg">Province shading</p>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <span
+                    className="h-2.5 w-16 rounded-sm"
+                    style={{
+                      background:
+                        "linear-gradient(to right, rgba(178,58,46,0.48), rgba(178,58,46,0.10))",
+                    }}
+                  />
+                  <span className="text-[11px] text-muted">
+                    deficit after transfers (deeper = larger)
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center gap-2">
+                  <span
+                    className="h-2.5 w-16 rounded-sm"
+                    style={{
+                      background:
+                        "linear-gradient(to right, rgba(46,158,139,0.26), rgba(46,158,139,0.06))",
+                    }}
+                  />
+                  <span className="text-[11px] text-muted">
+                    surplus (deeper = larger pre-transfer surplus)
+                  </span>
+                </div>
+                <p className="mt-1 text-[10px] text-faint">
+                  Scale saturates at ±2,500 MW. Engine values (zonal model).
+                </p>
+              </div>
+            )}
             {layers.mv && (
               <p className="mt-3 rounded-md border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-relaxed text-faint">
                 Modeled/predicted medium-voltage lines from satellite + population data

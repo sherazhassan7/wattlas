@@ -26,9 +26,12 @@ There is also an earlier Streamlit map prototype in [`app/`](app/) (Python).
 
 ## Current status
 
-**Topology:** 78.7 % of mapped transmission km in one connected backbone (5 open
-sources evaluated — see Source Inventory). Remaining fragmentation (21.3 %) is
-a genuine OSM data gap; NTDC/TSEP proprietary data would fix it.
+**Topology:** the NTDC GIS layer (permissioned KMZ) is now the primary
+transmission geometry: **99.5 % of its 15,680 existing route-km sit in one
+connected backbone** (measured — `analysis/ntdc_backbone_coverage.py`; the
+0.5 % is three small drawn fragments). The earlier OSM-derived engine graph
+remains at 78.7 % km-connectivity and is kept as a legacy layer (its
+fragmentation was an open-data gap, since closed by the NTDC data).
 
 **Demand model:** LSTM trained on Bangladesh hourly load (2015–2025) wins the
 three-model benchmark with MAE 231.5 MW / MAPE 2.13 % on a held-out test set.
@@ -116,7 +119,8 @@ Inferred edges              : 1,107  (92 collinear joins + 1,015 substation snap
 
 | Source | Vintage | Type | Topology result | Used for |
 |--------|---------|------|-----------------|----------|
-| **OSM 2026** (Overpass export) | Jun 2026 | Full network | 78.7 % km backbone (with snaps) | **Primary topology** |
+| **NTDC GIS** (permissioned KMZ) | Sep 2024 | Full 220/500 kV + towers | 99.5 % km backbone (existing network) | **Primary transmission geometry** |
+| **OSM 2026** (Overpass export) | Jun 2026 | Full network | 78.7 % km backbone (with snaps) | Engine graph topology; legacy map layer |
 | World Bank 2017 | 2017 | OSM extract | 12.3 % km — more fragmented than OSM | Not used |
 | PTGM (Nisar et al.) | 2015 | 40-node model | 94.5 % km (220/500 kV only) | Not used for topology |
 | OpenGridPK | May 2026 | OSM + cleanup | 13.2 % km standalone (same source, better tags) | **Substation centroids + plant/generation data** |
@@ -194,10 +198,11 @@ This model is trained on Bangladesh data and transfers to Pakistan as a
 
 ## Known limitations and future work
 
-1. **21.3 % of mapped km remains fragmented** — Balochistan 66 kV network,
-   AJK/Gilgit-Baltistan run-of-river hydro clusters, and parts of KPK are not
-   connected to the national backbone in OSM. NTDC's Transmission System
-   Expansion Plan (TSEP) data or WAPDA grid maps would fill this gap.
+1. **The OSM-derived engine graph remains 21.3 % fragmented** — Balochistan
+   66 kV, AJK/Gilgit-Baltistan run-of-river clusters, and parts of KPK are
+   not connected to the backbone in OSM. The NTDC GIS layer has since closed
+   this gap for the MAP (99.5 % backbone at 220/500 kV); rebuilding the
+   engine's graph topology on the NTDC routes is future work.
 
 2. **38 plants snap > 5 km from any mapped line** — mostly micro-hydro in
    Gilgit-Baltistan and upper KPK (Dasu, Suki Kinari, Misgar). These are

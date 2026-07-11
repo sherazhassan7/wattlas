@@ -41,7 +41,7 @@ const LABELS = [
 ];
 
 const LIMITATIONS = [
-  "21.3% of mapped transmission km remains fragmented in open data (Balochistan 66 kV, AJK/GB run-of-river hydro, parts of KPK). NTDC TSEP or WAPDA maps would close the gap.",
+  "The OSM-derived engine graph remains 21.3% fragmented (Balochistan 66 kV, AJK/GB run-of-river hydro, parts of KPK). The permissioned NTDC GIS layer has since closed this gap for the map (99.5% backbone at 220/500 kV); rebuilding the engine graph on NTDC routes is future work.",
   "38 plants snap more than 5 km from any mapped line — mostly micro-hydro in Gilgit-Baltistan and upper KPK.",
   "Capacity figures are installed nameplate capacity, not available or dispatched capacity; seasonal derating is not yet modelled.",
   "Demand data covers historical system load, not disaggregated by substation; spatial allocation uses a nearest-neighbour proxy.",
@@ -141,14 +141,16 @@ export default function MethodologyPage() {
             Network topology
           </h2>
           <p className="mt-3 max-w-2xl text-muted">
-            The high-voltage system is modelled as a graph. A 500 m substation
-            snap joins the largest connected backbone.
+            The high-voltage system is modelled as a graph. The NTDC GIS layer
+            (primary transmission geometry) carries 99.5% of existing route-km
+            in one connected backbone; the OSM-derived engine graph (500 m
+            substation snap) reaches 78.7% and is kept as the legacy layer.
           </p>
         </Reveal>
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Reveal><Stat value="3,887" label="Network nodes" /></Reveal>
           <Reveal delay={0.05}><Stat value="3,924" label="Transmission edges" /></Reveal>
-          <Reveal delay={0.1}><Stat value="78.7%" label="km in one backbone" /></Reveal>
+          <Reveal delay={0.1}><Stat value="99.5%" label="km in one backbone — NTDC GIS" /></Reveal>
           <Reveal delay={0.15}><Stat value="231" label="Plants mapped" /></Reveal>
         </div>
       </section>
