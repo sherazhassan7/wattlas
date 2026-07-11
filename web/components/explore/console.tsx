@@ -20,6 +20,7 @@ import {
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults } from "./scenario-results";
+import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
 import {
   postScenario,
   type CorridorRow,
@@ -93,6 +94,10 @@ export function ExploreConsole() {
   const [result, setResult]           = useState<ScenarioResponse | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
 
+  // In-session run history (compare tool). Newest first, capped.
+  const [history, setHistory]         = useState<HistoryEntry[]>([]);
+  const [shownRunId, setShownRunId]   = useState<number | null>(null);
+
   // Corridor stress state: static baseline (precomputed JSON) + live override
   // when a scenario result carries corridors_after from the backend.
   const [corridorStatic, setCorridorStatic] = useState<CorridorStressStatic | null>(null);
@@ -138,6 +143,13 @@ export function ExploreConsole() {
       const res = await postScenario(req);
       setResult(res);
       setCorridorUseLive(true);   // new result takes over the corridor layer
+      const entry: HistoryEntry = {
+        id: Date.now(),
+        at: new Date().toLocaleTimeString([], { hour12: false }),
+        response: res,
+      };
+      setHistory((prev) => [entry, ...prev].slice(0, 12));
+      setShownRunId(entry.id);
     } catch (err) {
       setScenarioError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -148,7 +160,26 @@ export function ExploreConsole() {
   function clearResults() {
     setResult(null);
     setScenarioError(null);
+    setShownRunId(null);
   }
+
+  /** Reset — back to baseline: no scenario result, no active tool; the
+      province shading and corridor colors fall back to the static baseline. */
+  function resetToBaseline() {
+    clearResults();
+    setActiveTool(null);
+    setCorridorUseLive(true);
+  }
+
+  function showRun(e: HistoryEntry) {
+    setResult(e.response);
+    setScenarioError(null);
+    setCorridorUseLive(true);
+    setShownRunId(e.id);
+  }
+
+  const setAllLayers = (on: boolean) =>
+    setLayers(Object.fromEntries(LAYERS.map((l) => [l.id, on])));
 
   return (
     <div className="container-wide py-6">
@@ -181,10 +212,27 @@ export function ExploreConsole() {
         <aside className="flex flex-col gap-4">
           {/* Layers */}
           <section className="panel p-4">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
-              <Layers className="h-4 w-4 text-amber" strokeWidth={1.75} />
-              Layers
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
+                <Layers className="h-4 w-4 text-amber" strokeWidth={1.75} />
+                Layers
+              </h2>
+              <div className="flex gap-1 text-[10px] font-semibold uppercase tracking-wider">
+                <button
+                  onClick={() => setAllLayers(true)}
+                  className="rounded px-1.5 py-0.5 text-faint transition-colors hover:bg-elevated hover:text-fg"
+                >
+                  All
+                </button>
+                <span className="text-line">·</span>
+                <button
+                  onClick={() => setAllLayers(false)}
+                  className="rounded px-1.5 py-0.5 text-faint transition-colors hover:bg-elevated hover:text-fg"
+                >
+                  None
+                </button>
+              </div>
+            </div>
             <ul className="mt-3 space-y-1">
               {LAYERS.map((l) => (
                 <li key={l.id}>
@@ -309,7 +357,18 @@ export function ExploreConsole() {
           <section className="panel p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-fg">Scenario toolkit</h2>
-              <span className="pill bg-ok/10 text-ok border-ok/20">Live</span>
+              <div className="flex items-center gap-2">
+                {(result || scenarioError || activeTool) && (
+                  <button
+                    onClick={resetToBaseline}
+                    className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-fg"
+                    title="Back to baseline — clears the scenario and recolors the map"
+                  >
+                    Reset
+                  </button>
+                )}
+                <span className="pill bg-ok/10 text-ok border-ok/20">Live</span>
+              </div>
             </div>
 
             {/* Backend requirement notice */}
@@ -688,6 +747,16 @@ export function ExploreConsole() {
               </div>
             )}
           </section>
+
+          <ScenarioHistory
+            entries={history}
+            shownId={result ? shownRunId : null}
+            onShow={showRun}
+            onClear={() => {
+              setHistory([]);
+              setShownRunId(null);
+            }}
+          />
 
           <section className="panel p-4">
             <h2 className="text-sm font-semibold text-fg">Legend</h2>
