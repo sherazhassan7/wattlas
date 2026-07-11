@@ -14,6 +14,7 @@ same sources in the future.
 | OpenGridPK (May 2026) | `data/external/opengridpk/` | Substation centroids + plant/generation data |
 | PTGM (Nisar et al., 2015) | `data/external/ptgm/` | City→substation demand allocation (43M people) |
 | Bangladesh NTDC hourly load | `data/clean/bd_demand_weather_ml.csv` | Demand model training (temporal shape only) |
+| **NPCC hourly system demand (permissioned, ISMO)** | `data/external/npcc/NPCC_Hourly_Data.xlsx` → `data/clean/npcc_hourly.csv` | **Primary Pakistani demand signal** — temperature-demand response (with REWDP weather), PK demand reference/cross-checks |
 | NTDC PSS/E case (SP-2025-Normal) | `data/external/ntdc/SP-2025-Normal.raw` | Measured inter-provincial cut-set capacities (analysis/) |
 | NTDC DISCO MTLF 2026-35 (permissioned, ISMO) | `data/external/ntdc/Consolidated_DISCO_MTLF_2026-35.xlsx` | Real DISCO-wise peak MW (FY24-25 base + 10-yr forecast) and per-grid-station max demand — replaces PTGM proxy at integration |
 | NTDC network KMZ 12-09-2024 (permissioned, ISMO) | `data/external/ntdc/NTDC_as_on_12-09-2024.kmz` | Real coordinates: 100 existing 220/500kV grid stations, ~15,700 km line routes (tower-level), ongoing/future incl. 765kV |
@@ -29,6 +30,19 @@ same sources in the future.
   (labels are vector outlines; no GeoPDF georeferencing). Topology they show already
   exists electrically in the PSS/E case; coordinates come from the KMZ instead.
   Only unique content: DISCO-level planned 132kV expansion (2029/2031), not extracted.
+
+### NPCC hourly system demand — PERMISSIONED
+- **Files:** `data/external/npcc/NPCC_Hourly_Data.xlsx` (10 annual sheets) →
+  `data/clean/npcc_hourly.csv` (87,672 hourly rows, FY2015-16 through FY2024-25,
+  Jul 2015 – Jun 2025; 29 null Computed-Demand rows flagged, 6 reconstructed —
+  see `data/scripts/parse_npcc.py`).
+- **Provenance:** provided by Tauseef Ur Rehman, Deputy Director Planning, ISMO.
+  Used with permission (Jul 2026).
+- **Used for:** the primary Pakistani demand signal. Powers the measured
+  temperature-demand relationship (merged with REWDP 6-city demand-weighted
+  temperature → `data/clean/npcc_rewdp_merged.csv`, 12,433 overlap rows:
+  377 MW/°C, R²=0.71 bin means — `src/regional_balance.py` TEMP_SENSITIVITY)
+  and PK demand cross-checks. LABEL: measured — NPCC Computed Demand.
 
 ### NTDC PSS/E power-flow case — PERMISSIONED, not redistributable
 - **File:** `data/external/ntdc/SP-2025-Normal.raw` — "KE LTP-PEAK LOAD SUMMER 2025
@@ -94,16 +108,19 @@ same sources in the future.
 - **Reason not used:** Same scale problem as PRECON. 10 houses per city ≠ city-level demand.
   Not statistically representative. Cannot use to replace Bangladesh proxy.
 
-### LUMS REWDP Weather Dataset (KEPT — future use)
+### LUMS REWDP Weather Dataset (USED — load-bearing)
 - **Location in repo:** `rewdp_dataset/weather_dataset/` (6 CSV files, ~5.5 MB total)
 - **What it is:** Hourly weather for 6 Pakistani cities (Islamabad, Karachi, Lahore, Multan,
   Peshawar, Skardu). Columns: Temperature, Humidity, Dew, Precipitation, Wind Speed,
   Wind Direction, Pressure, Solar Radiation, Solar Energy, UV Index.
 - **Resolution:** Hourly
 - **Time range:** July 2023 – November 2024 (~17 months)
-- **Status:** RETAINED for future use. Too short to train demand model from scratch (17 months),
-  but useful for: (a) validating that Pakistani weather-demand patterns resemble Bangladesh,
-  (b) feature input once real Pakistani hourly load data is obtained.
+- **Status:** LOAD-BEARING since Step 15b. The 6-city temperatures, weighted by
+  provincial demand share, form the temperature axis of the measured PK
+  temperature-demand relationship (merged with NPCC hourly demand →
+  `data/clean/npcc_rewdp_merged.csv`; 377 MW/°C, R²=0.71 bin means, used by the
+  engine's temperature driver). Still too short to train a demand model from
+  scratch — that limit stands.
 
 ### `metadata.csv .pdf` (in repo root)
 - **What it is:** A PDF document (magic bytes `%PDF-1.3`). The double extension is a naming error.
@@ -136,13 +153,16 @@ Key figures:
 
 ## Gaps Remaining
 
-1. **No hourly Pakistani load data** — The demand model still uses Bangladesh as a temporal-shape
-   proxy. NTDC/CPPA-G hourly system load data is not publicly available. NEPRA monthly reports
-   contain totals but not hourly profiles.
+1. **The LSTM demand-shape model is still Bangladesh-trained** — hourly Pakistani
+   load now EXISTS in the repo (NPCC, 87,672 rows through Jun 2025) and already
+   powers the temperature-demand relationship, but the LSTM forecaster has not
+   yet been retrained on it. Until then its outputs remain a labeled
+   temporal-shape approximation. NPCC coverage also ends Jun 2025 — no live feed.
 
-2. **No DISCO-level demand in MW** — The TSEP uses DISCO-wise power flow base cases internally,
-   but these are not published as tabular data. PTGM city population serves as a proxy for
-   spatial allocation.
+2. **DISCO-level demand is peak-MW only, not hourly** — the permissioned DISCO
+   MTLF 2026-35 provides DISCO-wise peak MW (integration in progress); hourly
+   DISCO profiles are still unavailable. PTGM city population remains the
+   spatial allocation proxy until the MTLF integration replaces it.
 
 3. **No sub-annual seasonal breakdown in tabular form** — PER25 shows a monthly generation chart
    (Jul–Jun) but the chart values are only partially text-extractable. The summer/winter ratio
