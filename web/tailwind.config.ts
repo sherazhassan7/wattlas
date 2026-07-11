@@ -5,6 +5,7 @@ const config: Config = {
     "./app/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",
   ],
+  darkMode: "class", // theme flips via the `.dark` class (next-themes)
   theme: {
     extend: {
       colors: {
@@ -12,10 +13,13 @@ const config: Config = {
         // usage; the palette is the "Ember" sunset — burnt coral-orange.)
         // DEFAULT reads on light; `bright`/`light` are accents for dark surfaces.
         amber: {
-          DEFAULT: "#C2410C", // burnt coral-orange primary on light
-          bright: "#F97316", // vivid orange — small graphics / glows
-          light: "#FDBA74", // soft orange — text on dark surfaces
-          dark: "#9A3412", // hover
+          // Accent. DEFAULT swaps per theme via --amber (deep coral on light,
+          // bright coral on dark) so accent TEXT reads on either canvas. The
+          // fixed `dark` shade backs the primary button (white text legible in both).
+          DEFAULT: "rgb(var(--amber) / <alpha-value>)",
+          bright: "#FB923C", // brighter coral — small graphics / glows
+          light: "#FDBA74", // soft coral — text on dark surfaces (both themes)
+          dark: "#C2410C", // primary-button background (fixed, both themes)
         },
         // Category accents — one per feature/label, a sunset gradient spread.
         // (Keys kept as-is to avoid renaming usages.)
@@ -27,16 +31,17 @@ const config: Config = {
           gold: "#EA580C", // burnt orange
           rose: "#F43F5E", // rose
         },
-        ink: "#17110F", // warm near-black — nav, hero, dark bands
-        // Warm light surfaces (dusk paper)
-        base: "#FAF7F3", // page background
-        panel: "#FFFFFF", // cards / surfaces
-        elevated: "#F4EDE7", // raised panels, inputs, hovers
-        line: "#EAE1DA", // borders / dividers
-        // Text
-        fg: "#0F1729", // primary text (slate near-black)
-        muted: "#4A5567", // secondary text
-        faint: "#8B95A7", // tertiary / hints
+        // Theme surfaces + text — driven by CSS vars (see globals.css :root/.dark)
+        // so a single class swap re-themes the whole site. Alpha preserved via
+        // the rgb(var(--x) / <alpha-value>) pattern.
+        ink: "rgb(var(--ink) / <alpha-value>)", // nav, hero, dark bands
+        base: "rgb(var(--base) / <alpha-value>)", // page background
+        panel: "rgb(var(--panel) / <alpha-value>)", // cards / surfaces
+        elevated: "rgb(var(--elevated) / <alpha-value>)", // raised / inputs / hovers
+        line: "rgb(var(--line) / <alpha-value>)", // borders / dividers
+        fg: "rgb(var(--fg) / <alpha-value>)", // primary text
+        muted: "rgb(var(--muted) / <alpha-value>)", // secondary text
+        faint: "rgb(var(--faint) / <alpha-value>)", // tertiary / hints
         // Semantic data colors
         ok: "#17B26A",
         warn: "#F79009",
@@ -53,7 +58,7 @@ const config: Config = {
         content: "1200px",
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(194,65,12,0.16), 0 8px 24px -8px rgba(194,65,12,0.28)",
+        glow: "0 0 0 1px rgba(249,115,22,0.22), 0 8px 26px -8px rgba(249,115,22,0.40)",
         panel: "0 1px 2px rgba(15,23,41,0.04), 0 12px 30px -18px rgba(15,23,41,0.16)",
       },
       backgroundImage: {

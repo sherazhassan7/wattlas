@@ -3,8 +3,34 @@
 @tailwind utilities;
 
 @layer base {
+  /* Theme tokens as RGB channels (space-separated so Tailwind's
+     rgb(var(--x) / <alpha-value>) preserves opacity utilities).
+     :root = light cool-slate · .dark = dark cool-slate. next-themes flips
+     the `.dark` class on <html>. */
   :root {
     color-scheme: light;
+    --ink: 23 17 15;
+    --base: 231 234 240;
+    --panel: 252 252 253;
+    --elevated: 223 227 235;
+    --line: 211 217 227;
+    --fg: 15 23 41;
+    --muted: 74 85 103;
+    --faint: 139 149 167;
+    --amber: 194 65 12; /* deep coral — accent text reads on light */
+  }
+
+  .dark {
+    color-scheme: dark;
+    --ink: 10 14 22;
+    --base: 15 22 34;
+    --panel: 24 32 49;
+    --elevated: 31 42 64;
+    --line: 44 58 84;
+    --fg: 232 236 244;
+    --muted: 166 176 195;
+    --faint: 115 126 149;
+    --amber: 249 115 22; /* bright coral — accent text reads on dark */
   }
 
   html {
@@ -35,6 +61,11 @@
     opacity: 0.045;
     background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='760'%20height='760'%3E%3Cfilter%20id='c'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.0075'%20numOctaves='2'%20seed='11'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA%20type='discrete'%20tableValues='0%200%200%200%200%201%200%200%200%200%200%200%200%200%201%200%200%200%200%200'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url(%23c)'/%3E%3C/svg%3E");
     background-size: 760px 760px;
+  }
+
+  /* On dark, the page-wide contour switches to faint white lines. */
+  .dark body::before {
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='760'%20height='760'%3E%3Cfilter%20id='c'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.0075'%20numOctaves='2'%20seed='11'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA%20type='discrete'%20tableValues='0%200%200%200%200%201%200%200%200%200%200%200%200%200%201%200%200%200%200%200'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20fill='%23ffffff'%20filter='url(%23c)'/%3E%3C/svg%3E");
   }
 
   /* Headings use Inter, tightly tracked for the display look */
@@ -77,7 +108,9 @@
   }
 
   .btn-primary {
-    @apply btn bg-amber text-white hover:bg-amber-dark shadow-glow;
+    /* Deep-coral bg keeps white text legible on dark; brighten on hover
+       rather than switching to a lighter fill (which would fail contrast). */
+    @apply btn bg-amber-dark text-white hover:brightness-110 shadow-glow;
   }
 
   .btn-ghost {
@@ -109,17 +142,17 @@
 /* ── MapLibre controls, retuned to the cool Wattlas theme ────────────────── */
 .maplibregl-ctrl-group {
   background: #ffffff !important;
-  border: 1px solid #eae1da !important;
+  border: 1px solid #d3d9e3 !important;
   border-radius: 10px !important;
   box-shadow: 0 1px 2px rgba(15, 23, 41, 0.06),
     0 10px 24px -14px rgba(15, 23, 41, 0.28) !important;
   overflow: hidden;
 }
 .maplibregl-ctrl-group button + button {
-  border-top: 1px solid #eae1da !important;
+  border-top: 1px solid #d3d9e3 !important;
 }
 .maplibregl-ctrl button:hover {
-  background: #f4ede7 !important;
+  background: #dfe3eb !important;
 }
 .maplibregl-ctrl-attrib.maplibregl-compact {
   background: rgba(255, 255, 255, 0.9) !important;

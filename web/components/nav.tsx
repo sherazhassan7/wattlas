@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X, ArrowUpRight } from "lucide-react";
 import { Logo } from "./logo";
+import { ThemeToggle } from "./theme-toggle";
 import { NAV_LINKS } from "@/lib/site";
 
 export function Nav() {
@@ -53,24 +54,27 @@ export function Nav() {
             ))}
           </ul>
 
-          <div className="hidden md:block">
-            <Link href="/explore" className="btn-primary text-sm">
+          {/* Right controls: theme toggle (always on), CTA (desktop), menu (mobile) */}
+          <div className="flex items-center gap-1 sm:gap-2">
+            <ThemeToggle />
+            <Link
+              href="/explore"
+              className="btn-primary hidden text-sm md:inline-flex"
+            >
               Launch console
               <ArrowUpRight className="h-4 w-4" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white md:hidden"
+              aria-expanded={open}
+              aria-controls="mobile-menu"
+              aria-label={open ? "Close menu" : "Open menu"}
+            >
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
-
-          {/* Mobile toggle */}
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white md:hidden"
-            aria-expanded={open}
-            aria-controls="mobile-menu"
-            aria-label={open ? "Close menu" : "Open menu"}
-          >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
 
           {/* Mobile menu — drops out of the plateau as a matching dark sheet */}
           {open && (

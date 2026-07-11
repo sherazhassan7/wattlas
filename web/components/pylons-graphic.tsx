@@ -111,13 +111,13 @@ export function PylonsGraphic({ className = "" }: { className?: string }) {
         y1="150"
         x2="232"
         y2="150"
-        stroke="#EAE1DA"
+        stroke="#414C68"
         strokeWidth="1.4"
         strokeLinecap="round"
       />
 
       {/* base cables (behind the towers) */}
-      <g fill="none" stroke="#C2410C" strokeOpacity="0.5" strokeWidth="1.2">
+      <g fill="none" stroke="#F97316" strokeOpacity="0.5" strokeWidth="1.2">
         <path d={cable(t1, t2, 34, 10)} />
         {conductors.map((c, i) => (
           <path key={i} d={cable(c.x1, c.x2, c.y, c.sag)} />
