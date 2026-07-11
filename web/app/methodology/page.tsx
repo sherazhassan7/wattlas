@@ -10,10 +10,15 @@ export const metadata: Metadata = {
 };
 
 const SOURCES = [
-  ["OSM 2026 (Overpass)", "Jun 2026", "Full network", "Primary topology"],
+  ["NTDC GIS network KMZ (permissioned, via ISMO)", "Sep 2024", "220/500 kV grid stations + tower-level routes", "Primary transmission geometry — the map layer"],
+  ["NTDC PSS/E case SP-2025-Normal (permissioned, via ISMO)", "2025", "Full electrical model: buses, ratings, transformers", "Measured thermal ratings, station attributes, corridor cut-set capacities — aggregates only, raw case not redistributed"],
+  ["NPCC hourly system demand (permissioned, via ISMO)", "2015–2025", "87,672 hourly national load rows", "Primary Pakistani demand signal — temperature-demand response, demand reference"],
+  ["LUMS REWDP weather (6 cities)", "2023–2024", "Hourly temperature and weather", "Demand-weighted national temperature for the temperature-demand regression"],
+  ["NTDC DISCO MTLF 2026–35 (permissioned, via ISMO)", "2026", "DISCO-wise peak MW forecasts", "Real DISCO demand — integration in progress"],
+  ["OSM 2026 (Overpass)", "Jun 2026", "Full network", "Engine graph topology — legacy map layer since the NTDC GIS integration"],
   ["OpenGridPK", "May 2026", "OSM + cleanup", "Substation centroids + plants"],
   ["gridfinder (Arderne et al., Zenodo 3538890)", "2019", "Predicted MV lines", "Visual density layer only — not in balance/scenarios"],
-  ["PTGM (Nisar et al.)", "2015", "40-node model", "Evaluated · not used"],
+  ["PTGM (Nisar et al.)", "2015", "40-node model", "Provincial demand-share weights (population proxy, estimated)"],
   ["World Bank", "2017", "OSM extract", "Evaluated · not used"],
 ];
 
