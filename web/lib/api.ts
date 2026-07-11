@@ -12,7 +12,7 @@ export type Scenario = (typeof SCENARIOS)[number];
 
 export const SCENARIO_LABELS: Record<Scenario, string> = {
   peak:       "Summer daytime peak",
-  night_peak: "Winter evening peak",
+  night_peak: "Winter evening peak (excl. K-Electric)",
   average:    "Annual average",
 };
 

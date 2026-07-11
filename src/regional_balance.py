@@ -65,8 +65,12 @@ DEMAND_SCENARIOS: dict[str, dict] = {
         "time":  "summer daytime (Aug)",
     },
     "night_peak": {
+        # NOTE: this total EXCLUDES K-Electric (TSEP's Jan-2027 case covers
+        # NTDC + DISCOs only). The allocation therefore uses KE-exclusive
+        # demand shares — see province_dem_share_ex_ke below.
         "mw":   15_927,
-        "label": "measured — TSEP-2024 p.49 Table 5-8 (NTDC winter evening peak, Jan 2027)",
+        "label": ("planning model — TSEP-2024 p.49 Table 5-8 (Jan-2027 "
+                  "winter-evening load-flow case; excludes K-Electric)"),
         "time":  "winter evening ~20:00 (Jan)",
     },
     "average": {
@@ -201,6 +205,17 @@ class RegionalState:
     province_gen:       pd.DataFrame   # index=province, cols=fuel nameplate sums
     province_dem_share: dict           # province → fraction of national demand (sums to 1.0)
     dem_share_source:   str            # provenance label for demand shares
+    # KE-exclusive shares for the night_peak scenario, whose 15,927 MW total
+    # (TSEP Jan-2027 case) excludes K-Electric. Reconciliation choice:
+    # REMOVE the KE-area PTGM weights rather than add a KE winter MW figure,
+    # because no citable KE winter load exists in our extracted references —
+    # inventing one would break the no-fabrication rule. KE territory is
+    # approximated by the Karachi-metro/Hub coastal box (lat 24.5-25.4,
+    # lon 66.5-67.6) over the PTGM weight points. Generation-side caveat,
+    # stated for the record: KE-area plants remain in provincial availability
+    # (they feed the interconnected grid and our data cannot separate
+    # KE-dedicated dispatch), so Sindh's night-peak surplus is an upper bound.
+    province_dem_share_ex_ke: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -250,6 +265,17 @@ def load_regional_state(
         if p not in prov_dem.index:
             prov_dem[p] = 0.0
 
+    # KE-exclusive shares (night_peak): drop weight points in the K-Electric
+    # service-territory box (Karachi metro + Hub coastal strip), renormalise.
+    ke_box = ((weights_df["latitude"] >= 24.5) & (weights_df["latitude"] <= 25.4)
+              & (weights_df["longitude"] >= 66.5) & (weights_df["longitude"] <= 67.6))
+    ex_ke = weights_df[~ke_box]
+    prov_dem_ex_ke = ex_ke.groupby("province")["demand_weight"].sum()
+    prov_dem_ex_ke = prov_dem_ex_ke / prov_dem_ex_ke.sum()
+    for p in PROVINCES:
+        if p not in prov_dem_ex_ke.index:
+            prov_dem_ex_ke[p] = 0.0
+
     dem_share_source = (
         "estimated — PTGM 2015 city-population proximity weights (272 cities, 43.3M people), "
         "allocated to provinces by coordinate. Cross-check: KE Karachi peak FY24-25 = "
@@ -274,6 +300,7 @@ def load_regional_state(
         province_gen=province_gen,
         province_dem_share=prov_dem.to_dict(),
         dem_share_source=dem_share_source,
+        province_dem_share_ex_ke=prov_dem_ex_ke.to_dict(),
     )
 
 
@@ -296,8 +323,13 @@ def compute_regional_balance(
     avail_d  = AVAIL[scenario]
     nat_mw   = nat_mw_override if nat_mw_override is not None \
                else DEMAND_SCENARIOS[scenario]["mw"]
+    # night_peak's national total excludes K-Electric (TSEP Jan-2027 case),
+    # so it is allocated with the KE-exclusive shares (see RegionalState).
+    default_share = (state.province_dem_share_ex_ke
+                     if scenario == "night_peak" and state.province_dem_share_ex_ke
+                     else state.province_dem_share)
     dem_share = dem_share_override if dem_share_override is not None \
-                else state.province_dem_share
+                else default_share
 
     # Available gen per province
     if plants_override is not None:
@@ -445,7 +477,11 @@ def apply_regional_scenario(
     before_sys = before_df.loc["SYSTEM", "balance_mw"]
 
     plants_mod     = state.plants_df.copy()
-    dem_share_mod  = dict(state.province_dem_share)
+    # start from the scenario's own share base (night_peak uses KE-exclusive)
+    dem_share_mod  = dict(state.province_dem_share_ex_ke
+                          if scenario == "night_peak"
+                          and state.province_dem_share_ex_ke
+                          else state.province_dem_share)
     nat_override: Optional[float] = baseline_nat_mw  # carry temp adjustment through to after
     action_desc = ""
 
