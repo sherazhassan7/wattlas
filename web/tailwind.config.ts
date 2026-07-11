@@ -5,54 +5,67 @@ const config: Config = {
     "./app/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",
   ],
+  darkMode: "class", // theme flips via the `.dark` class (next-themes)
   theme: {
     extend: {
       colors: {
-        // Brand amber. DEFAULT is the on-light accent (#C47E25) so amber text
-        // and fills both meet contrast on the paper theme; `bright` is the vivid
-        // logo amber, reserved for glows/graphics.
+        // Brand primary. (Token is still named `amber` to avoid renaming every
+        // usage; the palette is the "Ember" sunset — burnt coral-orange.)
+        // DEFAULT reads on light; `bright`/`light` are accents for dark surfaces.
         amber: {
-          DEFAULT: "#C47E25",
-          bright: "#E8A13C",
-          light: "#F2B860",
-          dark: "#A8651A",
+          // Accent. DEFAULT swaps per theme via --amber (deep coral on light,
+          // bright coral on dark) so accent TEXT reads on either canvas. The
+          // fixed `dark` shade backs the primary button (white text legible in both).
+          DEFAULT: "rgb(var(--amber) / <alpha-value>)",
+          bright: "#FB923C", // brighter coral — small graphics / glows
+          light: "#FDBA74", // soft coral — text on dark surfaces (both themes)
+          dark: "#C2410C", // primary-button background (fixed, both themes)
         },
-        ink: "#1A1812",
-        // Light / paper surfaces
-        base: "#F4F0E7", // page background (paper)
-        panel: "#FCFAF4", // cards / panels (paper-card)
-        elevated: "#FBF6EC", // raised panels, inputs
-        line: "#E6E0D2", // borders / dividers (paper-line)
-        // Text
-        fg: "#211F1A", // primary text (near-black warm)
-        muted: "#57534A", // secondary text
-        faint: "#8A8576", // tertiary / hints
-        // Semantic data colors (tuned for light backgrounds)
-        ok: "#15803D",
-        warn: "#B45309",
-        danger: "#DC2626",
-        flow: "#0369A1",
+        // Category accents — one per feature/label, a sunset gradient spread.
+        // (Keys kept as-is to avoid renaming usages.)
+        cat: {
+          blue: "#F97316", // orange
+          teal: "#EC4899", // pink
+          violet: "#A855F7", // violet
+          green: "#F59E0B", // gold
+          gold: "#EA580C", // burnt orange
+          rose: "#F43F5E", // rose
+        },
+        // Theme surfaces + text — driven by CSS vars (see globals.css :root/.dark)
+        // so a single class swap re-themes the whole site. Alpha preserved via
+        // the rgb(var(--x) / <alpha-value>) pattern.
+        ink: "rgb(var(--ink) / <alpha-value>)", // nav, hero, dark bands
+        base: "rgb(var(--base) / <alpha-value>)", // page background
+        panel: "rgb(var(--panel) / <alpha-value>)", // cards / surfaces
+        elevated: "rgb(var(--elevated) / <alpha-value>)", // raised / inputs / hovers
+        line: "rgb(var(--line) / <alpha-value>)", // borders / dividers
+        fg: "rgb(var(--fg) / <alpha-value>)", // primary text
+        muted: "rgb(var(--muted) / <alpha-value>)", // secondary text
+        faint: "rgb(var(--faint) / <alpha-value>)", // tertiary / hints
+        // Semantic data colors
+        ok: "#17B26A",
+        warn: "#F79009",
+        danger: "#F04438",
+        flow: "#2E90FA",
       },
       fontFamily: {
-        // Wired to next/font CSS variables in app/layout.tsx
-        display: ["var(--font-display)", "Georgia", "Times New Roman", "serif"],
+        // Inter everywhere — wired to the next/font variable in app/layout.tsx.
+        display: ["var(--font-body)", "system-ui", "-apple-system", "sans-serif"],
         sans: ["var(--font-body)", "system-ui", "-apple-system", "sans-serif"],
-        // No monospace in the system — alias to the body sans so any stray
-        // `font-mono` class never renders a dotted/monospaced zero.
         mono: ["var(--font-body)", "system-ui", "sans-serif"],
       },
       maxWidth: {
         content: "1200px",
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(232,161,60,0.35), 0 6px 22px -6px rgba(232,161,60,0.5)",
-        panel: "0 1px 2px rgba(26,24,18,0.04), 0 10px 28px -16px rgba(26,24,18,0.18)",
+        glow: "0 0 0 1px rgba(249,115,22,0.22), 0 8px 26px -8px rgba(249,115,22,0.40)",
+        panel: "0 1px 2px rgba(15,23,41,0.04), 0 12px 30px -18px rgba(15,23,41,0.16)",
       },
       backgroundImage: {
         "grid-lines":
-          "linear-gradient(rgba(26,24,18,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(26,24,18,0.045) 1px, transparent 1px)",
-        "radial-amber":
-          "radial-gradient(60% 60% at 50% 0%, rgba(232,161,60,0.16) 0%, rgba(232,161,60,0) 70%)",
+          "linear-gradient(rgba(15,23,41,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,41,0.04) 1px, transparent 1px)",
+        "radial-brand":
+          "radial-gradient(60% 60% at 50% 0%, rgba(249,115,22,0.14) 0%, rgba(249,115,22,0) 70%)",
       },
       backgroundSize: {
         grid: "48px 48px",

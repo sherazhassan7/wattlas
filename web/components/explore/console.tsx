@@ -21,6 +21,7 @@ import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults } from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
+import { PageCaveat } from "@/components/page-caveat";
 import {
   postScenario,
   type CorridorRow,
@@ -182,6 +183,7 @@ export function ExploreConsole() {
     setLayers(Object.fromEntries(LAYERS.map((l) => [l.id, on])));
 
   return (
+    <>
     <div className="container-wide py-6">
       {/* ── Console header ──────────────────────────────────────────────── */}
       <div className="relative isolate mb-4 overflow-hidden rounded-2xl border border-white/10 bg-ink px-5 py-4 sm:px-6">
@@ -189,7 +191,7 @@ export function ExploreConsole() {
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
-          style={{ background: "radial-gradient(60% 140% at 0% 0%, rgba(232,161,60,0.16), transparent 60%)" }}
+          style={{ background: "radial-gradient(60% 140% at 0% 0%, rgba(249,115,22,0.16), transparent 60%)" }}
         />
         <div className="relative flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -439,7 +441,7 @@ export function ExploreConsole() {
           </section>
         </aside>
 
-        {/* ── Center: map + tabs + KPIs + results ─────────────────────── */}
+        {/* ── Center: map + KPIs + results ────────────────────────────── */}
         <section className="flex flex-col gap-4">
           {/* Map */}
           <div className="panel relative h-[440px] overflow-hidden sm:h-[520px] lg:h-[600px]">
@@ -452,7 +454,7 @@ export function ExploreConsole() {
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[6] rounded-xl"
-              style={{ boxShadow: "inset 0 0 0 1px rgba(196,126,37,0.14), inset 0 0 70px -30px rgba(196,126,37,0.55)" }}
+              style={{ boxShadow: "inset 0 0 0 1px rgba(194,65,12,0.14), inset 0 0 70px -30px rgba(194,65,12,0.55)" }}
             />
             <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm">
               30.40° N · 69.30° E
@@ -818,6 +820,16 @@ export function ExploreConsole() {
         </aside>
       </div>
     </div>
+
+      <PageCaveat prominent>
+        This is a model of the grid, not the grid itself. Province balances use
+        scaled demand and a simplified transfer assumption, and the estimated
+        distribution layer is here for visual context only. It never feeds the
+        numbers. Grid stations and routes come from the permissioned NTDC GIS
+        layer with PSS/E-measured ratings where matched; the OpenStreetMap
+        layers beneath are patchy in a few regions.
+      </PageCaveat>
+    </>
   );
 }
 

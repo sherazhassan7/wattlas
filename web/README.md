@@ -1,102 +1,108 @@
 # Wattlas — web front-end
 
-The website + interactive console for **Wattlas**, the digital twin of
-Pakistan's electricity grid. Built with **Next.js (App Router) + TypeScript +
-Tailwind CSS**, with an interactive **MapLibre** map.
+The website + interactive console for **Wattlas**, a digital twin of Pakistan's
+electricity grid. Built with **Next.js (App Router) + TypeScript + Tailwind
+CSS** and an interactive **MapLibre** map.
 
-This folder is self-contained. It does **not** touch the Python pipeline
-(`src/`, `models/`, `data/`) or the Streamlit app (`app/`).
+The **map** works on its own. The **scenario tools** (add solar, add wind,
+retire a plant, raise demand) call a small **Python FastAPI backend** in
+[`../api/`](../api), which runs the engine in `../src/`. A full run is therefore
+**two servers**: the Next.js site and the FastAPI backend.
 
 ---
 
-## How to run it (start here)
+## How to run it
 
-### 1. Install Node.js
+### 1. Node.js (for the website)
 
-You need **Node.js 18.18 or newer** (the current LTS is fine — 20 or 22).
-Check what you have:
+Need **Node.js 18.18+** (LTS 20 or 22 is fine). Check with `node -v`. Install
+from <https://nodejs.org>, or `brew install node` (macOS) /
+`winget install OpenJS.NodeJS.LTS` (Windows).
 
-```bash
-node -v
-```
-
-If it prints a version ≥ 18.18, you're set. If not, install it:
-
-- **Easiest (any OS):** download the **LTS** installer from <https://nodejs.org> and run it.
-- **macOS (Homebrew):** `brew install node`
-- **Windows (winget):** `winget install OpenJS.NodeJS.LTS`
-
-### 2. Install dependencies & start the dev server
-
-From **this `web/` folder**:
+### 2. Start the website — terminal 1
 
 ```bash
 cd web
-npm install      # first time only — downloads dependencies into node_modules/
-npm run dev      # starts the development server
+npm install      # first time only
+npm run dev      # → http://localhost:3000
 ```
 
-Then open the URL it prints — usually **http://localhost:3000**
-(if 3000 is busy it will pick 3001, 3002, … — read the terminal line that says
-`Local: http://localhost:XXXX`).
+Open the URL it prints (usually http://localhost:3000). Edits hot-reload; stop
+with **Ctrl + C**.
 
-Edits hot-reload automatically. To stop the server, press **Ctrl + C**.
+### 3. Start the backend for the scenario tools — terminal 2
 
-### Gotchas (these bit us — save yourself the trouble)
-- **Only run one server at a time.** Don't run `npm run dev` in two terminals,
-  and don't run `npm run build` while `npm run dev` is running — they share the
-  `.next/` build folder and will corrupt each other (symptoms: blank map,
-  `ENOENT .../.next/cache/...` errors). If things get weird: stop all servers,
-  delete `.next/`, and start one fresh `npm run dev`.
-- **After installing a new package, restart `npm run dev`** so it picks it up.
-- The map needs an **internet connection** (the basemap tiles load from CARTO).
+The Explore scenario tools need the FastAPI backend. Without it, running a
+scenario shows "Cannot reach the backend". From the **repo root**:
+
+```bash
+# one-time: create the venv and install backend deps
+python3 -m venv .venv
+.venv/bin/pip install -r api/requirements.txt
+
+# each session: run the backend on port 8000
+.venv/bin/uvicorn api.main:app --port 8000   # → http://localhost:8000
+```
+
+The map, layers and asset inspector all work without the backend — only the
+scenario engine needs it.
+
+> ⚠️ **Only run ONE `npm run dev` at a time.** A second copy grabs port 3001 but
+> still shares the `.next/` build folder and corrupts it. Symptoms: blank or
+> broken pages (Methodology/About/Contact going dead) and
+> `ENOENT .../.next/...` errors. Same goes for `npm run build` while `npm run
+> dev` is running. If pages start misbehaving, reset with:
+>
+> ```bash
+> pkill -f "next dev"; rm -rf web/.next; cd web && npm run dev
+> ```
+
+Other notes: after installing a new npm package, restart `npm run dev`; the map
+needs an **internet connection** (basemap tiles load from CARTO).
 
 ---
 
 ## Pages
 
-| Route          | What it is                                                          |
-| -------------- | ------------------------------------------------------------------- |
-| `/`            | Landing page — hero, capabilities, live stats, how-it-works, CTA    |
-| `/explore`     | The **console** — live grid map, layer toggles, asset inspector     |
-| `/methodology` | Data sources, network topology, the demand model, limitations       |
-| `/about`       | Mission, principles, the team                                       |
-| `/contact`     | Contact form (preview — not yet wired to a backend)                 |
+| Route          | What it is                                                                 |
+| -------------- | ------------------------------------------------------------------------- |
+| `/`            | Landing — hero, capabilities, live stats, how it works                    |
+| `/explore`     | The console — live grid map, layer toggles, inspector, and scenario tools (scenario tools need the backend) |
+| `/methodology` | Data sources, network topology, the demand model, how values are labelled |
+| `/about`       | Mission, principles, the team                                             |
+| `/contact`     | Contact form (preview — not wired to email yet)                           |
 
 ## The map & its data
 
-The Explore map is **live**. It reads `public/data/grid.json` (committed to the
-repo, so it works out of the box) and renders it with MapLibre:
+The Explore map reads `public/data/grid.json` (committed, so it works out of the
+box) and renders it with MapLibre: plant nodes glow and are sized by capacity;
+transmission lines are coloured by voltage and toggle in the sidebar.
 
-- **Plant nodes** — glowing, sized by capacity, coloured by fuel.
-- **Transmission lines** — coloured by voltage; toggle layers in the sidebar.
-
-To regenerate `grid.json` from the source CSVs in `../data/clean/` (only needed
-if that data changes), run with the project's Python venv:
+To regenerate `grid.json` from the CSVs in `../data/clean/` (only if that data
+changes):
 
 ```bash
 ../.venv/bin/python scripts/build_grid_data.py
 ```
 
+## Scenario tools
+
+Add solar, add wind, retire a plant and raise demand are **live** and call the
+FastAPI backend. Add battery and add transmission line are intentionally
+disabled (the engine has no battery fuel type and can't model line additions
+yet). The wiring lives in `components/explore/console.tsx` and `lib/api.ts`.
+
 ## Optional hero photos
 
-The landing hero and the closing call-to-action use two background photos. They
-fall back to a clean dark panel if absent. To enable them, drop image files here:
+The landing hero and closing CTA use two background photos, falling back to a
+dark panel if absent. Drop them in as:
 
-- `public/hero-pylons.jpg` — wide landscape shot (e.g. transmission pylons at sunset)
-- `public/grid-night.jpg` — wide aerial night-city / city-lights shot
-
-## Still a placeholder (on purpose)
-
-The **scenario toolkit** (add solar farm, retire plant, raise demand, …) is shown
-as disabled "Soon" buttons — that's where the back-end simulation engine plugs in.
-The plug-in point is `components/explore/console.tsx`.
+- `public/hero-pylons.jpg` — wide pylons-at-sunset shot
+- `public/grid-night.jpg` — wide aerial night-city shot
 
 ## Brand
 
-Defined once in `tailwind.config.ts` + `app/globals.css`:
-
-- Light "paper" theme — amber `#C47E25` accents on paper `#F4F0E7`.
-- Fonts: **Source Serif 4** (headings/wordmark) + **Source Sans 3** (UI/body, with
-  `tabular-nums` for figures). No monospace.
-- Logos in `public/logo/`; favicon is `app/icon.svg`.
+Defined in `tailwind.config.ts` + `app/globals.css`: light "paper" theme, amber
+`#C47E25` accents on paper `#F4F0E7`; **Source Serif 4** (headings/wordmark) +
+**Source Sans 3** (UI/body, `tabular-nums` for figures), no monospace. Logos in
+`public/logo/`, favicon `app/icon.svg`.

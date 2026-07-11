@@ -152,8 +152,8 @@ function AddPlantForm({
           ))}
         </select>
         <p className="mt-0.5 text-[10px] text-faint tabular-nums">
-          {city.lat.toFixed(3)}° N, {city.lon.toFixed(3)}° E
-          — click-to-place on map coming next step
+          {city.lat.toFixed(3)}° N, {city.lon.toFixed(3)}° E.
+          Click-to-place on the map is coming next.
         </p>
       </div>
 

@@ -24,14 +24,14 @@ export function NetworkGraphic({ className = "" }: { className?: string }) {
       <polygon
         points="50,12 86,38 72,81 28,81 14,38"
         fill="none"
-        stroke="#E8A13C"
+        stroke="#F97316"
         strokeOpacity="0.5"
         strokeWidth="1.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       {/* animated energy spokes (dashed, flowing) */}
-      <g stroke="#E8A13C" strokeWidth="1.2" strokeLinecap="round">
+      <g stroke="#F97316" strokeWidth="1.2" strokeLinecap="round">
         {nodes.map((n, i) => (
           <line
             key={i}
@@ -46,7 +46,7 @@ export function NetworkGraphic({ className = "" }: { className?: string }) {
         ))}
       </g>
       {/* nodes (gently pulsing) */}
-      <g fill="#E8A13C">
+      <g fill="#F97316">
         {nodes.map((n, i) => (
           <circle
             key={i}

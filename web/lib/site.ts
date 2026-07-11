@@ -4,9 +4,9 @@
 
 export const SITE = {
   name: "Wattlas",
-  tagline: "The digital twin of Pakistan's power grid.",
+  tagline: "A working model of Pakistan's power grid.",
   description:
-    "Wattlas is an interactive national-scale simulator for Pakistan's electricity generation and transmission system — visualize the grid, model what-if scenarios, and plan the energy transition.",
+    "Wattlas is a working model of Pakistan's power grid. Look at what's on the ground today, then try a change and watch what it does to supply and demand across the provinces.",
 };
 
 export type NavLink = { href: string; label: string };

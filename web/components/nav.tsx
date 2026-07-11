@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X, ArrowUpRight } from "lucide-react";
 import { Logo } from "./logo";
+import { ThemeToggle } from "./theme-toggle";
 import { NAV_LINKS } from "@/lib/site";
 
 export function Nav() {
@@ -20,7 +21,7 @@ export function Nav() {
     <header className="pointer-events-none sticky top-0 z-50 px-3 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4">
       <div className="container-wide">
         <nav
-          className="pointer-events-auto relative flex h-14 items-center justify-between gap-3 rounded-2xl border border-white/10 bg-ink/90 px-3 shadow-[0_14px_34px_-16px_rgba(26,24,18,0.7)] backdrop-blur-md sm:px-4"
+          className="pointer-events-auto relative flex h-14 items-center justify-between gap-3 rounded-xl border border-white/10 bg-ink/90 px-3 shadow-[0_14px_34px_-16px_rgba(26,24,18,0.7)] backdrop-blur-md sm:px-4"
           aria-label="Primary"
         >
           <Link
@@ -53,30 +54,33 @@ export function Nav() {
             ))}
           </ul>
 
-          <div className="hidden md:block">
-            <Link href="/explore" className="btn-primary text-sm">
+          {/* Right controls: theme toggle (always on), CTA (desktop), menu (mobile) */}
+          <div className="flex items-center gap-1 sm:gap-2">
+            <ThemeToggle />
+            <Link
+              href="/explore"
+              className="btn-primary hidden text-sm md:inline-flex"
+            >
               Launch console
               <ArrowUpRight className="h-4 w-4" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white md:hidden"
+              aria-expanded={open}
+              aria-controls="mobile-menu"
+              aria-label={open ? "Close menu" : "Open menu"}
+            >
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
-
-          {/* Mobile toggle */}
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white md:hidden"
-            aria-expanded={open}
-            aria-controls="mobile-menu"
-            aria-label={open ? "Close menu" : "Open menu"}
-          >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
 
           {/* Mobile menu — drops out of the plateau as a matching dark sheet */}
           {open && (
             <div
               id="mobile-menu"
-              className="absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-2xl border border-white/10 bg-ink/95 p-2 shadow-[0_18px_40px_-18px_rgba(26,24,18,0.8)] backdrop-blur-md md:hidden"
+              className="absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-xl border border-white/10 bg-ink/95 p-2 shadow-[0_18px_40px_-18px_rgba(26,24,18,0.8)] backdrop-blur-md md:hidden"
             >
               <ul className="flex flex-col gap-1">
                 {NAV_LINKS.map((link) => (
