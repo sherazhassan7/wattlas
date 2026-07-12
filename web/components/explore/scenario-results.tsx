@@ -1,6 +1,6 @@
 "use client";
 
-import { X, AlertTriangle, Info } from "lucide-react";
+import { X, AlertTriangle, Info, ChevronRight } from "lucide-react";
 import type { ScenarioResponse, ProvinceRow } from "@/lib/api";
 
 // ── Number formatting ─────────────────────────────────────────────────────────
@@ -40,21 +40,21 @@ function KpiStrip({ res }: { res: ScenarioResponse }) {
         <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${balClass(res.system_before_mw)}`}>
           {fmt(res.system_before_mw, { sign: true })} MW
         </p>
-        <p className="text-[10px] text-faint">system balance</p>
+        <p className="text-[10px] text-faint">supply − demand</p>
       </div>
       <div className="panel p-3">
         <p className="text-[10px] uppercase tracking-wider text-faint">After</p>
         <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${balClass(res.system_after_mw)}`}>
           {fmt(res.system_after_mw, { sign: true })} MW
         </p>
-        <p className="text-[10px] text-faint">system balance</p>
+        <p className="text-[10px] text-faint">supply − demand</p>
       </div>
       <div className="panel p-3">
         <p className="text-[10px] uppercase tracking-wider text-faint">Change</p>
         <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${deltaClass(res.system_delta_mw)}`}>
           {fmt(res.system_delta_mw, { sign: true })} MW
         </p>
-        <p className="text-[10px] text-faint">delta</p>
+        <p className="text-[10px] text-faint">net change</p>
       </div>
     </div>
   );
@@ -157,6 +157,70 @@ function ProvinceTable({
   );
 }
 
+// ── Simple province table (the default, plain view) ──────────────────────────
+
+function SimpleProvinceTable({
+  before,
+  after,
+}: {
+  before: ProvinceRow[];
+  after:  ProvinceRow[];
+}) {
+  const beforeMap = Object.fromEntries(before.map((r) => [r.province, r]));
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line">
+      <table className="w-full text-left text-xs">
+        <thead className="border-b border-line bg-elevated/60">
+          <tr>
+            <th className={TH}>Province</th>
+            <th className={TH + " text-right"}>Power available</th>
+            <th className={TH + " text-right"}>Demand</th>
+            <th className={TH + " text-right"}>Balance</th>
+            <th className={TH + " text-right"}>Change</th>
+            <th className={TH}>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {after.map((a) => {
+            const b = beforeMap[a.province];
+            const isSystem = a.province === "SYSTEM";
+            const trCls = isSystem
+              ? "border-t-2 border-line bg-elevated/40 font-semibold"
+              : "border-t border-line/50 hover:bg-elevated/30";
+            const dDeliv = b ? a.delivered_balance_mw - b.delivered_balance_mw : null;
+
+            return (
+              <tr key={a.province} className={trCls}>
+                <td className="px-2 py-1.5 text-xs font-medium text-fg whitespace-nowrap">
+                  {isSystem ? "Whole country" : a.province}
+                </td>
+                <td className={TD + " text-right text-muted"}>{fmt(a.avail_mw)}</td>
+                <td className={TD + " text-right text-muted"}>{fmt(a.demand_mw)}</td>
+                <td className={TD + " text-right " + balClass(a.delivered_balance_mw)}>
+                  {fmt(a.delivered_balance_mw, { sign: true })}
+                </td>
+                <td className={TD + " text-right " + deltaClass(dDeliv)}>
+                  {fmt(dDeliv, { sign: true })}
+                </td>
+                <td className="px-2 py-1.5 whitespace-nowrap">
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                      a.status === "SURPLUS" ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"
+                    }`}
+                  >
+                    {a.status === "SURPLUS" ? "Enough" : "Short"}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 // ── Main exported component ───────────────────────────────────────────────────
 
 export function ScenarioResults({
@@ -197,7 +261,7 @@ export function ScenarioResults({
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={2} />
             <div>
-              <p className="text-sm font-semibold text-danger">Engine error</p>
+              <p className="text-sm font-semibold text-danger">Couldn&apos;t run this scenario</p>
               <p className="mt-1 whitespace-pre-wrap text-xs text-danger/80">{error}</p>
             </div>
           </div>
@@ -235,14 +299,17 @@ export function ScenarioResults({
             </div>
           )}
 
-          {/* System KPIs */}
-          <KpiStrip res={result} />
+          {/* National balance */}
+          <div>
+            <p className="mb-2 text-xs font-semibold text-fg">National supply vs demand</p>
+            <KpiStrip res={result} />
+          </div>
 
           {/* Narrative — verbatim from engine */}
           <div className="rounded-xl border border-line bg-elevated/60 px-4 py-3">
             <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
               <Info className="h-3.5 w-3.5" />
-              Engine narrative
+              What this means
             </div>
             <p className="mt-2 text-sm leading-relaxed text-fg">{result.narrative}</p>
           </div>
@@ -251,7 +318,7 @@ export function ScenarioResults({
           {result.temp_label && (
             <div className="rounded-xl border border-warn/25 bg-warn/5 px-4 py-3">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-warn">
-                Temperature model (estimate)
+                Temperature effect (estimate)
               </p>
               <p className="mt-1.5 text-xs italic leading-relaxed text-warn/80">
                 {result.temp_label}
@@ -259,26 +326,44 @@ export function ScenarioResults({
             </div>
           )}
 
-          {/* Province table */}
+          {/* Province table — plain by default, full breakdown on demand */}
           <div>
-            <p className="mb-2 text-xs font-semibold text-fg">Province balance</p>
-            <ProvinceTable
+            <p className="mb-2 text-xs font-semibold text-fg">Province by province</p>
+            <SimpleProvinceTable
               before={result.provinces_before}
               after={result.provinces_after}
             />
+            <details className="group/full mt-2">
+              <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-amber hover:underline">
+                <ChevronRight className="h-3 w-3 transition-transform group-open/full:rotate-90" />
+                Show full breakdown
+              </summary>
+              <div className="mt-2">
+                <ProvinceTable
+                  before={result.provinces_before}
+                  after={result.provinces_after}
+                />
+              </div>
+            </details>
           </div>
 
-          {/* Transfer model disclaimer — verbatim */}
-          <p className="text-[11px] leading-relaxed text-faint">
-            <strong className="text-muted">Transfer model:</strong>{" "}
-            {result.transfer_model}
-          </p>
-
-          {/* Scenario source label — verbatim */}
-          <p className="text-[11px] leading-relaxed text-faint">
-            <strong className="text-muted">Demand scenario:</strong>{" "}
-            {result.scenario_label}
-          </p>
+          {/* How this was calculated — provenance tucked away */}
+          <details className="group/how">
+            <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-muted transition-colors hover:text-fg">
+              <ChevronRight className="h-3 w-3 transition-transform group-open/how:rotate-90" />
+              How this was calculated
+            </summary>
+            <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-faint">
+              <p>
+                <strong className="text-muted">Moving power between regions:</strong>{" "}
+                {result.transfer_model}
+              </p>
+              <p>
+                <strong className="text-muted">Demand assumption:</strong>{" "}
+                {result.scenario_label}
+              </p>
+            </div>
+          </details>
         </>
       )}
     </div>

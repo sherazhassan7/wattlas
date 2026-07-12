@@ -14,6 +14,7 @@ import {
   type Plant,
   fetchPlants,
 } from "@/lib/api";
+import { InfoTip } from "./info-tip";
 
 // ── Shared form field styles ──────────────────────────────────────────────────
 const SEL =
@@ -41,7 +42,10 @@ function ScenarioAndTemp({
   return (
     <>
       <div>
-        <label className={LBL}>Demand scenario</label>
+        <label className={`${LBL} flex items-center gap-1`}>
+          Season / time of day
+          <InfoTip text="Which demand situation to test against — a hot summer afternoon, a winter evening, or a typical day across the year." />
+        </label>
         <select
           className={SEL}
           value={scenario}
@@ -57,11 +61,12 @@ function ScenarioAndTemp({
 
       {refTemp !== undefined && range && (
         <div>
-          <label className={LBL}>
-            Ambient temperature — {tempC}°C
+          <label className={`${LBL} flex items-center gap-1`}>
+            <span className="normal-case">Temperature — {tempC}°C</span>
             {tempC === refTemp && (
-              <span className="ml-1 text-faint">(ref, no adj.)</span>
+              <span className="text-faint normal-case">(baseline)</span>
             )}
+            <InfoTip text="Hotter weather pushes demand up (fans, air-conditioning). Model: about 377 MW more per °C, fit on Pakistan demand vs temperature (R² 0.71, 26–40°C)." />
           </label>
           <input
             type="range"
@@ -81,19 +86,14 @@ function ScenarioAndTemp({
             </span>
             <span>{range[1]}°C</span>
           </div>
-          <p className="mt-1 text-[10px] leading-relaxed text-faint">
-            measured — NPCC hourly demand + REWDP 6-city temperature
-            (Pakistan), 377 MW/°C, R² = 0.71 (bin means, 26–40°C).
-          </p>
         </div>
       )}
 
       {scenario === "night_peak" && (
-        <p className="rounded-md border border-line bg-elevated px-2.5 py-2 text-[10px] leading-relaxed text-faint">
-          Temperature driver not applied for night_peak — the 17-month
-          NPCC/REWDP overlap is warm-season-heavy, so a winter-evening
-          slope can&apos;t be reliably estimated (and Pakistani heating
-          demand is negligible).
+        <p className="rounded-md border border-line bg-elevated px-2.5 py-2 text-[11px] leading-relaxed text-faint">
+          No temperature control for winter evenings — heating barely moves
+          Pakistan&apos;s demand, so there isn&apos;t a reliable weather effect
+          to model here.
         </p>
       )}
     </>
@@ -158,7 +158,10 @@ function AddPlantForm({
       </div>
 
       <div>
-        <label className={LBL}>Nameplate capacity (MW)</label>
+        <label className={`${LBL} flex items-center gap-1`}>
+          Size (MW)
+          <InfoTip text="MW = megawatts, a measure of power output. A large power plant is around 1,000 MW." />
+        </label>
         <input
           type="number"
           min={50}
@@ -252,7 +255,7 @@ function RetirePlantForm({
   return (
     <form onSubmit={handleSubmit} className="mt-3 space-y-3">
       <div>
-        <label className={LBL}>Plant to retire</label>
+        <label className={LBL}>Plant to close</label>
         <select
           className={SEL}
           value={plantIdx}
@@ -267,7 +270,7 @@ function RetirePlantForm({
         {plant && (
           <p className="mt-0.5 text-[10px] text-faint capitalize">
             {plant.fuel_category ?? plant.fuel} ·{" "}
-            {plant.capacity_mw?.toLocaleString() ?? "unknown"} MW nameplate
+            {plant.capacity_mw?.toLocaleString() ?? "unknown"} MW
           </p>
         )}
       </div>
@@ -282,7 +285,7 @@ function RetirePlantForm({
         setTempC={setTempC}
       />
 
-      <SubmitBtn loading={loading} label="Retire plant" />
+      <SubmitBtn loading={loading} label="Close plant" />
     </form>
   );
 }
@@ -344,7 +347,7 @@ function RaiseDemandForm({
       </div>
 
       <div>
-        <label className={LBL}>Specify as</label>
+        <label className={LBL}>Enter as</label>
         <div className="flex rounded-lg border border-line overflow-hidden text-xs">
           {(["mw", "pct"] as const).map((m) => (
             <button
@@ -365,7 +368,7 @@ function RaiseDemandForm({
 
       <div>
         <label className={LBL}>
-          {mode === "mw" ? "Additional demand (MW)" : "Increase (%)"}
+          {mode === "mw" ? "Extra demand (MW)" : "Increase (%)"}
         </label>
         <input
           type="number"
@@ -436,10 +439,10 @@ export function ScenarioForm({
     <div className="mt-3 rounded-xl border border-amber/30 bg-amber/5 px-3 pb-3 pt-2">
       <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber">
         <AlertTriangle className="h-3 w-3" strokeWidth={2} />
-        {tool === "solar" && "Add solar farm"}
-        {tool === "wind" && "Add wind corridor"}
-        {tool === "retire" && "Retire a plant"}
-        {tool === "demand" && "Raise provincial demand"}
+        {tool === "solar" && "Add a solar farm"}
+        {tool === "wind" && "Add a wind farm"}
+        {tool === "retire" && "Close a power plant"}
+        {tool === "demand" && "Add electricity demand"}
       </div>
 
       {(tool === "solar" || tool === "wind") && (

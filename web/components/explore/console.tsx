@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import {
   Sun,
@@ -15,12 +15,13 @@ import {
   MousePointerClick,
   X,
   Loader2,
-  Terminal,
+  ChevronRight,
 } from "lucide-react";
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults } from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
+import { InfoTip } from "./info-tip";
 import { PageCaveat } from "@/components/page-caveat";
 import {
   postScenario,
@@ -46,37 +47,42 @@ const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
 
 /* ── config ──────────────────────────────────────────────────────────────── */
 
+// Map layers — plain names up front; the technical bit (voltage · source) rides
+// in `tip`. `group` buckets them; `advanced` rows hide behind a "More lines"
+// disclosure. IDs are unchanged (the map keys off them).
+const LAYER_GROUPS = ["Generation", "Analysis", "Power lines", "Stations", "Estimated"] as const;
+
 const LAYERS = [
-  { id: "plants",      label: "Power plants",                       swatch: "#E8A13C", count: 231,   estimated: false },
-  { id: "provinces",   label: "Province balance — delivered (model)", swatch: "#B23A2E", count: 5,  estimated: true },
-  { id: "corridor",    label: "Corridor stress — transfer vs capacity", swatch: "#2E9E8B", count: 7, estimated: false },
-  { id: "ntdc500",     label: "500 kV — NTDC GIS",                  swatch: "#B23A2E", count: 73,    estimated: false },
-  { id: "ntdc220",     label: "220 kV — NTDC GIS",                  swatch: "#C47E25", count: 115,   estimated: false },
-  { id: "ntdcPlanned", label: "Planned / ongoing — NTDC (incl. 765 kV)", swatch: "#8A4FA8", count: 70, estimated: false },
-  { id: "subs",        label: "Grid stations — NTDC (named)",       swatch: "#46586A", count: 128,   estimated: false },
-  { id: "132",         label: "132 kV lines — OSM",                 swatch: "#5E7C8E", count: 1388,  estimated: false },
-  { id: "66",          label: "66 kV lines — OSM",                  swatch: "#6F8F6A", count: 123,   estimated: false },
-  { id: "osmhv",       label: "500/220 kV — OSM (legacy)",          swatch: "#B6AE9C", count: 522,   estimated: false },
-  { id: "unknown",     label: "Other / unlabelled — OSM",           swatch: "#B6AE9C", count: 1891,  estimated: false },
-  { id: "mv",          label: "Est. distribution (gridfinder, modeled)", swatch: "#A082D2", count: 78086, estimated: true },
+  { id: "plants",      group: "Generation",  label: "Power plants",              tip: "Every generating station, coloured by fuel · 231 plants", swatch: "#E8A13C", count: 231,   estimated: false, advanced: false },
+  { id: "provinces",   group: "Analysis",    label: "Supply vs demand by province", tip: "Modelled: does each province make enough power for its own demand? Red = short, green = spare.", swatch: "#B23A2E", count: 5,  estimated: true,  advanced: false },
+  { id: "corridor",    group: "Analysis",    label: "Congested power routes",    tip: "Where the power that needs to move between regions gets close to what the lines can carry.", swatch: "#2E9E8B", count: 7, estimated: false, advanced: false },
+  { id: "ntdc500",     group: "Power lines", label: "Main grid lines",           tip: "500 kV — the highest-voltage national backbone · NTDC", swatch: "#B23A2E", count: 73,    estimated: false, advanced: false },
+  { id: "ntdc220",     group: "Power lines", label: "High-voltage lines",        tip: "220 kV · NTDC", swatch: "#C47E25", count: 115,   estimated: false, advanced: false },
+  { id: "132",         group: "Power lines", label: "Regional lines",            tip: "132 kV · OpenStreetMap", swatch: "#5E7C8E", count: 1388,  estimated: false, advanced: false },
+  { id: "66",          group: "Power lines", label: "Local lines",               tip: "66 kV · OpenStreetMap", swatch: "#6F8F6A", count: 123,   estimated: false, advanced: false },
+  { id: "ntdcPlanned", group: "Power lines", label: "Planned & under construction", tip: "New lines being built or proposed, incl. 765 kV · NTDC", swatch: "#8A4FA8", count: 70, estimated: false, advanced: false },
+  { id: "osmhv",       group: "Power lines", label: "Other mapped lines",        tip: "500/220 kV from OpenStreetMap (older/overlapping records)", swatch: "#B6AE9C", count: 522,   estimated: false, advanced: true  },
+  { id: "unknown",     group: "Power lines", label: "Unlabelled lines",          tip: "Voltage not tagged in the source · OpenStreetMap", swatch: "#B6AE9C", count: 1891,  estimated: false, advanced: true  },
+  { id: "subs",        group: "Stations",    label: "Substations",               tip: "Grid stations where voltage is stepped up/down · NTDC (named)", swatch: "#46586A", count: 128,   estimated: false, advanced: false },
+  { id: "mv",          group: "Estimated",   label: "Estimated local wiring",    tip: "Rough guess of small local lines from satellite + population data (gridfinder). Visual only — never used in any calculation.", swatch: "#A082D2", count: 78086, estimated: true,  advanced: false },
 ];
 
 // Tools wired to the engine. battery/line stay disabled — engine has no battery
 // fuel type and cannot model line additions (no AC power-flow).
 const SCENARIO_TOOLS = [
-  { id: "solar",   label: "Add solar farm",       icon: Sun,            live: true  },
-  { id: "wind",    label: "Add wind corridor",    icon: Wind,           live: true  },
+  { id: "solar",   label: "Add a solar farm",     icon: Sun,            live: true  },
+  { id: "wind",    label: "Add a wind farm",      icon: Wind,           live: true  },
   { id: "battery", label: "Add battery storage",  icon: BatteryCharging, live: false },
-  { id: "line",    label: "Add transmission line", icon: Cable,         live: false },
-  { id: "retire",  label: "Retire a plant",        icon: PowerOff,      live: true  },
-  { id: "demand",  label: "Raise demand",          icon: TrendingUp,    live: true  },
+  { id: "line",    label: "Add a power line",     icon: Cable,         live: false },
+  { id: "retire",  label: "Close a power plant",  icon: PowerOff,      live: true  },
+  { id: "demand",  label: "Add electricity demand", icon: TrendingUp,  live: true  },
 ] as const;
 
 const KPIS = [
-  { value: "48,316", unit: "MW", label: "Installed capacity", note: "measured"  },
-  { value: "99.5",   unit: "%",  label: "Backbone coverage",  note: "measured — NTDC GIS" },
-  { value: "3,887",  unit: "",   label: "Network nodes",      note: "measured"  },
-  { value: "2.13",   unit: "%",  label: "Forecast MAPE",      note: "test set"  },
+  { value: "48,316", unit: "MW", label: "Total power capacity", note: "measured", tip: "Combined maximum output of every plant in the model." },
+  { value: "99.5",   unit: "%",  label: "Main grid mapped",     note: "measured", tip: "Share of the national high-voltage backbone captured in the model (NTDC GIS)." },
+  { value: "3,887",  unit: "",   label: "Connection points",    note: "measured", tip: "Substations / network buses represented in the model." },
+  { value: "2.13",   unit: "%",  label: "Demand-forecast error", note: "test set", tip: "How far off the demand model is on average, on data it never trained on (MAPE). Lower is better." },
 ];
 
 /* ── component ───────────────────────────────────────────────────────────── */
@@ -182,11 +188,38 @@ export function ExploreConsole() {
   const setAllLayers = (on: boolean) =>
     setLayers(Object.fromEntries(LAYERS.map((l) => [l.id, on])));
 
+  // One layer toggle row (the ⓘ + count sit outside the <label> so they don't
+  // flip the checkbox). Reused for both the main list and the "More lines" group.
+  const layerRow = (l: (typeof LAYERS)[number]) => (
+    <li key={l.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-elevated">
+      <label className="flex flex-1 cursor-pointer items-center gap-3 text-sm text-muted">
+        <input
+          type="checkbox"
+          checked={!!layers[l.id]}
+          onChange={() => toggle(l.id)}
+          className="peer sr-only"
+        />
+        <span
+          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-line peer-checked:border-amber"
+          aria-hidden="true"
+        >
+          <span
+            className="h-2 w-2 rounded-[2px]"
+            style={{ backgroundColor: layers[l.id] ? l.swatch : "transparent" }}
+          />
+        </span>
+        <span className="flex-1 peer-checked:text-fg">{l.label}</span>
+      </label>
+      <InfoTip text={l.tip} />
+      <span className="text-[11px] tabular-nums text-faint">{l.count.toLocaleString()}</span>
+    </li>
+  );
+
   return (
     <>
-    <div className="container-wide py-6">
+    <div className="mx-auto w-full max-w-[1760px] px-4 py-6 sm:px-6 lg:px-8">
       {/* ── Console header ──────────────────────────────────────────────── */}
-      <div className="relative isolate mb-4 overflow-hidden rounded-2xl border border-white/10 bg-ink px-5 py-4 sm:px-6">
+      <div className="relative isolate mb-5 overflow-hidden rounded-2xl border border-white/10 bg-ink px-5 py-5 sm:px-7">
         <div aria-hidden="true" className="bg-contour-light pointer-events-none absolute inset-0 opacity-[0.05]" />
         <div
           aria-hidden="true"
@@ -196,28 +229,32 @@ export function ExploreConsole() {
         <div className="relative flex flex-wrap items-end justify-between gap-3">
           <div>
             <span className="font-sans text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
-              Console
+              Interactive map
             </span>
-            <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
+            <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               Grid explorer
             </h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/70">
+              See what powers Pakistan on one map, then try a change — add a
+              plant or raise demand — and watch how supply and demand shift.
+            </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-sans text-[10px] font-semibold uppercase tracking-wider text-white/75">
             <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-            Live data · NTDC GIS · OSM 2026 · OpenGridPK
+            Built from public Pakistan grid data
           </span>
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[260px_1fr_300px]">
+      <div className="grid gap-5 lg:grid-cols-[300px_1fr_340px] lg:gap-6 xl:grid-cols-[320px_1fr_360px]">
         {/* ── Left: layers + scenario toolkit ─────────────────────────── */}
-        <aside className="flex flex-col gap-4">
-          {/* Layers */}
-          <section className="panel p-4">
+        <aside className="flex flex-col gap-5">
+          {/* Map layers */}
+          <section className="panel p-5">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
                 <Layers className="h-4 w-4 text-amber" strokeWidth={1.75} />
-                Layers
+                Show on the map
               </h2>
               <div className="flex gap-1 text-[10px] font-semibold uppercase tracking-wider">
                 <button
@@ -235,44 +272,45 @@ export function ExploreConsole() {
                 </button>
               </div>
             </div>
-            <ul className="mt-3 space-y-1">
-              {LAYERS.map((l) => (
-                <li key={l.id}>
-                  <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm text-muted transition-colors hover:bg-elevated">
-                    <input
-                      type="checkbox"
-                      checked={!!layers[l.id]}
-                      onChange={() => toggle(l.id)}
-                      className="peer sr-only"
-                    />
-                    <span
-                      className="flex h-4 w-4 items-center justify-center rounded border border-line peer-checked:border-amber"
-                      aria-hidden="true"
-                    >
-                      <span
-                        className="h-2 w-2 rounded-[2px]"
-                        style={{ backgroundColor: layers[l.id] ? l.swatch : "transparent" }}
-                      />
-                    </span>
-                    <span className="flex-1 peer-checked:text-fg">{l.label}</span>
-                    <span className="text-[11px] tabular-nums text-faint">
-                      {l.count.toLocaleString()}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
+
+            <div className="mt-3 space-y-4">
+              {LAYER_GROUPS.map((group) => {
+                const rows = LAYERS.filter((l) => l.group === group && !l.advanced);
+                const adv = LAYERS.filter((l) => l.group === group && l.advanced);
+                if (rows.length === 0 && adv.length === 0) return null;
+                return (
+                  <div key={group}>
+                    <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
+                      {group}
+                    </p>
+                    <ul className="mt-1 space-y-0.5">{rows.map(layerRow)}</ul>
+                    {adv.length > 0 && (
+                      <details className="group/adv mt-0.5">
+                        <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[11px] font-medium text-amber hover:underline">
+                          <ChevronRight className="h-3 w-3 transition-transform group-open/adv:rotate-90" />
+                          More lines
+                        </summary>
+                        <ul className="mt-0.5 space-y-0.5">{adv.map(layerRow)}</ul>
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </section>
 
           {/* Corridor stress panel */}
           {layers.corridor && (
-            <section className="panel p-4">
+            <section className="panel p-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-fg">Corridor stress</h2>
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                  Congested power routes
+                  <InfoTip text="How much power needs to move between regions compared with what the lines between them can carry. A route that's 'full' is near its limit and could bottleneck." />
+                </h2>
                 {liveCorridors ? (
-                  <span className="pill bg-ok/10 text-ok border-ok/20">Live scenario</span>
+                  <span className="pill bg-ok/10 text-ok border-ok/20">Your scenario</span>
                 ) : (
-                  <span className="pill">Baseline</span>
+                  <span className="pill">Typical day</span>
                 )}
               </div>
 
@@ -283,7 +321,7 @@ export function ExploreConsole() {
                     onClick={() => setCorridorUseLive(false)}
                     className="mt-1 text-[11px] text-amber underline-offset-2 hover:underline"
                   >
-                    Show baseline instead
+                    Show a typical day instead
                   </button>
                 </div>
               ) : (
@@ -310,78 +348,60 @@ export function ExploreConsole() {
                   const color =
                     pct >= 90 ? "#B23A2E" : pct >= 60 ? "#E8A13C" : "#2E9E8B";
                   return (
-                    <li key={c.corridor} className="flex items-center gap-2 text-[11px]">
+                    <li key={c.corridor} className="flex items-center gap-2 text-xs">
                       <span
-                        className="h-2 w-2 shrink-0 rounded-full"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: color }}
                       />
                       <span className="flex-1 truncate text-muted">
                         {c.corridor.replace("<->", " ↔ ")}
                       </span>
-                      <span className="tabular-nums text-faint">
-                        {Math.round(c.required_mw).toLocaleString()}/
-                        {Math.round(c.capacity).toLocaleString()}
-                      </span>
-                      <span className="w-11 text-right tabular-nums font-semibold text-fg">
-                        {pct.toFixed(1)}%
+                      <span className="w-16 text-right tabular-nums font-semibold text-fg">
+                        {Math.round(pct)}% full
                       </span>
                     </li>
                   );
                 })}
                 {!corridorData && (
-                  <li className="text-[11px] text-faint">Loading corridor data…</li>
+                  <li className="text-xs text-faint">Loading route data…</li>
                 )}
               </ul>
 
-              <div className="mt-3 flex items-center gap-3 text-[10px] text-faint">
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-faint">
                 <span className="flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#2E9E8B" }} />
-                  headroom
+                  room to spare
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#E8A13C" }} />
-                  tight (≥60%)
+                  getting full
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#B23A2E" }} />
-                  at/over (≥90%)
+                  overloaded
                 </span>
               </div>
-
-              <p className="mt-2 text-[10px] leading-relaxed text-faint">
-                {corridorStatic?.label ??
-                  "Corridor utilisation = required inter-provincial transfer (zonal balance model) vs rated cut-set capacity (measured, PSS/E). Zonal estimate, not power-flow-solved line flows."}
-              </p>
             </section>
           )}
 
-          {/* Scenario toolkit */}
-          <section className="panel p-4">
+          {/* Try a change (what-if tools) */}
+          <section className="panel p-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-fg">Scenario toolkit</h2>
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                Try a change
+                <InfoTip text="What-if tools: add or remove something and see the effect on supply and demand. Nothing here changes the real grid." />
+              </h2>
               <div className="flex items-center gap-2">
                 {(result || scenarioError || activeTool) && (
                   <button
                     onClick={resetToBaseline}
                     className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-fg"
-                    title="Back to baseline — clears the scenario and recolors the map"
+                    title="Undo — back to the normal grid"
                   >
                     Reset
                   </button>
                 )}
-                <span className="pill bg-ok/10 text-ok border-ok/20">Live</span>
               </div>
-            </div>
-
-            {/* Backend requirement notice */}
-            <div className="mt-2 flex items-start gap-2 rounded-lg border border-line bg-elevated px-2.5 py-2">
-              <Terminal className="mt-0.5 h-3 w-3 shrink-0 text-faint" strokeWidth={1.75} />
-              <p className="text-[10px] leading-relaxed text-faint">
-                Requires the Python backend:{" "}
-                <code className="rounded bg-line/60 px-1 text-[9px]">
-                  uvicorn api.main:app --port 8000
-                </code>
-              </p>
             </div>
 
             <ul className="mt-3 grid grid-cols-2 gap-2">
@@ -400,8 +420,8 @@ export function ExploreConsole() {
                       title={
                         isDisabled
                           ? t.id === "battery"
-                            ? "Battery not in engine fuel types"
-                            : "Requires AC power-flow model (coming later)"
+                            ? "Battery storage isn't in the model yet"
+                            : "Adding new power lines isn't supported yet"
                           : undefined
                       }
                       className={`flex w-full flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors ${
@@ -444,7 +464,7 @@ export function ExploreConsole() {
         {/* ── Center: map + KPIs + results ────────────────────────────── */}
         <section className="flex flex-col gap-4">
           {/* Map */}
-          <div className="panel relative h-[440px] overflow-hidden sm:h-[520px] lg:h-[600px]">
+          <div className="panel relative h-[460px] overflow-hidden sm:h-[560px] lg:h-[660px] xl:h-[720px]">
             <GridMap
               layers={layers}
               onSelect={setSelected}
@@ -464,12 +484,15 @@ export function ExploreConsole() {
           {/* KPI bar */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {KPIS.map((k) => (
-              <div key={k.label} className="panel p-4">
+              <div key={k.label} className="panel p-5">
                 <div className="flex items-baseline gap-1">
                   <span className="text-xl font-semibold tabular-nums text-fg">{k.value}</span>
                   {k.unit && <span className="text-xs font-semibold text-amber">{k.unit}</span>}
                 </div>
-                <p className="mt-1 text-xs text-muted">{k.label}</p>
+                <p className="mt-1 flex items-center gap-1 text-xs text-muted">
+                  {k.label}
+                  <InfoTip text={k.tip} />
+                </p>
                 <span className="pill mt-2">{k.note}</span>
               </div>
             ))}
@@ -477,7 +500,7 @@ export function ExploreConsole() {
 
           {/* Scenario results — appears below KPI bar after a run */}
           {(result || scenarioError) && (
-            <div className="panel p-4">
+            <div className="panel p-5">
               <ScenarioResults
                 result={result}
                 error={scenarioError}
@@ -489,11 +512,11 @@ export function ExploreConsole() {
 
         {/* ── Right: inspector + legend ────────────────────────────────── */}
         <aside className="flex flex-col gap-4">
-          <section className="panel flex-1 p-4">
+          <section className="panel flex-1 p-5">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
                 <Info className="h-4 w-4 text-amber" strokeWidth={1.75} />
-                Asset inspector
+                Selected item
               </h2>
               {selected && (
                 <button
@@ -509,9 +532,9 @@ export function ExploreConsole() {
             {selected === null && (
               <div className="mt-6 flex flex-col items-center rounded-lg border border-dashed border-line px-4 py-10 text-center">
                 <MousePointerClick className="h-6 w-6 text-faint" strokeWidth={1.5} />
-                <p className="mt-3 text-sm text-muted">No asset selected</p>
+                <p className="mt-3 text-sm text-muted">Nothing selected yet</p>
                 <p className="mt-1 text-xs leading-relaxed text-faint">
-                  Click a glowing plant, a grid station, or a transmission line on the map to see its details here.
+                  Click a power plant, substation, or power line on the map to see its details here.
                 </p>
               </div>
             )}
@@ -524,13 +547,13 @@ export function ExploreConsole() {
                 <span className="pill mt-2 capitalize">{selected.fuel}</span>
                 <dl className="mt-4 space-y-2 text-sm">
                   <Row k="Type" v="Power plant" />
-                  <Row k="Fuel" v={selected.fuel} className="capitalize" />
+                  <Row k="Runs on" v={selected.fuel} className="capitalize" />
                   <Row
-                    k="Capacity"
+                    k="Max output"
                     v={selected.capacity_mw == null ? "unknown" : `${selected.capacity_mw.toLocaleString()} MW`}
                     num
                   />
-                  <Row k="Coordinates" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
+                  <Row k="Location" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
                 </dl>
               </div>
             )}
@@ -538,40 +561,45 @@ export function ExploreConsole() {
             {selected?.kind === "line" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
-                  {selected.name || "Transmission line"}
+                  {selected.name || "Power line"}
                 </p>
                 {selected.status && selected.status !== "existing" && (
                   <span className="pill mt-2 capitalize">{selected.status}</span>
                 )}
                 {selected.elecStatus?.startsWith("geographic only") && (
-                  <span className="pill mt-2">geometry only — no electrical match</span>
+                  <span className="pill mt-2">map line only — not linked to the grid model</span>
                 )}
                 <dl className="mt-4 space-y-2 text-sm">
-                  <Row k="Type" v="Transmission line" />
-                  <Row k="Voltage" v={selected.voltage === "unknown" ? "unlabelled" : selected.voltage} />
-                  {selected.fromName && selected.toName && (
-                    <Row k="PSS/E branch" v={`${selected.fromName} — ${selected.toName}`} />
-                  )}
+                  <Row k="Type" v="Power line" />
+                  <Row
+                    k="Voltage"
+                    v={selected.voltage === "unknown" ? "not labelled" : selected.voltage}
+                  />
                   {selected.rateTotalMva != null && (
                     <Row
-                      k="Thermal rating"
+                      k="Carrying capacity"
                       v={`${selected.rateTotalMva.toLocaleString()} MVA${
                         selected.circuits
-                          ? ` (${selected.circuitsInService ?? selected.circuits}/${selected.circuits} ckt in service)`
+                          ? ` (${selected.circuitsInService ?? selected.circuits}/${selected.circuits} circuits in use)`
                           : ""
                       }`}
                       num
                     />
                   )}
+                </dl>
+                <Sources>
+                  {selected.fromName && selected.toName && (
+                    <Row k="Model link" v={`${selected.fromName} — ${selected.toName}`} />
+                  )}
                   {selected.ratePerCkt && (
                     <Row k="Per circuit" v={`${selected.ratePerCkt} MVA`} num />
                   )}
-                  <Row k="Geometry source" v={selected.source} />
-                  {selected.rateSource && <Row k="Rating source" v={selected.rateSource} />}
+                  <Row k="Map source" v={selected.source} />
+                  {selected.rateSource && <Row k="Capacity source" v={selected.rateSource} />}
                   {!selected.rateSource && selected.matchNote && (
-                    <Row k="Why no rating" v={selected.matchNote} />
+                    <Row k="Why no capacity" v={selected.matchNote} />
                   )}
-                </dl>
+                </Sources>
               </div>
             )}
 
@@ -589,13 +617,13 @@ export function ExploreConsole() {
                   }
                 >
                   {(selected.deliveredMw ?? 0) < -1
-                    ? "deficit after transfers"
-                    : "no unserved deficit"}
+                    ? "short on power"
+                    : "has enough power"}
                 </span>
                 <dl className="mt-4 space-y-2 text-sm">
                   {selected.availMw != null && (
                     <Row
-                      k="Available gen"
+                      k="Power available"
                       v={`${Math.round(selected.availMw).toLocaleString()} MW`}
                       num
                     />
@@ -609,14 +637,14 @@ export function ExploreConsole() {
                   )}
                   {selected.balanceMw != null && (
                     <Row
-                      k="Local balance"
+                      k="Local surplus / shortfall"
                       v={`${Math.round(selected.balanceMw).toLocaleString()} MW`}
                       num
                     />
                   )}
                   {selected.transferMw != null && (
                     <Row
-                      k="Transfer"
+                      k="Imported / exported"
                       v={`${selected.transferMw >= 0 ? "+" : ""}${Math.round(
                         selected.transferMw
                       ).toLocaleString()} MW ${
@@ -627,17 +655,19 @@ export function ExploreConsole() {
                   )}
                   {selected.deliveredMw != null && (
                     <Row
-                      k="Delivered balance"
+                      k="Final balance"
                       v={`${Math.round(selected.deliveredMw).toLocaleString()} MW`}
                       num
                     />
                   )}
+                </dl>
+                <Sources>
                   <Row
-                    k="Gen source"
+                    k="Power data"
                     v="OpenGridPK/OSM plant inventory × assumption-labeled availability factors"
                   />
                   <Row
-                    k="Demand source"
+                    k="Demand data"
                     v="National total measured (NEPRA/NPCC); provincial split estimated (PTGM 2015 population proxy)"
                   />
                   <Row
@@ -645,7 +675,7 @@ export function ExploreConsole() {
                     v="Simplified proportional zonal pool — not power-flow. ICT folded into Punjab."
                   />
                   <Row k="Boundaries" v="Natural Earth (cartographic context only)" />
-                </dl>
+                </Sources>
               </div>
             )}
 
@@ -655,39 +685,42 @@ export function ExploreConsole() {
                   {selected.corridor.replace("<->", " ↔ ")}
                 </p>
                 <span className="pill mt-2">
-                  {selected.hvdc ? "HVDC corridor" : "AC corridor (cut-set)"}
+                  {selected.hvdc ? "Direct-current link (HVDC)" : "Transmission route"}
                 </span>
                 <dl className="mt-4 space-y-2 text-sm">
                   <Row k="Route" v={selected.lineName} />
                   {selected.requiredMw != null && (
                     <Row
-                      k="Required transfer"
-                      v={`${Math.round(selected.requiredMw).toLocaleString()} MW (balance model)`}
+                      k="Power that needs to move"
+                      v={`${Math.round(selected.requiredMw).toLocaleString()} MW`}
                       num
                     />
                   )}
                   {selected.capacityMva != null && (
                     <Row
-                      k="Rated capacity"
+                      k="Line capacity"
                       v={`${Math.round(selected.capacityMva).toLocaleString()} ${
                         selected.hvdc ? "MW" : "MVA"
-                      } (PSS/E, measured)`}
+                      }`}
                       num
                     />
                   )}
                   {selected.utilization != null && (
                     <Row
-                      k="Utilisation"
-                      v={`${(selected.utilization * 100).toFixed(1)}%`}
+                      k="How full"
+                      v={`${(selected.utilization * 100).toFixed(0)}%`}
                       num
                     />
                   )}
-                  <Row k="Geometry" v={selected.geometrySource} />
+                </dl>
+                <Sources>
+                  <Row k="Map source" v={selected.geometrySource} />
+                  <Row k="Capacity source" v="Rated capacity from PSS/E (measured)" />
                   <Row
                     k="Method"
                     v="Zonal estimate — required inter-provincial transfer routed capacity-proportionally. Not power-flow-solved line flow."
                   />
-                </dl>
+                </Sources>
               </div>
             )}
 
@@ -698,29 +731,23 @@ export function ExploreConsole() {
                 </p>
                 <span className="pill mt-2 capitalize">{selected.status}</span>
                 {selected.elecStatus?.startsWith("geographic only") && (
-                  <span className="pill mt-2">geographic only — no electrical match</span>
+                  <span className="pill mt-2">map location only — not linked to the grid model</span>
                 )}
                 {selected.matchConfidence && selected.psseBus != null && (
                   <span className="pill mt-2">
-                    PSS/E match · {selected.matchConfidence} confidence
+                    linked to grid model · {selected.matchConfidence} confidence
                   </span>
                 )}
                 <dl className="mt-4 space-y-2 text-sm">
-                  <Row k="Type" v="Grid station" />
+                  <Row k="Type" v="Substation" />
                   <Row
                     k="Voltage"
-                    v={selected.voltage_kv == null ? "unlabelled" : `${selected.voltage_kv} kV`}
+                    v={selected.voltage_kv == null ? "not labelled" : `${selected.voltage_kv} kV`}
                   />
-                  {selected.psseBus != null && (
-                    <Row
-                      k="PSS/E bus"
-                      v={`${selected.psseBus} ${selected.psseBusName ?? ""} (${selected.psseKv ?? "?"} kV)`}
-                    />
-                  )}
                   {selected.transformerMva != null && (
                     <Row
-                      k="Transformation"
-                      v={`${selected.transformerMva.toLocaleString()} MVA in service${
+                      k="Transformer capacity"
+                      v={`${selected.transformerMva.toLocaleString()} MVA in use${
                         selected.transformerMvaInstalled &&
                         selected.transformerMvaInstalled !== selected.transformerMva
                           ? ` (${selected.transformerMvaInstalled.toLocaleString()} installed)`
@@ -731,8 +758,8 @@ export function ExploreConsole() {
                   )}
                   {selected.genMwInstalled != null && (
                     <Row
-                      k="Generation"
-                      v={`${(selected.genMw ?? 0).toLocaleString()} MW in service${
+                      k="On-site generation"
+                      v={`${(selected.genMw ?? 0).toLocaleString()} MW in use${
                         selected.genMwInstalled !== selected.genMw
                           ? ` (${selected.genMwInstalled.toLocaleString()} installed)`
                           : ""
@@ -740,12 +767,20 @@ export function ExploreConsole() {
                       num
                     />
                   )}
-                  <Row k="Coordinates" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
-                  <Row k="Geometry source" v="NTDC GIS (permissioned)" />
+                  <Row k="Location" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
+                </dl>
+                <Sources>
+                  {selected.psseBus != null && (
+                    <Row
+                      k="Model bus"
+                      v={`${selected.psseBus} ${selected.psseBusName ?? ""} (${selected.psseKv ?? "?"} kV)`}
+                    />
+                  )}
+                  <Row k="Map source" v="NTDC GIS (permissioned)" />
                   {selected.psseBus != null && (
                     <Row k="Electrical source" v="PSS/E SP-2025-Normal (NTDC, measured)" />
                   )}
-                </dl>
+                </Sources>
               </div>
             )}
           </section>
@@ -760,8 +795,8 @@ export function ExploreConsole() {
             }}
           />
 
-          <section className="panel p-4">
-            <h2 className="text-sm font-semibold text-fg">Legend</h2>
+          <section className="panel p-5">
+            <h2 className="text-sm font-semibold text-fg">Map key</h2>
             <ul className="mt-3 space-y-2 text-sm text-muted">
               {LAYERS.filter((l) => layers[l.id]).map((l) => (
                 <li key={l.id} className="flex items-center gap-2.5">
@@ -773,12 +808,12 @@ export function ExploreConsole() {
                 </li>
               ))}
               {LAYERS.every((l) => !layers[l.id]) && (
-                <li className="text-xs text-faint">All layers hidden.</li>
+                <li className="text-xs text-faint">Nothing shown on the map.</li>
               )}
             </ul>
             {layers.provinces && (
-              <div className="mt-3 rounded-md border border-line bg-elevated px-3 py-2">
-                <p className="text-[11px] font-semibold text-fg">Province shading</p>
+              <div className="mt-3 rounded-md border border-line bg-elevated px-3 py-2.5">
+                <p className="text-xs font-semibold text-fg">Province colours</p>
                 <div className="mt-1.5 flex items-center gap-2">
                   <span
                     className="h-2.5 w-16 rounded-sm"
@@ -788,7 +823,7 @@ export function ExploreConsole() {
                     }}
                   />
                   <span className="text-[11px] text-muted">
-                    deficit after transfers (deeper = larger)
+                    short on power (darker = worse)
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-2">
@@ -800,20 +835,19 @@ export function ExploreConsole() {
                     }}
                   />
                   <span className="text-[11px] text-muted">
-                    surplus (deeper = larger pre-transfer surplus)
+                    spare power (darker = more)
                   </span>
                 </div>
                 <p className="mt-1 text-[10px] text-faint">
-                  Scale saturates at ±2,500 MW. Engine values (zonal model).
+                  Colour depth caps at ±2,500 MW.
                 </p>
               </div>
             )}
             {layers.mv && (
               <p className="mt-3 rounded-md border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-relaxed text-faint">
-                Modeled/predicted medium-voltage lines from satellite + population data
-                (gridfinder, ~75% global accuracy; the source flags Pakistan as a weak case).
-                Not measured infrastructure. Shown for spatial density only; excluded from all
-                balance/scenario calculations.
+                Estimated local wiring — a rough guess from satellite + population data,
+                not real records. Shown for context only; it never feeds into any
+                calculation.
               </p>
             )}
           </section>
@@ -822,12 +856,12 @@ export function ExploreConsole() {
     </div>
 
       <PageCaveat prominent>
-        This is a model of the grid, not the grid itself. Province balances use
-        scaled demand and a simplified transfer assumption, and the estimated
-        distribution layer is here for visual context only. It never feeds the
-        numbers. Grid stations and routes come from the permissioned NTDC GIS
-        layer with PSS/E-measured ratings where matched; the OpenStreetMap
-        layers beneath are patchy in a few regions.
+        This is a model of the grid, not the grid itself. The province
+        supply-and-demand figures use estimated demand and a simplified way of
+        moving power between regions, and the &quot;estimated local wiring&quot;
+        layer is only for context — it never affects the numbers. Substations and
+        main lines come from official grid data; the lighter background lines are
+        from open maps and can be patchy in places.
       </PageCaveat>
     </>
   );
@@ -839,9 +873,23 @@ function Row({
   k: string; v: string; num?: boolean; className?: string;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-line/60 pb-2">
-      <dt className="text-faint">{k}</dt>
-      <dd className={`text-fg ${num ? "tabular-nums" : ""} ${className}`}>{v}</dd>
+    <div className="flex items-center justify-between gap-3 border-b border-line/60 pb-2">
+      <dt className="shrink-0 text-faint">{k}</dt>
+      <dd className={`text-right text-fg ${num ? "tabular-nums" : ""} ${className}`}>{v}</dd>
     </div>
+  );
+}
+
+/** Collapsible "Data & sources" — keeps the technical provenance available but
+    out of the way for a first-time reader. */
+function Sources({ children }: { children: ReactNode }) {
+  return (
+    <details className="group/src mt-3">
+      <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-muted transition-colors hover:text-fg">
+        <ChevronRight className="h-3 w-3 transition-transform group-open/src:rotate-90" />
+        Data &amp; sources
+      </summary>
+      <dl className="mt-2 space-y-2 text-xs">{children}</dl>
+    </details>
   );
 }
