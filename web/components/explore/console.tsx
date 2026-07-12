@@ -247,8 +247,85 @@ export function ExploreConsole() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[300px_1fr_340px] lg:gap-6 xl:grid-cols-[320px_1fr_360px]">
-        {/* ── Left: layers + scenario toolkit ─────────────────────────── */}
+        {/* ── Left: scenario toolkit (flagship — keep above the fold), then
+               layers + corridor panel ─────────────────────────────────── */}
         <aside className="flex flex-col gap-5">
+          {/* Try a change (what-if tools) */}
+          <section className="panel p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                Try a change
+                <InfoTip text="What-if tools: add or remove something and see the effect on supply and demand. Nothing here changes the real grid." />
+              </h2>
+              <div className="flex items-center gap-2">
+                {(result || scenarioError || activeTool) && (
+                  <button
+                    onClick={resetToBaseline}
+                    className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-fg"
+                    title="Undo — back to the normal grid"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <ul className="mt-3 grid grid-cols-2 gap-2">
+              {SCENARIO_TOOLS.map((t) => {
+                const isActive   = activeTool === t.id;
+                const isDisabled = !t.live;
+                return (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() =>
+                        t.live && handleToolClick(t.id as ToolId)
+                      }
+                      aria-pressed={isActive}
+                      title={
+                        isDisabled
+                          ? t.id === "battery"
+                            ? "Battery storage isn't in the model yet"
+                            : "Adding new power lines isn't supported yet"
+                          : undefined
+                      }
+                      className={`flex w-full flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors ${
+                        isDisabled
+                          ? "cursor-not-allowed border-line bg-elevated opacity-50"
+                          : isActive
+                          ? "border-amber/60 bg-amber/10 text-fg shadow-glow"
+                          : "border-line bg-elevated text-muted hover:border-amber/40 hover:bg-amber/5 hover:text-fg cursor-pointer"
+                      }`}
+                    >
+                      <t.icon
+                        className={`h-4 w-4 ${isDisabled ? "text-muted" : "text-amber"}`}
+                        strokeWidth={1.75}
+                      />
+                      <span className="text-xs leading-tight">
+                        {t.label}
+                        {isDisabled && (
+                          <span className="ml-1 text-[9px] text-faint">
+                            <Lock className="inline h-2.5 w-2.5" />
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Inline form — appears when a tool is active */}
+            {activeTool && (
+              <ScenarioForm
+                tool={activeTool}
+                onSubmit={handleScenarioSubmit}
+                loading={loading}
+              />
+            )}
+          </section>
+
           {/* Map layers */}
           <section className="panel p-5">
             <div className="flex items-center justify-between">
@@ -384,81 +461,6 @@ export function ExploreConsole() {
             </section>
           )}
 
-          {/* Try a change (what-if tools) */}
-          <section className="panel p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-                Try a change
-                <InfoTip text="What-if tools: add or remove something and see the effect on supply and demand. Nothing here changes the real grid." />
-              </h2>
-              <div className="flex items-center gap-2">
-                {(result || scenarioError || activeTool) && (
-                  <button
-                    onClick={resetToBaseline}
-                    className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-fg"
-                    title="Undo — back to the normal grid"
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <ul className="mt-3 grid grid-cols-2 gap-2">
-              {SCENARIO_TOOLS.map((t) => {
-                const isActive   = activeTool === t.id;
-                const isDisabled = !t.live;
-                return (
-                  <li key={t.id}>
-                    <button
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() =>
-                        t.live && handleToolClick(t.id as ToolId)
-                      }
-                      aria-pressed={isActive}
-                      title={
-                        isDisabled
-                          ? t.id === "battery"
-                            ? "Battery storage isn't in the model yet"
-                            : "Adding new power lines isn't supported yet"
-                          : undefined
-                      }
-                      className={`flex w-full flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors ${
-                        isDisabled
-                          ? "cursor-not-allowed border-line bg-elevated opacity-50"
-                          : isActive
-                          ? "border-amber/60 bg-amber/10 text-fg shadow-glow"
-                          : "border-line bg-elevated text-muted hover:border-amber/40 hover:bg-amber/5 hover:text-fg cursor-pointer"
-                      }`}
-                    >
-                      <t.icon
-                        className={`h-4 w-4 ${isDisabled ? "text-muted" : "text-amber"}`}
-                        strokeWidth={1.75}
-                      />
-                      <span className="text-xs leading-tight">
-                        {t.label}
-                        {isDisabled && (
-                          <span className="ml-1 text-[9px] text-faint">
-                            <Lock className="inline h-2.5 w-2.5" />
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-
-            {/* Inline form — appears when a tool is active */}
-            {activeTool && (
-              <ScenarioForm
-                tool={activeTool}
-                onSubmit={handleScenarioSubmit}
-                loading={loading}
-              />
-            )}
-          </section>
         </aside>
 
         {/* ── Center: map + KPIs + results ────────────────────────────── */}
