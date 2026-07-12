@@ -38,7 +38,7 @@ const LABELS = [
     color: "text-ok",
     bar: "bg-ok",
     icon: Gauge,
-    body: "Something we can point to in open data: where a plant sits, a line's voltage, how the network connects.",
+    body: "Something we can point to in a source dataset: where a plant sits, a line's voltage, a rating in the NTDC case, how the network connects.",
   },
   {
     tag: "Derived",
@@ -77,7 +77,7 @@ export default function MethodologyPage() {
     <>
       <PageHeader
         eyebrow="Methodology"
-        title="Built on open data, with the gaps left showing"
+        title="Built on open and permissioned data, with the gaps left showing"
       >
         We&apos;d rather be right than quick. Wattlas doesn&apos;t invent grid
         topology, capacities or demand figures, and every value carries a label

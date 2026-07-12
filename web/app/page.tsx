@@ -67,7 +67,7 @@ const STEPS = [
   {
     n: "01",
     title: "Map the system",
-    body: "We pull generation assets and the transmission network out of open data and knit them into one national model.",
+    body: "We pull generation assets and the transmission network out of open data and permissioned NTDC records, and knit them into one national model.",
   },
   {
     n: "02",
@@ -126,8 +126,8 @@ export default function HomePage() {
           <div className="container-wide pb-6">
             <p className="flex items-center gap-2 text-xs text-white/60">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-light" />
-              Research preview · built from public data on Pakistan&apos;s plants
-              and power lines
+              Research preview · built from open data plus permissioned NTDC
+              records of Pakistan&apos;s plants and power lines
             </p>
           </div>
         </div>
@@ -242,9 +242,9 @@ export default function HomePage() {
       </section>
 
       <PageCaveat>
-        Everything here is built from open data and some modelling assumptions,
-        so read it as planning-grade rather than a live feed. Where a number is
-        estimated or forecast, we say so.
+        Everything here is built from open data, permissioned NTDC records and
+        some modelling assumptions, so read it as planning-grade rather than a
+        live feed. Where a number is estimated or forecast, we say so.
       </PageCaveat>
     </>
   );
