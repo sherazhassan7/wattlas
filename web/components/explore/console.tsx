@@ -10,17 +10,17 @@ import {
   PowerOff,
   TrendingUp,
   Layers,
-  Info,
   Lock,
-  MousePointerClick,
   X,
   Loader2,
   ChevronRight,
+  Thermometer,
 } from "lucide-react";
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults } from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
+import { TempSlider } from "./temp-slider";
 import { InfoTip } from "./info-tip";
 import { PageCaveat } from "@/components/page-caveat";
 import {
@@ -89,6 +89,9 @@ const KPIS = [
 
 export function ExploreConsole() {
   const [selected, setSelected] = useState<Selection>(null);
+  // Temp slider is a kept-but-demoted prototype (awaiting the DISCO demand
+  // layer); collapsed by default and lazy-mounted only when opened.
+  const [showSlider, setShowSlider] = useState(false);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
     ntdc220: true, ntdcPlanned: false, subs: true,
@@ -118,6 +121,16 @@ export function ExploreConsole() {
       .catch(() => setCorridorStatic(null));
   }, []);
 
+  // Escape closes the floating asset inspector (modal-escape affordance)
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+
   const liveCorridors: CorridorRow[] | null =
     (corridorUseLive && result?.corridors_after) || null;
   const staticCorridors: CorridorRow[] | null =
@@ -131,6 +144,15 @@ export function ExploreConsole() {
   const staticZones: ZoneBalance[] | null =
     corridorStatic?.entries?.[corridorScenario]?.baseline?.zones ?? null;
   const zoneData = liveZones ?? staticZones;
+
+  // Peak available supply (national) for the temperature slider's gap line —
+  // summed from the same static peak baseline the map already uses. Derived;
+  // demand-side only (the slider never changes supply or provincial splits).
+  const peakAvailMw = (() => {
+    const zs = corridorStatic?.entries?.peak?.baseline?.zones;
+    if (!zs?.length) return null;
+    return zs.reduce((acc, z) => acc + (z.avail_mw ?? 0), 0);
+  })();
 
   const toggle = (id: string) =>
     setLayers((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -246,7 +268,7 @@ export function ExploreConsole() {
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[300px_1fr_340px] lg:gap-6 xl:grid-cols-[320px_1fr_360px]">
+      <div className="grid gap-5 lg:grid-cols-[300px_1fr] lg:gap-6 xl:grid-cols-[320px_1fr]">
         {/* ── Left: scenario toolkit (flagship — keep above the fold), then
                layers + corridor panel ─────────────────────────────────── */}
         <aside className="flex flex-col gap-5">
@@ -461,6 +483,80 @@ export function ExploreConsole() {
             </section>
           )}
 
+          <ScenarioHistory
+            entries={history}
+            shownId={result ? shownRunId : null}
+            onShow={showRun}
+            onClear={() => {
+              setHistory([]);
+              setShownRunId(null);
+            }}
+          />
+
+          {/* Map key — collapsed by default (layer toggles above already show
+              swatches; expand for the province-shading legend) */}
+          <section className="panel p-5">
+            <details className="group/key">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-fg">
+                Map key
+                <ChevronRight className="h-4 w-4 text-faint transition-transform group-open/key:rotate-90" />
+              </summary>
+              <ul className="mt-3 space-y-2 text-sm text-muted">
+                {LAYERS.filter((l) => layers[l.id]).map((l) => (
+                  <li key={l.id} className="flex items-center gap-2.5">
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full ${l.estimated ? "opacity-40" : ""}`}
+                      style={{ backgroundColor: l.swatch }}
+                    />
+                    <span className={l.estimated ? "text-faint" : ""}>{l.label}</span>
+                  </li>
+                ))}
+                {LAYERS.every((l) => !layers[l.id]) && (
+                  <li className="text-xs text-faint">Nothing shown on the map.</li>
+                )}
+              </ul>
+              {layers.provinces && (
+                <div className="mt-3 rounded-md border border-line bg-elevated px-3 py-2.5">
+                  <p className="text-xs font-semibold text-fg">Province colours</p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span
+                      className="h-2.5 w-16 rounded-sm"
+                      style={{
+                        background:
+                          "linear-gradient(to right, rgba(178,58,46,0.48), rgba(178,58,46,0.10))",
+                      }}
+                    />
+                    <span className="text-[11px] text-muted">
+                      short on power (darker = worse)
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span
+                      className="h-2.5 w-16 rounded-sm"
+                      style={{
+                        background:
+                          "linear-gradient(to right, rgba(46,158,139,0.26), rgba(46,158,139,0.06))",
+                      }}
+                    />
+                    <span className="text-[11px] text-muted">
+                      spare power (darker = more)
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[10px] text-faint">
+                    Colour depth caps at ±2,500 MW.
+                  </p>
+                </div>
+              )}
+              {layers.mv && (
+                <p className="mt-3 rounded-md border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-relaxed text-faint">
+                  Estimated local wiring — a rough guess from satellite + population data,
+                  not real records. Shown for context only; it never feeds into any
+                  calculation.
+                </p>
+              )}
+            </details>
+          </section>
+
         </aside>
 
         {/* ── Center: map + KPIs + results ────────────────────────────── */}
@@ -481,6 +577,27 @@ export function ExploreConsole() {
             <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm">
               30.40° N · 69.30° E
             </div>
+
+            {/* Floating asset inspector — on demand only: appears when an
+                asset is clicked, ✕ or Esc closes it. Slim card over the map
+                (the old permanent right column is gone; map keeps the space). */}
+            {selected && (
+              <div className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(300px,calc(100%-1.5rem))] overflow-y-auto rounded-xl border border-line bg-panel/95 p-4 shadow-panel backdrop-blur-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+                    Selected item
+                  </span>
+                  <button
+                    onClick={() => setSelected(null)}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+                    aria-label="Close details"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <InspectorBody selected={selected} />
+              </div>
+            )}
           </div>
 
           {/* KPI bar */}
@@ -500,6 +617,34 @@ export function ExploreConsole() {
             ))}
           </div>
 
+          {/* Temperature slider — kept as a prototype but demoted until the
+              DISCO demand layer lands: collapsed by default, lazy-mounted on
+              first open so the closed state costs nothing. */}
+          <section className="panel">
+            <button
+              type="button"
+              onClick={() => setShowSlider((v) => !v)}
+              aria-expanded={showSlider}
+              className="flex w-full items-center justify-between gap-3 rounded-xl p-4 text-left transition-colors hover:bg-elevated/60"
+            >
+              <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+                <Thermometer className="h-4 w-4 text-amber" strokeWidth={1.75} />
+                Temperature vs evening demand
+                <span className="pill">prototype · awaiting DISCO demand layer</span>
+              </span>
+              <ChevronRight
+                className={`h-4 w-4 shrink-0 text-faint transition-transform ${
+                  showSlider ? "rotate-90" : ""
+                }`}
+              />
+            </button>
+            {showSlider && (
+              <div className="border-t border-line">
+                <TempSlider peakAvailMw={peakAvailMw} frameless />
+              </div>
+            )}
+          </section>
+
           {/* Scenario results — appears below KPI bar after a run */}
           {(result || scenarioError) && (
             <div className="panel p-5">
@@ -512,36 +657,28 @@ export function ExploreConsole() {
           )}
         </section>
 
-        {/* ── Right: inspector + legend ────────────────────────────────── */}
-        <aside className="flex flex-col gap-4">
-          <section className="panel flex-1 p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
-                <Info className="h-4 w-4 text-amber" strokeWidth={1.75} />
-                Selected item
-              </h2>
-              {selected && (
-                <button
-                  onClick={() => setSelected(null)}
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-faint hover:bg-elevated hover:text-fg"
-                  aria-label="Clear selection"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+      </div>
+    </div>
 
-            {selected === null && (
-              <div className="mt-6 flex flex-col items-center rounded-lg border border-dashed border-line px-4 py-10 text-center">
-                <MousePointerClick className="h-6 w-6 text-faint" strokeWidth={1.5} />
-                <p className="mt-3 text-sm text-muted">Nothing selected yet</p>
-                <p className="mt-1 text-xs leading-relaxed text-faint">
-                  Click a power plant, substation, or power line on the map to see its details here.
-                </p>
-              </div>
-            )}
+      <PageCaveat prominent>
+        This is a model of the grid, not the grid itself. The province
+        supply-and-demand figures use estimated demand and a simplified way of
+        moving power between regions, and the &quot;estimated local wiring&quot;
+        layer is only for context — it never affects the numbers. Substations and
+        main lines come from official grid data; the lighter background lines are
+        from open maps and can be patchy in places.
+      </PageCaveat>
+    </>
+  );
+}
 
-            {selected?.kind === "plant" && (
+/** Inspector content for a selected map asset — all fields + the
+    "Data & sources" expander, unchanged; now hosted in the on-demand
+    floating card instead of a permanent column. */
+function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
+  return (
+    <>
+            {selected.kind === "plant" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
                   {selected.name}
@@ -560,7 +697,7 @@ export function ExploreConsole() {
               </div>
             )}
 
-            {selected?.kind === "line" && (
+            {selected.kind === "line" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
                   {selected.name || "Power line"}
@@ -605,7 +742,7 @@ export function ExploreConsole() {
               </div>
             )}
 
-            {selected?.kind === "province" && (
+            {selected.kind === "province" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
                   {selected.zone}
@@ -681,7 +818,7 @@ export function ExploreConsole() {
               </div>
             )}
 
-            {selected?.kind === "corridor" && (
+            {selected.kind === "corridor" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
                   {selected.corridor.replace("<->", " ↔ ")}
@@ -726,7 +863,7 @@ export function ExploreConsole() {
               </div>
             )}
 
-            {selected?.kind === "substation" && (
+            {selected.kind === "substation" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
                   {selected.name}
@@ -785,86 +922,6 @@ export function ExploreConsole() {
                 </Sources>
               </div>
             )}
-          </section>
-
-          <ScenarioHistory
-            entries={history}
-            shownId={result ? shownRunId : null}
-            onShow={showRun}
-            onClear={() => {
-              setHistory([]);
-              setShownRunId(null);
-            }}
-          />
-
-          <section className="panel p-5">
-            <h2 className="text-sm font-semibold text-fg">Map key</h2>
-            <ul className="mt-3 space-y-2 text-sm text-muted">
-              {LAYERS.filter((l) => layers[l.id]).map((l) => (
-                <li key={l.id} className="flex items-center gap-2.5">
-                  <span
-                    className={`h-2.5 w-2.5 rounded-full ${l.estimated ? "opacity-40" : ""}`}
-                    style={{ backgroundColor: l.swatch }}
-                  />
-                  <span className={l.estimated ? "text-faint" : ""}>{l.label}</span>
-                </li>
-              ))}
-              {LAYERS.every((l) => !layers[l.id]) && (
-                <li className="text-xs text-faint">Nothing shown on the map.</li>
-              )}
-            </ul>
-            {layers.provinces && (
-              <div className="mt-3 rounded-md border border-line bg-elevated px-3 py-2.5">
-                <p className="text-xs font-semibold text-fg">Province colours</p>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <span
-                    className="h-2.5 w-16 rounded-sm"
-                    style={{
-                      background:
-                        "linear-gradient(to right, rgba(178,58,46,0.48), rgba(178,58,46,0.10))",
-                    }}
-                  />
-                  <span className="text-[11px] text-muted">
-                    short on power (darker = worse)
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center gap-2">
-                  <span
-                    className="h-2.5 w-16 rounded-sm"
-                    style={{
-                      background:
-                        "linear-gradient(to right, rgba(46,158,139,0.26), rgba(46,158,139,0.06))",
-                    }}
-                  />
-                  <span className="text-[11px] text-muted">
-                    spare power (darker = more)
-                  </span>
-                </div>
-                <p className="mt-1 text-[10px] text-faint">
-                  Colour depth caps at ±2,500 MW.
-                </p>
-              </div>
-            )}
-            {layers.mv && (
-              <p className="mt-3 rounded-md border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-relaxed text-faint">
-                Estimated local wiring — a rough guess from satellite + population data,
-                not real records. Shown for context only; it never feeds into any
-                calculation.
-              </p>
-            )}
-          </section>
-        </aside>
-      </div>
-    </div>
-
-      <PageCaveat prominent>
-        This is a model of the grid, not the grid itself. The province
-        supply-and-demand figures use estimated demand and a simplified way of
-        moving power between regions, and the &quot;estimated local wiring&quot;
-        layer is only for context — it never affects the numbers. Substations and
-        main lines come from official grid data; the lighter background lines are
-        from open maps and can be patchy in places.
-      </PageCaveat>
     </>
   );
 }
