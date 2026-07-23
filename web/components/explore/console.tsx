@@ -75,12 +75,12 @@ const LAYERS = [
   { id: "mv",          group: "Estimated",   label: "Estimated local wiring",    tip: "Rough guess of small local lines from satellite + population data (gridfinder). Visual only — never used in any calculation.", swatch: "#A082D2", count: 78086, estimated: true,  advanced: false },
 ];
 
-// Tools wired to the engine. battery/line stay disabled — engine has no battery
-// fuel type and cannot model line additions (no AC power-flow).
+// Tools wired to the engine. line stays disabled — the engine cannot model
+// line additions (no AC power-flow).
 const SCENARIO_TOOLS = [
   { id: "solar",   label: "Add a solar farm",     icon: Sun,            live: true  },
   { id: "wind",    label: "Add a wind farm",      icon: Wind,           live: true  },
-  { id: "battery", label: "Add battery storage",  icon: BatteryCharging, live: false },
+  { id: "battery", label: "Add battery storage",  icon: BatteryCharging, live: true  },
   { id: "line",    label: "Add a power line",     icon: Cable,         live: false },
   { id: "retire",  label: "Close a power plant",  icon: PowerOff,      live: true  },
   { id: "demand",  label: "Add electricity demand", icon: TrendingUp,  live: true  },
@@ -306,9 +306,7 @@ export function ExploreConsole() {
                       aria-pressed={isActive}
                       title={
                         isDisabled
-                          ? t.id === "battery"
-                            ? "Battery storage isn't in the model yet"
-                            : "Adding new power lines isn't supported yet"
+                          ? "Adding new power lines isn't supported yet"
                           : undefined
                       }
                       className={`flex w-full flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors ${

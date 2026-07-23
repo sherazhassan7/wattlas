@@ -53,6 +53,7 @@ from corridor_stress import (           # noqa: E402
     load_corridors,
     zone_balances,
 )
+from battery_scenario import evening_battery_analysis  # noqa: E402
 
 # ── Application state ─────────────────────────────────────────────────────────
 
@@ -155,6 +156,9 @@ class ActionBody(BaseModel):
     # ADD_DEMAND
     demand_mw: Optional[float] = None
     province: Optional[str] = None
+    # ADD_BATTERY (also uses province)
+    power_mw: Optional[float] = None
+    duration_h: Optional[float] = None
 
 
 class ScenarioRequest(BaseModel):
@@ -237,7 +241,42 @@ def scenario(req: ScenarioRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+    # ADD_BATTERY extras: evening-window curve + energy-limited dispatch +
+    # charge check (src/battery_scenario.py) and the solar contrast — the
+    # same MW of solar run through the engine at the same hour. Derived.
+    battery_block = None
+    if action_dict["type"] == "ADD_BATTERY" and req.scenario == "peak":
+        power = float(action_dict["power_mw"])
+        battery_block = evening_battery_analysis(
+            _state, result.before_prov, result.after_prov,
+            power_mw=power,
+            duration_h=float(action_dict.get("duration_h", 4)),
+        )
+        prov_pt = {
+            "Punjab": (31.0, 72.5), "Sindh": (25.5, 68.5),
+            "KPK": (34.0, 71.8), "Balochistan": (28.5, 66.0),
+            "ICT": (33.7, 73.05), "AJK/GB": (34.4, 73.8),
+        }[str(action_dict["province"])]
+        solar_res = apply_regional_scenario(
+            _state,
+            {"type": "ADD_PLANT", "fuel": "solar", "capacity_mw": power,
+             "lat": prov_pt[0], "lon": prov_pt[1],
+             "name": f"Contrast solar {power:.0f} MW"},
+            scenario="peak",
+            baseline_nat_mw=baseline_nat_mw,
+        )
+        battery_block["solar_contrast"] = {
+            "capacity_mw": power,
+            "battery_delta_mw": _clean(result.delta_sys),
+            "solar_delta_mw": _clean(solar_res.delta_sys),
+            "note": ("same MW through the same engine at the 23:00 peak — "
+                     "grid-solar output at the FY25 binding hours is 0 MW "
+                     "(measured); only firm capacity moves the evening "
+                     "shortfall"),
+        }
+
     return {
+        "battery": battery_block,
         "scenario": result.scenario,
         "scenario_label": DEMAND_SCENARIOS[result.scenario]["label"],
         "action_desc": result.action_desc,

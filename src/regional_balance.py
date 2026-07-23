@@ -36,12 +36,15 @@ PROVINCIAL DEMAND SHARES
 Source: PTGM 2015 city-population spatial weights (272 cities, 43.3M people),
 assigned to provinces by coordinate. Labeled: "estimated — PTGM 2015 population proxy."
 Cross-check: K-Electric (Karachi, Sindh) peak FY24-25 medium scenario = 4,290 MW =
-14.2% of 30,150 MW national peak (IGCEP-2024 Table 4-7, measured). Our model's Sindh
-share will be higher than 14.2% because PTGM captures all of Sindh (not just Karachi),
+14.7% of the 29,201 MW national peak (FY25 NPCC max; KE anchor: IGCEP-2024 Table 4-7,
+measured). Our model's Sindh share will be higher than 14.7% because PTGM captures all
+of Sindh (not just Karachi),
 and because Karachi's large population doesn't translate linearly to per-MW demand.
 No DISCO-wise provincial GWh splits were available in our extracted data.
 
-AVAILABILITY FACTORS: same as Step 8 — all labeled as assumptions.
+AVAILABILITY FACTORS: same as Step 8 — labeled as assumptions, with one measured
+exception: peak.solar = 0.00 (NPCC grid-solar output is 0.0 MW at the FY25 ~23:00
+binding hours; the peak scenario models the evening peak).
 """
 
 from __future__ import annotations
@@ -87,10 +90,26 @@ KE_WINTER_RATIO = 0.60
 KE_NIGHT_PEAK_MW = round(KE_PEAK_FY2425_MW * KE_WINTER_RATIO)   # 2,574
 
 DEMAND_SCENARIOS: dict[str, dict] = {
+    # FY25 refresh (demand only; fleet/derating untouched). Basis = NPCC
+    # "computed demand" (served + load-management estimate) — the same series
+    # PER-2025 p.36 reported as 30,150 MW for FY24 (npcc_hourly.csv holds
+    # 30,150.274 at 2023-08-22 14:00; the old label's "Aug-2024" was misdated).
+    # FY2024-25 max on this series: 29,201 MW at 2025-06-20 23:00.
+    # SIR-2025 p.193's max-day profile (22-Jul-2024, 28,837 MW) matches this
+    # series to the MW but predates the Jun-2025 peak; SIR-2025 p.194's
+    # month-wise table (28,306 MW, Jul) is demand MET — a lower, served basis.
+    # The binding hour is ~23:00: rooftop solar has pushed the net system peak
+    # into the evening (47 of the FY25 top-50 demand hours fall 19:00–01:00).
+    # The scenario therefore models the EVENING peak — solar availability 0.00
+    # (measured: NPCC grid-solar output is 0.0 MW in all top-10 FY25 demand
+    # hours) and a 33°C reference temperature (derived — see SCENARIO_REF_TEMP).
     "peak": {
-        "mw":   30_150,
-        "label": "measured — NEPRA/Renewables First, PER-2025 p.36 (Aug-2024 actual peak, daytime)",
-        "time":  "summer daytime (Aug)",
+        "mw":   29_201,
+        "label": ("measured — NPCC hourly computed demand (permissioned, via "
+                  "ISMO), FY2024-25 max, 20-Jun-2025 23:00; same basis as "
+                  "PER-2025's FY24 figure (30,150 MW); corroborated by "
+                  "SIR-2025 p.193 (22-Jul-2024 hour matches series exactly)"),
+        "time":  "summer evening peak ~23:00 (Jun)",
     },
     "night_peak": {
         "mw":   15_927 + KE_NIGHT_PEAK_MW,   # 18,501 — KE-inclusive
@@ -110,12 +129,18 @@ DEMAND_SCENARIOS: dict[str, dict] = {
     },
 }
 
-# Per-fuel availability factors — all ASSUMPTIONS.
+# Per-fuel availability factors — ASSUMPTIONS, with one measured exception:
+# peak.solar = 0.00 — the peak scenario models the ~23:00 FY25 binding hour,
+# where NPCC grid-solar output is 0.0 MW (measured, all top-10 demand hours).
+# Measured single-hour utilisations at that hour differ from other assumed
+# factors too (wind ~0.50 vs 0.22; hydel ~0.64–0.71 vs 0.55; nuclear 0.53 vs
+# 0.85 — Jun-2025 outage), but utilisation ≠ availability (dispatch outcome
+# vs planning ceiling), so those are FLAGGED here, not folded in.
 # Sources: NEPRA SOIR-2024, IGCEP-2024 Annex B-5, PAEC annual reports.
 AVAIL: dict[str, dict[str, float]] = {
     "peak": {
         "gas": 0.60, "oil": 0.45, "coal": 0.70, "diesel": 0.45,
-        "nuclear": 0.85, "hydro": 0.55, "solar": 0.35, "wind": 0.22,
+        "nuclear": 0.85, "hydro": 0.55, "solar": 0.00, "wind": 0.22,
         "biomass": 0.00, "oil;gas": 0.52, "gas;oil": 0.52,
         "biomass;coal": 0.35, "unknown": 0.55,
     },
@@ -132,6 +157,13 @@ AVAIL: dict[str, dict[str, float]] = {
         "biomass;coal": 0.40, "unknown": 0.55,
     },
 }
+# Battery storage (scenario-only fuel; ADD_BATTERY action) — ASSUMPTIONS:
+# discharges at rated power at the evening/night binding hour (1.0);
+# energy-neutral across an average day (0.0 — it shifts, it doesn't add).
+# The energy (MWh) limit across the evening window is handled by the
+# battery scenario analysis, not by this snapshot factor.
+for _scn, _af in (("peak", 1.0), ("night_peak", 1.0), ("average", 0.0)):
+    AVAIL[_scn]["battery"] = _af
 
 # ── Temperature-demand sensitivity ────────────────────────────────────────────
 # Source: REAL PAKISTANI DATA — NPCC Computed Demand + REWDP weather, Jul 2023–Nov 2024.
@@ -151,19 +183,27 @@ TEMP_SENSITIVITY: dict = {
     "source":          "NPCC Computed Demand + REWDP 6-city demand-weighted temperature, Jul 2023–Nov 2024",
 }
 
-# Reference temperature for each scenario: the scenario's measured demand corresponds to ~this temp.
-# peak = Aug daytime Pakistan (Punjab reaches 38-42°C); average = annual mean (~25°C).
-# night_peak is excluded — winter evening temperature-demand slope is not reliably estimated
-# from the 17-month overlap (mostly warm-season data); Pakistan heating demand is negligible anyway.
+# Reference temperature per scenario: the demand-weighted REWDP temperature that
+# the scenario's measured demand anchor corresponds to (same scale as the slope fit).
+# peak = 33°C — DERIVED, not measured at the anchor: the FY25 anchor hour
+#   (20-Jun-2025 23:00) lies outside the REWDP window (ends Nov-2024), so we use
+#   the measured 33.2°C at the analogous 22-Jul-2024 23:00 peak (28,837 MW, same
+#   slot) and the top-30 summer 22–23h peak-hour distribution (mean 32.0,
+#   p10–p90 30.6–33.2°C). The old 40.0 was mis-anchored even for daytime: the
+#   2023-08-22 14:00 anchor hour measured 36.0°C demand-weighted — 40 described
+#   Punjab afternoon air temperature, not the demand-weighted scale the slope uses.
+# night_peak is excluded — winter evening temperature-demand slope is not reliably
+# estimated from the 17-month overlap (mostly warm-season data); Pakistan heating
+# demand is negligible anyway.
 SCENARIO_REF_TEMP: dict[str, float] = {
-    "peak":    40.0,   # Aug daytime peak — measured 30,150 MW
+    "peak":    33.0,   # derived — evening-peak analogue (see comment above)
     "average": 25.0,   # annual mean — measured 12,557 MW
 }
 
 # PK bin-average demand at each reference temperature (cross-check only; not used in calculation)
 # Measured from NPCC Computed Demand over Jul 2023–Nov 2024 overlap.
 PK_DEMAND_AT_REF: dict[str, float] = {
-    "peak":    24_212.0,   # PK mean demand when national temp = 40°C (bin average, FY2023-25)
+    "peak":    23_147.0,   # PK mean demand when national temp = 33°C (bin mean, n=597, Jul-2023–Nov-2024)
     "average": 16_476.0,   # PK mean demand when national temp = 25°C (bin average, FY2023-25)
 }
 
@@ -521,6 +561,48 @@ def apply_regional_scenario(
         plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
 
     # ─────────────────────────────────────────────────────────────────────
+    elif atype == "ADD_BATTERY":
+        # Battery storage: power_mw (discharge rating), duration_h (energy
+        # = power x duration), province. At the evening-peak snapshot it
+        # contributes its full power rating (AVAIL battery peak = 1.0,
+        # assumption); the MWh limit across the 21:00-02:00 window is the
+        # battery scenario analysis' job (src/battery_scenario.py). All
+        # derived.
+        power_mw   = float(action["power_mw"])
+        duration_h = float(action.get("duration_h", 4))
+        prov       = str(action["province"])
+        if prov not in PROVINCES:
+            raise ValueError(f"Unknown province '{prov}'. Use: {PROVINCES}")
+        if power_mw <= 0:
+            raise ValueError("power_mw must be positive")
+        if duration_h < 1:
+            warnings.append(
+                f"duration {duration_h:.1f} h < 1 h — the battery cannot "
+                f"sustain its rating for the snapshot hour; treating energy "
+                f"as limiting in the evening-window analysis."
+            )
+        name = action.get(
+            "name", f"Scenario battery {power_mw:.0f} MW / "
+                    f"{power_mw * duration_h:.0f} MWh ({prov})")
+        action_desc = (
+            f"ADD_BATTERY: {name} | power={power_mw:.0f} MW | "
+            f"energy={power_mw * duration_h:.0f} MWh "
+            f"({duration_h:.0f} h) | province={prov}"
+        )
+        if scenario == "average":
+            warnings.append(
+                "A battery is energy-neutral across an average day — it "
+                "shifts demand, it doesn't add supply. Availability 0 at "
+                "'average'; evaluate it at the evening peak."
+            )
+        new_row = pd.DataFrame([{
+            "name": name, "capacity_mw": power_mw, "fuel": "battery",
+            "lat": None, "lon": None, "province": prov,
+            "source": "scenario — hypothetical",
+        }])
+        plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
+
+    # ─────────────────────────────────────────────────────────────────────
     elif atype == "RETIRE_PLANT":
         ref  = action["plant_ref"]
         mask = plants_mod["name"].fillna("").str.contains(ref, case=False, regex=False)
@@ -642,6 +724,20 @@ def apply_regional_scenario(
         if ripple:
             narrative += " Transfer ripple → " + "; ".join(ripple) + "."
 
+    elif atype == "ADD_BATTERY":
+        prov_b = _delivered(before_df, prov)
+        prov_a = _delivered(after_df,  prov)
+        narrative = (
+            f"Adding a {power_mw:.0f} MW / {power_mw * duration_h:.0f} MWh "
+            f"battery in {prov}. At the {DEMAND_SCENARIOS[scenario]['time']} "
+            f"it discharges at rated power (assumption). "
+            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
+            f"(Δ {delta_sys:+,.0f} MW). "
+            f"{prov} delivered balance: {prov_b:+,.0f} → {prov_a:+,.0f} MW. "
+            f"The {duration_h:.0f} h energy limit binds across the evening "
+            f"window, not at this snapshot — see the evening-window curve."
+        )
+
     else:
         narrative = (
             f"Adding {delta_mw:.0f} MW demand at {loc_desc} "
@@ -734,7 +830,7 @@ def main():
           f"(HESCO/SEPCO) plus PTGM population-demand ratio effect.")
 
     # ── Baseline ──────────────────────────────────────────────────────────
-    print("\n=== BASELINE (PEAK, 30,150 MW) ===")
+    print(f"\n=== BASELINE (PEAK, {DEMAND_SCENARIOS['peak']['mw']:,} MW) ===")
     base_df = compute_regional_balance(state, "peak")
     cols = ["nameplate_mw", "avail_mw", "demand_mw", "balance_mw", "balance_pct", "status"]
     print(base_df[cols].to_string())
@@ -762,8 +858,9 @@ def main():
     print(f"\n  NIGHT-PEAK CONTRAST ({DEMAND_SCENARIOS['night_peak']['mw']:,} MW, Jan ~20:00):")
     print(f"    Solar availability at night_peak = 0% — ZERO contribution.")
     print(f"    System balance: {nb_sys:+,.0f} MW → {na_sys:+,.0f} MW (unchanged)")
-    print(f"    Multan solar addresses summer-daytime peak ONLY.")
-    print(f"    To cover night deficit, pair with battery storage or flexible thermal.")
+    print(f"    FY25's summer peak also falls ~23:00 — solar adds ZERO at peak too;")
+    print(f"    its effect shows only in the average scenario. To cover evening")
+    print(f"    deficits, pair with battery storage or flexible thermal.")
 
     # ═════════════════════════════════════════════════════════════════════
     # SCENARIO B: Retire Bin Qasim Power Plant (gas, 2,355 MW, Karachi → Sindh)
@@ -819,8 +916,8 @@ def main():
     print(f"  {'Scenario':<46} {'Sys balance':>12}  {'Δ vs baseline':>14}")
     print(f"  {'-'*74}")
     rows_tbl = [
-        ("Baseline (peak, 30,150 MW)",             base_sys,                0.0),
-        ("A1: +500 MW solar Multan   (day-peak)",  r_day.after_sys,         r_day.delta_sys),
+        (f"Baseline (peak, {DEMAND_SCENARIOS['peak']['mw']:,} MW)", base_sys, 0.0),
+        ("A1: +500 MW solar Multan   (peak ~23:00)", r_day.after_sys,       r_day.delta_sys),
         ("A2: +500 MW solar Multan   (night)",     r_night.after_sys,       0.0),
         ("B:  Retire Bin Qasim 2,355 MW gas",      r_retire.after_sys,      r_retire.delta_sys),
         ("C1: +1,000 MW wind Jhimpir (peak)",      r_wind_peak.after_sys,   r_wind_peak.delta_sys),

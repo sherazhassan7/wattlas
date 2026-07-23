@@ -401,6 +401,100 @@ function RaiseDemandForm({
   );
 }
 
+// ── ADD BATTERY form ──────────────────────────────────────────────────────────
+
+function AddBatteryForm({
+  onSubmit,
+  loading,
+}: {
+  onSubmit: (req: ScenarioRequest) => void;
+  loading: boolean;
+}) {
+  const [province, setProvince] = useState<string>("Punjab");
+  const [powerMw, setPowerMw]   = useState(1000);
+  const [duration, setDuration] = useState(4);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onSubmit({
+      // Batteries are evaluated at the evening peak — the hour where firm
+      // capacity is the only thing that moves the shortfall.
+      action: {
+        type: "ADD_BATTERY",
+        power_mw: powerMw,
+        duration_h: duration,
+        province,
+      },
+      scenario: "peak",
+      temperature_c: null,
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      <div>
+        <label className={LBL}>Province</label>
+        <select
+          className={SEL}
+          value={province}
+          onChange={(e) => setProvince(e.target.value)}
+        >
+          {PROVINCES.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className={`${LBL} flex items-center gap-1`}>
+          Power (MW)
+          <InfoTip text="Discharge rating — how much of the evening shortfall the battery can cover at once." />
+        </label>
+        <input
+          type="number"
+          min={50}
+          max={10000}
+          step={50}
+          value={powerMw}
+          onChange={(e) => setPowerMw(Number(e.target.value))}
+          className={INP}
+        />
+      </div>
+
+      <div>
+        <label className={`${LBL} flex items-center gap-1`}>
+          Duration (hours)
+          <InfoTip text="Energy = power x hours. Power sets how much shortfall it covers; hours set how long it lasts across the 21:00-02:00 evening window." />
+        </label>
+        <div className="flex rounded-lg border border-line overflow-hidden text-xs">
+          {[1, 2, 4, 6].map((h) => (
+            <button
+              key={h}
+              type="button"
+              onClick={() => setDuration(h)}
+              className={`flex-1 py-1.5 font-semibold transition-colors ${
+                duration === h
+                  ? "bg-amber text-ink"
+                  : "bg-elevated text-muted hover:bg-line"
+              }`}
+            >
+              {h} h
+            </button>
+          ))}
+        </div>
+        <p className="mt-0.5 text-[10px] tabular-nums text-faint">
+          {(powerMw * duration).toLocaleString()} MWh · evaluated at the
+          summer evening peak (23:00)
+        </p>
+      </div>
+
+      <SubmitBtn loading={loading} label="Add battery" />
+    </form>
+  );
+}
+
 // ── Shared submit button ──────────────────────────────────────────────────────
 
 function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
@@ -424,7 +518,7 @@ function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
 
 // ── Exported compound component ───────────────────────────────────────────────
 
-export type ToolId = "solar" | "wind" | "retire" | "demand";
+export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery";
 
 export function ScenarioForm({
   tool,
@@ -443,6 +537,7 @@ export function ScenarioForm({
         {tool === "wind" && "Add a wind farm"}
         {tool === "retire" && "Close a power plant"}
         {tool === "demand" && "Add electricity demand"}
+        {tool === "battery" && "Add battery storage"}
       </div>
 
       {(tool === "solar" || tool === "wind") && (
@@ -453,6 +548,9 @@ export function ScenarioForm({
       )}
       {tool === "demand" && (
         <RaiseDemandForm onSubmit={onSubmit} loading={loading} />
+      )}
+      {tool === "battery" && (
+        <AddBatteryForm onSubmit={onSubmit} loading={loading} />
       )}
     </div>
   );

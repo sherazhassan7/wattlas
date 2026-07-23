@@ -1,7 +1,7 @@
 "use client";
 
 import { X, AlertTriangle, Info, ChevronRight } from "lucide-react";
-import type { ScenarioResponse, ProvinceRow } from "@/lib/api";
+import type { BatteryBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
 
 // ── Number formatting ─────────────────────────────────────────────────────────
 
@@ -314,6 +314,9 @@ export function ScenarioResults({
             <p className="mt-2 text-sm leading-relaxed text-fg">{result.narrative}</p>
           </div>
 
+          {/* Battery evening-window analysis — ADD_BATTERY only */}
+          {result.battery && <BatteryPanel b={result.battery} />}
+
           {/* Temperature label — verbatim, only if present */}
           {result.temp_label && (
             <div className="rounded-xl border border-warn/25 bg-warn/5 px-4 py-3">
@@ -366,6 +369,95 @@ export function ScenarioResults({
           </details>
         </>
       )}
+    </div>
+  );
+}
+
+// ── Battery evening-window panel (ADD_BATTERY responses) ─────────────────────
+// The two things a 23:00 snapshot can't show: the solar contrast (the
+// tool's thesis) and the duration effect across 21:00-02:00. All derived.
+
+function BatteryPanel({ b }: { b: BatteryBlock }) {
+  const c = b.solar_contrast;
+  const maxShort = Math.max(...b.shortfall_before_mw, 1);
+  return (
+    <div className="space-y-3">
+      {/* solar contrast — the thesis in one row */}
+      <div className="rounded-xl border border-amber/30 bg-amber/5 px-4 py-3">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-amber">
+          Same MW, same hour — battery vs solar
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <div>
+            <p className="font-display text-lg font-semibold tabular-nums text-ok">
+              {fmt(c.battery_delta_mw, { sign: true })} MW
+            </p>
+            <p className="text-[10px] text-faint">
+              {fmt(c.capacity_mw)} MW battery · shortfall change at 23:00
+            </p>
+          </div>
+          <div>
+            <p className="font-display text-lg font-semibold tabular-nums text-muted">
+              {fmt(c.solar_delta_mw, { sign: true })} MW
+            </p>
+            <p className="text-[10px] text-faint">
+              {fmt(c.capacity_mw)} MW solar · shortfall change at 23:00
+            </p>
+          </div>
+        </div>
+        <p className="mt-2 text-[10px] italic leading-snug text-faint">{c.note}</p>
+      </div>
+
+      {/* evening shortfall curve, before vs after */}
+      <div className="rounded-xl border border-line bg-elevated/60 px-4 py-3">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+          Evening shortfall · {b.window}
+        </p>
+        <div className="mt-2 flex items-end justify-between gap-1.5">
+          {b.hours.map((h, i) => (
+            <div key={h} className="flex flex-1 flex-col items-center gap-0.5">
+              <span className="text-[9px] tabular-nums text-faint">
+                {b.shortfall_before_mw[i] > 0
+                  ? Math.round(b.shortfall_before_mw[i]).toLocaleString()
+                  : ""}
+              </span>
+              <div className="relative flex h-20 w-full items-end justify-center gap-[3px]">
+                <div
+                  className="w-[38%] rounded-t bg-line"
+                  style={{ height: `${(b.shortfall_before_mw[i] / maxShort) * 100}%` }}
+                  title={`before: ${b.shortfall_before_mw[i]} MW`}
+                />
+                <div
+                  className="w-[38%] rounded-t bg-warn"
+                  style={{ height: `${(b.shortfall_after_mw[i] / maxShort) * 100}%` }}
+                  title={`after: ${b.shortfall_after_mw[i]} MW`}
+                />
+              </div>
+              <span className="text-[9px] tabular-nums text-faint">{h}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-1.5 flex items-center gap-4 text-[10px] text-faint">
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-sm bg-line" /> before
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-2 w-2 rounded-sm bg-warn" /> with battery
+          </span>
+          <span className="ml-auto tabular-nums">
+            unserved energy {fmt(b.unserved_energy_before_mwh)} →{" "}
+            {fmt(b.unserved_energy_after_mwh)} MWh
+          </span>
+        </div>
+        <p className="mt-2 text-[10px] leading-snug text-faint">
+          Energy used {fmt(b.energy_used_mwh)} of {fmt(b.energy_mwh)} MWh —
+          power sets how much shortfall each hour can be covered; hours set
+          how much of the window. Charging: needs ~{fmt(b.charging.required_draw_mw)} MW
+          of daytime surplus ({fmt(b.charging.daytime_surplus_mw)} MW available
+          {b.charging.sufficient ? " — sufficient" : " — INSUFFICIENT"}).
+        </p>
+        <p className="mt-1.5 text-[10px] italic leading-snug text-faint">{b.label}</p>
+      </div>
     </div>
   );
 }
