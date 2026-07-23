@@ -111,24 +111,38 @@ def build_corridor_geojson(edges, members) -> dict:
                     "geometry_source": "NTDC GIS route (permissioned)",
                 },
             })
-    # HVDC bipole: no KMZ route exists — draw a schematic straight line
-    # between the two converter-station points (both matched in Stage 1/2)
+    # HVDC bipole: no KMZ route exists. A straight converter-to-converter
+    # line would cut through Indian territory (Pakistan's eastern border
+    # bows west between Sindh and Lahore), so route schematic WAYPOINTS
+    # along the real corridor belt (Matiari -> Khairpur -> Rahim Yar Khan
+    # -> Bahawalpur west -> Multan east -> Vehari -> Okara -> Lahore),
+    # anchored on the two matched converter stations at the ends.
     subs = json.load(SUBS_GJ.open())
     pts = {f["properties"].get("psse_bus"): f["geometry"]["coordinates"]
            for f in subs["features"]}
     if 86 in pts and 29 in pts:
+        hvdc_via = [
+            [68.900, 26.800],   # Naushahro Feroze belt
+            [69.700, 27.800],   # Khairpur / Pano Akil
+            [70.300, 28.450],   # Rahim Yar Khan
+            [71.100, 29.350],   # Liaquatpur / Bahawalpur west
+            [71.650, 30.050],   # Lodhran / Multan east
+            [72.550, 30.650],   # Vehari / Mailsi
+            [73.300, 31.000],   # Okara belt
+        ]
         feats.append({
             "type": "Feature",
             "geometry": {"type": "LineString",
-                         "coordinates": [pts[86], pts[29]]},
+                         "coordinates": [pts[86], *hvdc_via, pts[29]]},
             "properties": {
                 "corridor": "Punjab<->Sindh HVDC",
                 "kmz_line_id": None,
                 "kmz_name": "Matiari–Lahore ±660 kV HVDC (schematic route)",
                 "kind": "hvdc",
-                "geometry_source": ("schematic straight line between the "
-                                    "matched converter stations — real route "
-                                    "not in the NTDC KMZ"),
+                "geometry_source": ("schematic waypoint route between the "
+                                    "matched converter stations via the "
+                                    "RYK-Multan corridor (real route not in "
+                                    "the NTDC KMZ); inside PK territory"),
             },
         })
     return {"type": "FeatureCollection", "name": "corridor_lines",
