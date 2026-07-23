@@ -236,6 +236,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("corridor-hvdc", !!cur.corridor);
     set("province-fill", !!cur.provinces);
     set("province-outline", !!cur.provinces);
+    set("demand-heat", !!cur.demand);
     set("ntdc-subs", !!cur.subs);
     set("ntdc-subs-ring", !!cur.subs);
     // OSM legacy layers
@@ -393,6 +394,62 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "line-width": 1,
         },
       });
+
+      // ── Demand intensity heat surface ────────────────────────────────
+      // Station FY2024-25 peak MW (NTDC MTLF, permissioned; KE synthetic
+      // allocation; class-modelled additive estimates) smoothed into a
+      // kernel-density field. Most MW sits on modelled district placements
+      // — this is a demand FIELD, not exact site markers. Drawn above the
+      // province fill, below every network layer, with a translucent ember
+      // ramp so shading + corridors stay readable when combined.
+      try {
+        const heat = await fetch("/data/demand_heatmap.json").then((r) =>
+          r.json()
+        );
+        const heatGeo: any = {
+          type: "FeatureCollection",
+          features: heat.points.map((p: any) => ({
+            type: "Feature",
+            properties: { mw: p.mw },
+            geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+          })),
+        };
+        map.addSource("demand-heat", { type: "geojson", data: heatGeo });
+        map.addLayer({
+          id: "demand-heat",
+          type: "heatmap",
+          source: "demand-heat",
+          paint: {
+            "heatmap-weight": [
+              "interpolate", ["linear"], ["get", "mw"],
+              0, 0, 15, 0.15, 60, 0.4, 150, 0.7, 300, 1,
+            ] as any,
+            "heatmap-intensity": [
+              "interpolate", ["linear"], ["zoom"],
+              4, 0.7, 6, 1.1, 8, 1.7, 10, 2.4,
+            ] as any,
+            "heatmap-radius": [
+              "interpolate", ["linear"], ["zoom"],
+              4, 16, 6, 30, 8, 48, 10, 72,
+            ] as any,
+            "heatmap-color": [
+              "interpolate", ["linear"], ["heatmap-density"],
+              0, "rgba(249,115,22,0)",
+              0.15, "rgba(249,115,22,0.08)",
+              0.35, "rgba(249,115,22,0.24)",
+              0.6, "rgba(251,146,60,0.42)",
+              0.8, "rgba(240,68,56,0.58)",
+              1, "rgba(178,58,46,0.72)",
+            ] as any,
+            "heatmap-opacity": [
+              "interpolate", ["linear"], ["zoom"],
+              4, 0.85, 9, 0.7, 11, 0.55,
+            ] as any,
+          },
+        });
+      } catch (e) {
+        console.error("[wattlas map] demand heat layer failed", e);
+      }
 
       // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
       for (const d of LINE_DEFS) {

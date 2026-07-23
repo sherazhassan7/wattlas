@@ -55,6 +55,7 @@ const LAYER_GROUPS = ["Generation", "Analysis", "Power lines", "Stations", "Esti
 const LAYERS = [
   { id: "plants",      group: "Generation",  label: "Power plants",              tip: "Every generating station, coloured by fuel · 231 plants", swatch: "#E8A13C", count: 231,   estimated: false, advanced: false },
   { id: "provinces",   group: "Analysis",    label: "Supply vs demand by province", tip: "Modelled: does each province make enough power for its own demand? Red = short, green = spare.", swatch: "#B23A2E", count: 5,  estimated: true,  advanced: false },
+  { id: "demand",      group: "Analysis",    label: "Demand intensity",          tip: "Where electricity demand concentrates: station peak MW (NTDC planning data; Karachi and unmetered stations modelled) smoothed into a heat field. Placement is district-level for most stations — a demand field, not exact sites.", swatch: "#F97316", count: 1974, estimated: true, advanced: false },
   { id: "corridor",    group: "Analysis",    label: "Congested power routes",    tip: "Where the power that needs to move between regions gets close to what the lines can carry.", swatch: "#2E9E8B", count: 7, estimated: false, advanced: false },
   { id: "ntdc500",     group: "Power lines", label: "Main grid lines",           tip: "500 kV — the highest-voltage national backbone · NTDC", swatch: "#B23A2E", count: 73,    estimated: false, advanced: false },
   { id: "ntdc220",     group: "Power lines", label: "High-voltage lines",        tip: "220 kV · NTDC", swatch: "#C47E25", count: 115,   estimated: false, advanced: false },
@@ -94,7 +95,7 @@ export function ExploreConsole() {
   const [showSlider, setShowSlider] = useState(false);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
-    ntdc220: true, ntdcPlanned: false, subs: true,
+    ntdc220: true, ntdcPlanned: false, subs: true, demand: true,
     "132": true, "66": false, osmhv: false, unknown: false, mv: false,
   });
 
