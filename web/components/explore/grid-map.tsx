@@ -121,14 +121,17 @@ const FUEL_COLOR: any = [
   /* other */ "#A99A7C",
 ];
 
+/* Marker sizing: roughly half the old radii, and capacity scaling CAPS at
+   ~8px core / 15px halo so no single plant dominates and dense clusters
+   (Karachi, northern KPK) stay readable above the demand heat field. */
 const CORE_RADIUS: any = [
   "interpolate", ["linear"], ["coalesce", ["get", "capacity_mw"], 0],
-  0, 3, 100, 6, 500, 10, 1500, 15, 3500, 22,
+  0, 1.6, 100, 3, 500, 5, 1500, 7, 3500, 8,
 ];
 
 const GLOW_RADIUS: any = [
   "interpolate", ["linear"], ["coalesce", ["get", "capacity_mw"], 0],
-  0, 9, 100, 15, 500, 24, 1500, 34, 3500, 48,
+  0, 4, 100, 7, 500, 10, 1500, 13, 3500, 15,
 ];
 
 const lineWidth = (w: number): any => [
@@ -237,6 +240,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("province-fill", !!cur.provinces);
     set("province-outline", !!cur.provinces);
     set("demand-heat", !!cur.demand);
+    applyZonePaint();   // demand toggle switches the fill palette too
     set("ntdc-subs", !!cur.subs);
     set("ntdc-subs-ring", !!cur.subs);
     // OSM legacy layers
@@ -282,18 +286,26 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     if (!map || !loadedRef.current) return;
     const cur = zonesPropRef.current ?? [];
     zonesRef.current = new Map(cur.map((z) => [z.zone, z]));
+    if (!map.getLayer("province-fill")) return;
+    // When the demand heat field is on, the province fill steps back to a
+    // neutral slate base so the red/green balance shading can't collide
+    // with the heat ramp — the popup/inspector still carry the numbers.
+    if (layersRef.current.demand) {
+      map.setPaintProperty(
+        "province-fill", "fill-color", "rgba(100,116,139,0.09)"
+      );
+      return;
+    }
     const expr: any[] = ["match", ["get", "zone"]];
     for (const z of cur) {
       expr.push(z.zone, zoneFill(z));
     }
     expr.push("rgba(0,0,0,0)");
-    if (map.getLayer("province-fill")) {
-      map.setPaintProperty(
-        "province-fill",
-        "fill-color",
-        cur.length ? (expr as any) : "rgba(0,0,0,0)"
-      );
-    }
+    map.setPaintProperty(
+      "province-fill",
+      "fill-color",
+      cur.length ? (expr as any) : "rgba(0,0,0,0)"
+    );
   }
   const zonesDep = JSON.stringify(zones ?? null);
   useEffect(() => {
@@ -432,14 +444,18 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
               "interpolate", ["linear"], ["zoom"],
               4, 16, 6, 30, 8, 48, 10, 72,
             ] as any,
+            // Cool-to-hot thermal ramp (indigo -> flow-blue -> cyan ->
+            // yellow -> white-hot): deliberately OFF the province red/ember
+            // palette so demand intensity can't be confused with the
+            // province balance shading underneath.
             "heatmap-color": [
               "interpolate", ["linear"], ["heatmap-density"],
-              0, "rgba(249,115,22,0)",
-              0.15, "rgba(249,115,22,0.08)",
-              0.35, "rgba(249,115,22,0.24)",
-              0.6, "rgba(251,146,60,0.42)",
-              0.8, "rgba(240,68,56,0.58)",
-              1, "rgba(178,58,46,0.72)",
+              0, "rgba(49,54,149,0)",
+              0.15, "rgba(49,54,149,0.30)",
+              0.35, "rgba(46,144,250,0.48)",
+              0.55, "rgba(34,211,238,0.62)",
+              0.75, "rgba(250,204,21,0.78)",
+              1, "rgba(255,255,255,0.95)",
             ] as any,
             "heatmap-opacity": [
               "interpolate", ["linear"], ["zoom"],
@@ -452,11 +468,16 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       }
 
       // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
+      // dense OSM tiers only appear once zoomed in (regional detail)
+      const LINE_MINZOOM: Record<string, number> = {
+        "line-132": 7, "line-66": 8, "line-unknown": 8,
+      };
       for (const d of LINE_DEFS) {
         map.addLayer({
           id: d.id,
           type: "line",
           source: "lines",
+          ...(LINE_MINZOOM[d.id] ? { minzoom: LINE_MINZOOM[d.id] } : {}),
           filter: ["==", ["get", "voltage"], d.voltage] as any,
           layout: { "line-cap": "round", "line-join": "round" },
           paint: {
@@ -479,7 +500,9 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": NTDC_220,
-          "line-opacity": 0.9,
+          // fade in with zoom: context-faint nationally, full detail zoomed
+          "line-opacity": ["interpolate", ["linear"], ["zoom"],
+                           4, 0.12, 6, 0.5, 7.5, 0.9] as any,
           "line-width": lineWidth(1.5),
         },
       });
@@ -636,6 +659,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         id: "ntdc-subs-ring",
         type: "circle",
         source: "ntdc-subs",
+        minzoom: 5.8,
         paint: {
           "circle-color": "#FFFFFF",
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.2, 8, 6.5] as any,
@@ -646,6 +670,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         id: "ntdc-subs",
         type: "circle",
         source: "ntdc-subs",
+        minzoom: 5.8,
         paint: {
           "circle-color": SUB_COLOR,
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 8, 4.5] as any,
@@ -664,7 +689,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "circle-color": FUEL_COLOR,
           "circle-radius": GLOW_RADIUS,
           "circle-blur": 1,
-          "circle-opacity": 0.45,
+          "circle-opacity": 0.22,
         },
       });
       // expanding "ping" ring — radius grows and fades out on a loop (animation
@@ -690,9 +715,9 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "circle-color": FUEL_COLOR,
           "circle-radius": CORE_RADIUS,
           "circle-stroke-color": "#FFFFFF",
-          "circle-stroke-width": 1.2,
-          "circle-stroke-opacity": 0.9,
-          "circle-opacity": 0.95,
+          "circle-stroke-width": 0.9,
+          "circle-stroke-opacity": 0.85,
+          "circle-opacity": 0.78,
         },
       });
 
