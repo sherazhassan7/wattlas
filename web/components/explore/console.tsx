@@ -68,6 +68,7 @@ const LAYERS = [
   { id: "osmhv",       group: "Power lines", label: "Other mapped lines",        tip: "500/220 kV from OpenStreetMap (older/overlapping records)", swatch: "#B6AE9C", count: 522,   estimated: false, advanced: true  },
   { id: "unknown",     group: "Power lines", label: "Unlabelled lines",          tip: "Voltage not tagged in the source · OpenStreetMap", swatch: "#B6AE9C", count: 1891,  estimated: false, advanced: true  },
   { id: "subs",        group: "Stations",    label: "Substations",               tip: "Grid stations where voltage is stepped up/down · NTDC (named)", swatch: "#46586A", count: 128,   estimated: false, advanced: false },
+  { id: "stations",    group: "Stations",    label: "Demand stations",           tip: "Grid stations serving measured or modelled demand, sized by peak MW (MTLF spatial layer). Largest show at national zoom; zoom in for the rest.", swatch: "#4A7AA5", count: 1658, estimated: true, advanced: false },
   { id: "mv",          group: "Estimated",   label: "Estimated local wiring",    tip: "Rough guess of small local lines from satellite + population data (gridfinder). Visual only — never used in any calculation.", swatch: "#A082D2", count: 78086, estimated: true,  advanced: false },
 ];
 
@@ -101,7 +102,7 @@ export function ExploreConsole() {
   const [showSlider, setShowSlider] = useState(false);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
-    ntdc220: true, ntdcPlanned: false, subs: true,
+    ntdc220: true, ntdcPlanned: false, subs: true, stations: true,
     "132": true, "66": false, osmhv: false, unknown: false, mv: false,
   });
 
@@ -884,6 +885,60 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                     />
                   )}
                 </dl>
+
+                {/* N-1: what happens if this corridor is lost. Zonal
+                    energy-balance adequacy — not stability / power flow. */}
+                {selected.n1Status && (
+                  <div className="mt-4 rounded-md border border-line bg-panel/60 px-3 py-2.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+                      If this route is lost (N-1)
+                    </p>
+                    <span
+                      className="pill mt-1.5"
+                      style={
+                        selected.n1Status === "critical"
+                          ? { background: "rgba(178,58,46,0.12)", color: "#B23A2E" }
+                          : { background: "rgba(46,158,139,0.12)", color: "#22766A" }
+                      }
+                    >
+                      {selected.n1Status === "critical"
+                        ? "CRITICAL — demand strands"
+                        : "Absorbed — rest of grid covers it"}
+                    </span>
+                    <dl className="mt-2 space-y-1.5 text-sm">
+                      {selected.n1BaseFlowMw != null && (
+                        <Row
+                          k="Flow before loss"
+                          v={`${Math.round(selected.n1BaseFlowMw).toLocaleString()} MW`}
+                          num
+                        />
+                      )}
+                      {selected.n1Status === "critical" &&
+                        selected.n1StrandedTotalMw != null && (
+                          <Row
+                            k="Demand stranded"
+                            v={`${Math.round(selected.n1StrandedTotalMw).toLocaleString()} MW${
+                              selected.n1StrandedByZone
+                                ? " (" +
+                                  Object.entries(selected.n1StrandedByZone)
+                                    .map(
+                                      ([z, v]) =>
+                                        `${z} ${Math.round(v).toLocaleString()}`
+                                    )
+                                    .join(", ") +
+                                  ")"
+                                : ""
+                            }`}
+                            num
+                          />
+                        )}
+                      <Row
+                        k="Method"
+                        v="Zonal energy-balance adequacy under single-corridor loss — max-flow deliverability on the reduced corridor graph, pool-rule rationing. Not stability or power-flow analysis."
+                      />
+                    </dl>
+                  </div>
+                )}
                 <Sources>
                   <Row k="Map source" v={selected.geometrySource} />
                   <Row k="Capacity source" v="Rated capacity from PSS/E (measured)" />

@@ -123,6 +123,7 @@ def main() -> None:
 
     unassigned = 0
     matched_sum: dict[str, list[float]] = {}   # disco -> matched series sum
+    disco_series: dict[str, list[float]] = {}  # disco -> national series
     with SRC.open() as fh:
         fh.readline()
         for r in csv.DictReader(fh):
@@ -130,6 +131,9 @@ def main() -> None:
             if base <= 0:
                 continue
             series = station_year_series(r, station_series, growth)
+            dacc = disco_series.setdefault(r["disco"], [0.0] * N_YEARS)
+            for i in range(N_YEARS):
+                dacc[i] += series[i]
             if r["demand_method"] == "mtlf_measured":
                 acc = matched_sum.setdefault(r["disco"], [0.0] * N_YEARS)
                 for i in range(N_YEARS):
@@ -156,6 +160,9 @@ def main() -> None:
         got = matched_sum.get(disco, [0.0] * N_YEARS)
         resid = [sheet_tot[i] - got[i] for i in range(N_YEARS)]
         residual_final += resid[-1]
+        dacc = disco_series.setdefault(disco, [0.0] * N_YEARS)
+        for i in range(N_YEARS):
+            dacc[i] += resid[i]
         weights = [(d, d["disco_mw"].get(disco, 0.0)) for d in dists
                    if d["disco_mw"].get(disco, 0.0) > 0]
         wsum = sum(w for _, w in weights)
@@ -193,6 +200,9 @@ def main() -> None:
         breaks_mw=[round(b, 1) for b in breaks],
         years=YEARS,
         national_mw=[round(v) for v in national],
+        disco_mw={k: [round(v) for v in vs]
+                  for k, vs in sorted(disco_series.items(),
+                                      key=lambda kv: -kv[1][0])},
         districts={d["pcode"]: dict(
             name=d["name"], adm1=d["adm1"], n=d["n"],
             disco=(max(d["disco_mw"], key=d["disco_mw"].get)

@@ -2,17 +2,24 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 
 /* Demand view — district choropleth of MTLF station peak MW across the
    full forecast horizon (FY2024-25 .. FY2034-35). Year slider drives the
    fill through smooth paint transitions; the colour scale is FIXED
    (quantile classes anchored to FY2034-35) so growth reads as darkening,
-   not as a rescaled map. Deliberately minimal otherwise: neutral base,
-   light corridor overlay, thin boundaries. */
+   not as a rescaled map. Framed to Pakistan: fitted bounds, constrained
+   zoom-out, soft dim outside the national boundary. */
 
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+
+/* Pakistan framing: fitted on entry, zoom-out constrained so the country
+   never shrinks to a continental patch. */
+const PK_BOUNDS: [[number, number], [number, number]] = [
+  [60.5, 23.4],
+  [77.6, 37.2],
+];
 
 /* Single-hue ember ramp, 8 steps (class 0 = lightest, never white). */
 const RAMP = [
@@ -42,6 +49,7 @@ interface DistrictDemand {
   breaks_mw: number[];
   years: string[];
   national_mw: number[];
+  disco_mw: Record<string, number[]>;
   districts: Record<string, DistrictSeries>;
 }
 
@@ -70,8 +78,13 @@ export function DemandMap() {
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: STYLE,
-      center: [69.3, 30.4],
-      zoom: 4.4,
+      bounds: PK_BOUNDS,
+      fitBoundsOptions: { padding: 28 },
+      minZoom: 4.55, // can't drift out to continental scale
+      maxBounds: [
+        [54.0, 18.5],
+        [84.5, 41.5],
+      ],
       attributionControl: false,
     });
     mapRef.current = map;
@@ -105,13 +118,15 @@ export function DemandMap() {
         map.addSource("pk-mask", { type: "geojson", data: mask });
         map.addSource("corridors", { type: "geojson", data: corridors });
 
+        // moderate opacity so district colour and underlying geography
+        // compose rather than the choropleth sitting on top like a sticker
         map.addLayer({
           id: "district-fill",
           type: "fill",
           source: "districts",
           paint: {
             "fill-color": fillExpr(dem, 0) as any,
-            "fill-opacity": 0.82,
+            "fill-opacity": 0.72,
           },
         });
         // smooth crossfade when the year slider recolours the map
@@ -121,12 +136,12 @@ export function DemandMap() {
           "fill-color-transition" as any,
           { duration: 450, delay: 0 }
         );
-        // focus dim outside the country = defined national outline
+        // soft dim outside the country — surround stays readable context
         map.addLayer({
           id: "pk-mask",
           type: "fill",
           source: "pk-mask",
-          paint: { "fill-color": "#eceded", "fill-opacity": 0.92 },
+          paint: { "fill-color": "#E8E7E3", "fill-opacity": 0.55 },
         });
         // soft district seams — light, slightly blurred, so the surface
         // reads as a flowing field instead of hard admin blocks
@@ -235,6 +250,23 @@ export function DemandMap() {
     );
   }, [yearIdx, demand]);
 
+  // live aggregates for the selected year
+  const top5 = useMemo(() => {
+    if (!demand) return [];
+    return Object.values(demand.districts)
+      .filter((d) => d.mw[yearIdx] > 0)
+      .sort((a, b) => b.mw[yearIdx] - a.mw[yearIdx])
+      .slice(0, 5);
+  }, [demand, yearIdx]);
+
+  const discoRows = useMemo(() => {
+    if (!demand) return [];
+    return Object.entries(demand.disco_mw)
+      .map(([name, vs]) => ({ name, mw: vs[yearIdx] }))
+      .sort((a, b) => b.mw - a.mw);
+  }, [demand, yearIdx]);
+  const discoMax = discoRows[0]?.mw ?? 1;
+
   const breaks = demand?.breaks_mw ?? [];
   const legendLabels =
     breaks.length === 7
@@ -243,6 +275,12 @@ export function DemandMap() {
          `>${fmt(breaks[5])}`]
       : [];
   const sel = selected && demand ? demand.districts[selected] : null;
+  const growMw = demand
+    ? demand.national_mw[yearIdx] - demand.national_mw[0]
+    : 0;
+  const growPct = demand
+    ? (growMw / demand.national_mw[0]) * 100
+    : 0;
 
   return (
     <div className="relative h-full w-full">
@@ -253,6 +291,141 @@ export function DemandMap() {
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading demand…
           </span>
+        </div>
+      )}
+
+      {/* left column: national numbers that move with the slider, then the
+          clicked-district panel */}
+      {demand && (
+        <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-88px)] w-[276px] flex-col gap-2 overflow-y-auto">
+          <div className="rounded-lg border border-line bg-panel/90 px-3.5 py-3 backdrop-blur-sm">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+              National trajectory · MW
+            </p>
+            <Sparkline
+              values={demand.national_mw}
+              activeIdx={yearIdx}
+              onPick={setYearIdx}
+            />
+            <p className="mt-1 text-xs tabular-nums text-muted">
+              {yearIdx > 0 ? (
+                <>
+                  <span className="font-semibold text-ink">
+                    +{Math.round(growMw).toLocaleString()} MW
+                  </span>{" "}
+                  · +{growPct.toFixed(1)}% above FY2024-25
+                </>
+              ) : (
+                <>FY2024-25 base year</>
+              )}
+            </p>
+
+            <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-faint">
+              Top districts · {demand.years[yearIdx]}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {top5.map((d, i) => (
+                <li
+                  key={d.name}
+                  className="flex justify-between text-xs tabular-nums"
+                >
+                  <span className="text-ink">
+                    {i + 1}. {d.name}
+                  </span>
+                  <span className="text-muted">
+                    {Math.round(d.mw[yearIdx]).toLocaleString()} MW
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-faint">
+              By DISCO · {demand.years[yearIdx]}
+            </p>
+            <ul className="mt-1 space-y-1">
+              {discoRows.map((d) => (
+                <li key={d.name} className="text-[11px] tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-ink">{d.name}</span>
+                    <span className="text-muted">
+                      {Math.round(d.mw).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 h-1 rounded bg-line/50">
+                    <div
+                      className="h-1 rounded bg-[#E27E36]"
+                      style={{ width: `${(d.mw / discoMax) * 100}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* click panel: 11-year series sparkline */}
+          {sel && (
+            <div className="rounded-lg border border-line bg-panel/95 px-3.5 py-3 backdrop-blur-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-ink">{sel.name}</p>
+                  <p className="text-[11px] text-muted">
+                    {sel.adm1}
+                    {sel.disco ? ` · ${sel.disco}` : ""}
+                    {sel.n > 0
+                      ? ` · ${sel.n} station${sel.n === 1 ? "" : "s"}`
+                      : ""}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelected(null)}
+                  aria-label="Close district panel"
+                  className="rounded p-0.5 text-faint hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {sel.mw[0] > 0 || sel.mw[sel.mw.length - 1] > 0 ? (
+                <>
+                  <Sparkline
+                    values={sel.mw}
+                    activeIdx={yearIdx}
+                    onPick={setYearIdx}
+                  />
+                  <div className="mt-1 flex justify-between text-[10px] tabular-nums text-faint">
+                    <span>
+                      {Math.round(sel.mw[0]).toLocaleString()} MW ·{" "}
+                      {demand.years[0]}
+                    </span>
+                    <span>
+                      {Math.round(
+                        sel.mw[sel.mw.length - 1]
+                      ).toLocaleString()}{" "}
+                      MW · {demand.years[demand.years.length - 1]}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs tabular-nums text-muted">
+                    {Math.round(sel.mw[yearIdx]).toLocaleString()} MW in{" "}
+                    {demand.years[yearIdx]}
+                    {sel.mw[0] > 0 && (
+                      <>
+                        {" "}
+                        · {sel.mw[yearIdx] >= sel.mw[0] ? "+" : ""}
+                        {(
+                          ((sel.mw[yearIdx] - sel.mw[0]) / sel.mw[0]) *
+                          100
+                        ).toFixed(0)}
+                        % vs base
+                      </>
+                    )}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-xs text-muted">
+                  No recorded grid demand in this district.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -281,69 +454,6 @@ export function DemandMap() {
             <span>{demand.years[0]}</span>
             <span>{demand.years[demand.years.length - 1]}</span>
           </div>
-        </div>
-      )}
-
-      {/* click panel: 11-year series sparkline */}
-      {sel && demand && (
-        <div className="absolute left-3 top-3 z-10 w-[268px] rounded-lg border border-line bg-panel/95 px-3.5 py-3 backdrop-blur-sm">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-semibold text-ink">{sel.name}</p>
-              <p className="text-[11px] text-muted">
-                {sel.adm1}
-                {sel.disco ? ` · ${sel.disco}` : ""}
-                {sel.n > 0
-                  ? ` · ${sel.n} station${sel.n === 1 ? "" : "s"}`
-                  : ""}
-              </p>
-            </div>
-            <button
-              onClick={() => setSelected(null)}
-              aria-label="Close district panel"
-              className="rounded p-0.5 text-faint hover:text-ink"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          {sel.mw[0] > 0 || sel.mw[sel.mw.length - 1] > 0 ? (
-            <>
-              <Sparkline
-                values={sel.mw}
-                activeIdx={yearIdx}
-                onPick={setYearIdx}
-              />
-              <div className="mt-1 flex justify-between text-[10px] tabular-nums text-faint">
-                <span>
-                  {Math.round(sel.mw[0]).toLocaleString()} MW ·{" "}
-                  {demand.years[0]}
-                </span>
-                <span>
-                  {Math.round(sel.mw[sel.mw.length - 1]).toLocaleString()} MW ·{" "}
-                  {demand.years[demand.years.length - 1]}
-                </span>
-              </div>
-              <p className="mt-1.5 text-xs tabular-nums text-muted">
-                {Math.round(sel.mw[yearIdx]).toLocaleString()} MW in{" "}
-                {demand.years[yearIdx]}
-                {sel.mw[0] > 0 && (
-                  <>
-                    {" "}
-                    ·{" "}
-                    {sel.mw[yearIdx] >= sel.mw[0] ? "+" : ""}
-                    {(((sel.mw[yearIdx] - sel.mw[0]) / sel.mw[0]) * 100).toFixed(
-                      0
-                    )}
-                    % vs base
-                  </>
-                )}
-              </p>
-            </>
-          ) : (
-            <p className="mt-2 text-xs text-muted">
-              No recorded grid demand in this district.
-            </p>
-          )}
         </div>
       )}
 
