@@ -53,6 +53,47 @@ interface DistrictDemand {
   districts: Record<string, DistrictSeries>;
 }
 
+interface DiscoRow {
+  disco: string;
+  zone: string;
+  demand_2300_mw: number;
+  avail_supply_mw: number;
+  net_position_mw: number;
+  unserved_mw: number;
+}
+
+interface DiscoBalance {
+  label: string;
+  scenario: string;
+  national_demand_mw: number;
+  integrity: { national_unserved_disco_mw: number };
+  discos: DiscoRow[];
+}
+
+/* Shortfall ramp (FY25 evening 23:00, DISCO-resolution balance). */
+const SHORT_RAMP = ["#EEF0ED", "#F6DFC8", "#EFAE82", "#DE6B44", "#B23A2E"];
+const SHORT_BREAKS = [0, 100, 300, 450]; // MW unserved (DISCO)
+
+function shortCls(mw: number): number {
+  if (mw <= 0) return 0;
+  for (let i = 1; i < SHORT_BREAKS.length; i++)
+    if (mw <= SHORT_BREAKS[i]) return i;
+  return SHORT_RAMP.length - 1;
+}
+
+function shortfallExpr(
+  demand: DistrictDemand,
+  unservedByDisco: Record<string, number>
+): any[] {
+  const expr: any[] = ["match", ["get", "adm2_pcode"]];
+  for (const [pcode, d] of Object.entries(demand.districts)) {
+    const u = d.disco != null ? unservedByDisco[d.disco] ?? 0 : 0;
+    expr.push(pcode, SHORT_RAMP[shortCls(u)]);
+  }
+  expr.push(SHORT_RAMP[0]);
+  return expr;
+}
+
 function fillExpr(demand: DistrictDemand, yearIdx: number): any[] {
   const expr: any[] = ["match", ["get", "adm2_pcode"]];
   for (const [pcode, d] of Object.entries(demand.districts)) {
@@ -72,6 +113,12 @@ export function DemandMap() {
   const [demand, setDemand] = useState<DistrictDemand | null>(null);
   const [yearIdx, setYearIdx] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  // "demand" = 11-year MTLF choropleth; "shortfall" = FY25 evening
+  // unserved MW by DISCO (disco_balance.json), painted on districts.
+  const [mode, setMode] = useState<"demand" | "shortfall">("demand");
+  const modeRef = useRef(mode);
+  const [balance, setBalance] = useState<DiscoBalance | null>(null);
+  const balanceRef = useRef<DiscoBalance | null>(null);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -99,7 +146,7 @@ export function DemandMap() {
 
     map.on("load", async () => {
       try {
-        const [districts, dem, provinces, mask, corridors] =
+        const [districts, dem, provinces, mask, corridors, bal] =
           await Promise.all([
             fetch("/data/pk_districts_simplified.geojson").then((r) =>
               r.json()
@@ -110,8 +157,13 @@ export function DemandMap() {
             fetch("/data/provinces.geojson").then((r) => r.json()),
             fetch("/data/pk_mask.geojson").then((r) => r.json()),
             fetch("/data/corridor_lines.geojson").then((r) => r.json()),
+            fetch("/data/disco_balance.json")
+              .then((r) => r.json() as Promise<DiscoBalance>)
+              .catch(() => null),
           ]);
         setDemand(dem);
+        setBalance(bal);
+        balanceRef.current = bal;
 
         map.addSource("districts", { type: "geojson", data: districts });
         map.addSource("provinces", { type: "geojson", data: provinces });
@@ -191,6 +243,24 @@ export function DemandMap() {
           const d = dem.districts[String(f.properties?.adm2_pcode)];
           if (!d) return;
           map.getCanvas().style.cursor = "pointer";
+          if (modeRef.current === "shortfall") {
+            const row = d.disco
+              ? balanceRef.current?.discos.find((x) => x.disco === d.disco)
+              : null;
+            popup
+              .setLngLat(e.lngLat)
+              .setHTML(
+                `<strong>${d.name}</strong> · ${d.adm1}<br/>` +
+                  (row
+                    ? `${row.disco}: ${Math.round(
+                        row.unserved_mw
+                      ).toLocaleString()} MW unserved at the FY25 evening peak` +
+                      `<br/><em>DISCO-level balance shown on its districts</em>`
+                    : "no DISCO mapping — outside the balance")
+              )
+              .addTo(map);
+            return;
+          }
           const yi = yearRef.current;
           const mw = d.mw[yi];
           const base = d.mw[0];
@@ -238,17 +308,29 @@ export function DemandMap() {
     };
   }, []);
 
-  // year slider -> recolour with transition
+  // year slider / mode switch -> recolour with transition
   useEffect(() => {
     yearRef.current = yearIdx;
+    modeRef.current = mode;
     const map = mapRef.current;
     if (!map || !demand || !map.getLayer("district-fill")) return;
-    map.setPaintProperty(
-      "district-fill",
-      "fill-color",
-      fillExpr(demand, yearIdx) as any
-    );
-  }, [yearIdx, demand]);
+    if (mode === "shortfall") {
+      const unserved = Object.fromEntries(
+        (balance?.discos ?? []).map((x) => [x.disco, x.unserved_mw])
+      );
+      map.setPaintProperty(
+        "district-fill",
+        "fill-color",
+        shortfallExpr(demand, unserved) as any
+      );
+    } else {
+      map.setPaintProperty(
+        "district-fill",
+        "fill-color",
+        fillExpr(demand, yearIdx) as any
+      );
+    }
+  }, [yearIdx, demand, mode, balance]);
 
   // live aggregates for the selected year
   const top5 = useMemo(() => {
@@ -298,6 +380,81 @@ export function DemandMap() {
           clicked-district panel */}
       {demand && (
         <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-88px)] w-[276px] flex-col gap-2 overflow-y-auto">
+          {/* map mode: forecast demand vs FY25 shortfall */}
+          {balance && (
+            <div className="flex rounded-lg border border-line bg-panel/90 p-0.5 backdrop-blur-sm">
+              {(["demand", "shortfall"] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium ${
+                    mode === m
+                      ? "bg-amber-600/15 text-ink"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {m === "demand" ? "Demand by year" : "FY25 shortfall"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {mode === "shortfall" && balance && (
+            <div className="rounded-lg border border-line bg-panel/90 px-3.5 py-3 backdrop-blur-sm">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+                FY25 evening peak · 23:00
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                National unserved{" "}
+                <span className="font-semibold tabular-nums text-ink">
+                  {Math.round(
+                    balance.integrity.national_unserved_disco_mw
+                  ).toLocaleString()}{" "}
+                  MW
+                </span>{" "}
+                of {balance.national_demand_mw.toLocaleString()} MW demand
+              </p>
+              <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
+                DISCOs short
+              </p>
+              <ul className="mt-1 space-y-1">
+                {balance.discos
+                  .filter((x) => x.unserved_mw > 0)
+                  .sort((a, b) => b.unserved_mw - a.unserved_mw)
+                  .map((x) => (
+                    <li key={x.disco} className="text-[11px] tabular-nums">
+                      <div className="flex justify-between">
+                        <span className="text-ink">{x.disco}</span>
+                        <span className="text-muted">
+                          {Math.round(x.unserved_mw).toLocaleString()} MW
+                        </span>
+                      </div>
+                      <div className="mt-0.5 h-1 rounded bg-line/50">
+                        <div
+                          className="h-1 rounded bg-[#B23A2E]"
+                          style={{
+                            width: `${
+                              (x.unserved_mw /
+                                Math.max(
+                                  ...balance.discos.map((y) => y.unserved_mw)
+                                )) *
+                              100
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+              <p className="mt-2 text-[9px] leading-snug text-faint">
+                Zonal energy balance at DISCO resolution — province engine
+                result shared across deficit DISCOs; intra-province
+                transfer unconstrained (assumption). Not power flow.
+              </p>
+            </div>
+          )}
+
+          {mode === "demand" && (
           <div className="rounded-lg border border-line bg-panel/90 px-3.5 py-3 backdrop-blur-sm">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
               National trajectory · MW
@@ -361,6 +518,7 @@ export function DemandMap() {
               ))}
             </ul>
           </div>
+          )}
 
           {/* click panel: 11-year series sparkline */}
           {sel && (
@@ -430,7 +588,7 @@ export function DemandMap() {
       )}
 
       {/* year slider + prominent year / national total */}
-      {demand && (
+      {demand && mode === "demand" && (
         <div className="absolute bottom-3 left-1/2 z-10 w-[340px] -translate-x-1/2 rounded-lg border border-line bg-panel/90 px-4 py-3 backdrop-blur-sm">
           <div className="flex items-baseline justify-between">
             <span className="text-lg font-semibold tabular-nums text-ink">
@@ -457,8 +615,42 @@ export function DemandMap() {
         </div>
       )}
 
+      {/* legend — shortfall variant */}
+      {mode === "shortfall" && (
+        <div className="absolute bottom-3 right-3 z-10 rounded-lg border border-line bg-panel/85 px-3 py-2.5 backdrop-blur-sm">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+            DISCO unserved · MW
+          </p>
+          <div className="mt-1.5 flex items-end gap-0">
+            {SHORT_RAMP.map((c, i) => (
+              <div key={c} className="flex flex-col items-center">
+                <span
+                  className="h-3 w-9"
+                  style={{
+                    backgroundColor: c,
+                    borderRadius:
+                      i === 0 ? "3px 0 0 3px"
+                      : i === SHORT_RAMP.length - 1 ? "0 3px 3px 0" : 0,
+                  }}
+                />
+                <span className="mt-0.5 w-9 text-center text-[8.5px] tabular-nums text-faint">
+                  {i === 0
+                    ? "0"
+                    : i < SHORT_RAMP.length - 1
+                    ? `≤${SHORT_BREAKS[i]}`
+                    : `>${SHORT_BREAKS[SHORT_BREAKS.length - 1]}`}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1 text-[9px] text-faint">
+            FY25 evening peak · DISCO balance on districts · modelled
+          </p>
+        </div>
+      )}
+
       {/* legend */}
-      {legendLabels.length > 0 && (
+      {mode === "demand" && legendLabels.length > 0 && (
         <div className="absolute bottom-3 right-3 z-10 rounded-lg border border-line bg-panel/85 px-3 py-2.5 backdrop-blur-sm">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
             District demand · MW
