@@ -7,16 +7,16 @@ import { Loader2, Pause, Play } from "lucide-react";
 
 /* Forecast view — two tabs:
 
-   1. "Peak-day simulator" (primary): the LAG-FREE quantile model
-      (weather + calendar, no demand history) generates a 24-hour national
-      demand profile for a user-defined hypothetical day, split across
-      DISCOs by the measured hourly shapes and balanced against each
-      DISCO's available supply (with a real solar diurnal curve). A play
-      control animates the district map through the day. Scenario
-      simulation — NOT a forecast of any specific date.
+   1. "Peak-day simulator" (primary): the measured FY25 national hourly
+      shape (midday trough, 23:00 peak) scaled by the lag-free model's
+      evening response for a user-defined day (temperature, month, day
+      type). Hourly pool-rule balance across DISCOs with a real solar
+      diurnal curve; shortfall allocated to districts by demand share
+      (modelled). A play control animates the district map through the
+      day. Scenario simulation, NOT a forecast of any specific date.
 
    2. "Model performance": the lag-heavy forecaster's held-out test
-      evaluation (Sep–Nov 2024) — the accuracy demonstration. */
+      evaluation (Sep–Nov 2024), the accuracy demonstration. */
 
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const PK_BOUNDS: [[number, number], [number, number]] = [
@@ -24,44 +24,81 @@ const PK_BOUNDS: [[number, number], [number, number]] = [
   [77.6, 37.2],
 ];
 
-/* Shortfall ramp — same buckets as the Demand view's shortfall mode. */
+/* Shortfall ramp (shared hues with the Demand view); district-level
+   buckets, since allocated district numbers run smaller than DISCO ones. */
 const SHORT_RAMP = ["#EEF0ED", "#F6DFC8", "#EFAE82", "#DE6B44", "#B23A2E"];
-const SHORT_BREAKS = [0, 100, 300, 450];
-function shortCls(mw: number): number {
-  if (mw <= 0) return 0;
-  for (let i = 1; i < SHORT_BREAKS.length; i++)
-    if (mw <= SHORT_BREAKS[i]) return i;
+const DIST_BREAKS = [0, 25, 75, 200];
+function distCls(mw: number): number {
+  if (mw <= 0.5) return 0;
+  for (let i = 1; i < DIST_BREAKS.length; i++)
+    if (mw <= DIST_BREAKS[i]) return i;
   return SHORT_RAMP.length - 1;
 }
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/* Evening (demand-weighted) reference temps: 33°C = measured FY25 base. */
 const PRESETS = [
-  { label: "Typical summer evening", t: 38, m: 6, wk: 0 },
-  { label: "Heatwave", t: 44, m: 6, wk: 0 },
-  { label: "Extreme heatwave", t: 48, m: 6, wk: 0 },
+  { label: "Typical summer evening", t: 33, m: 6, wk: 0 },
+  { label: "Heatwave", t: 41, m: 6, wk: 0 },
+  { label: "Extreme heatwave", t: 47, m: 6, wk: 0 },
 ] as const;
 
 interface DaySim {
   label: string;
   base_mw: number;
+  s_nat: number[]; // measured FY25 national shape, 23:00 peak = 1
   temps: number[];
   months: number[];
   amp_c: number;
   diurnal_w: number[];
+  h_ref: number;
   solar_cf: number[];
   handoff_c: number;
   slope_mwpc: number;
+  capability_mw: number; // national 23:00 delivered capability
+  solar_nat_mw: number;
   band_note: string;
   supply_note: string;
+  alloc_note: string;
   discos: {
     disco: string;
     w: number[];
     capability_mw: number;
     solar_cap_mw: number;
   }[];
-  profiles: Record<string, number[][]>; // key t{T}_m{M}_w{W} -> 24x[q50,lo,hi]
+  levels: Record<string, number[]>; // key t{T}_m{M}_w{W} -> [d23, lo, hi]
+}
+
+interface DistrictInfo {
+  pcode: string;
+  name: string;
+  disco: string | null;
+  baseMw: number;
+}
+
+interface DistrictDay {
+  pcode: string;
+  name: string;
+  disco: string;
+  short: number[]; // 24 modelled-allocation MW values
+  totalMwh: number;
+  hours: number;
+}
+
+interface DayResult {
+  nat: { q50: number; lo: number; hi: number }[];
+  natShort: number[];
+  districtDay: DistrictDay[];
+  byPcode: Record<string, DistrictDay>;
+  tOf: (h: number) => number;
+  peakH: number;
+  shortPeakH: number;
+  unservedMwh: number;
+  deficitHours: number;
+  affected: { disco: string; hours: number; peak: number }[];
+  topDay: DistrictDay[];
 }
 
 export function ForecastView() {
@@ -106,13 +143,10 @@ export function ForecastView() {
 
 function DaySimPanel() {
   const [sim, setSim] = useState<DaySim | null>(null);
-  const [discoOfDistrict, setDiscoOfDistrict] = useState<Record<
-    string,
-    string | null
-  > | null>(null);
+  const [districts, setDistricts] = useState<DistrictInfo[] | null>(null);
   const [error, setError] = useState(false);
 
-  const [tempC, setTempC] = useState(38);
+  const [tempC, setTempC] = useState(33);
   const [month, setMonth] = useState(6);
   const [weekend, setWeekend] = useState(false);
   const [hour, setHour] = useState(21);
@@ -120,7 +154,9 @@ function DaySimPanel() {
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const mapReadyRef = useRef(false);
+  const [mapReady, setMapReady] = useState(false);
+  const hourRef = useRef(hour);
+  const dayRef = useRef<DayResult | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -129,64 +165,106 @@ function DaySimPanel() {
     ])
       .then(([s, dd]) => {
         setSim(s);
-        setDiscoOfDistrict(
-          Object.fromEntries(
-            Object.entries(dd.districts as Record<string, { disco: string | null }>)
-              .map(([p, d]) => [p, d.disco])
-          )
+        setDistricts(
+          Object.entries(
+            dd.districts as Record<
+              string,
+              { name: string; disco: string | null; mw: number[] }
+            >
+          ).map(([pcode, d]) => ({
+            pcode,
+            name: d.name,
+            disco: d.disco,
+            baseMw: d.mw[0],
+          }))
         );
       })
       .catch(() => setError(true));
   }, []);
 
-  // 24h national profile for the selected condition, interpolating
-  // between the precomputed 2°C grid steps
-  const day = useMemo(() => {
-    if (!sim) return null;
+  // 24h day for the selected condition: measured FY25 shape x the
+  // model's evening response level (interpolated between 2°C grid steps),
+  // hourly pool-rule balance, and MODELLED district allocation.
+  const day: DayResult | null = useMemo(() => {
+    if (!sim || !districts) return null;
     const key = (t: number) => `t${t}_m${month}_w${weekend ? 1 : 0}`;
     const t0 = Math.max(
       sim.temps[0],
-      Math.min(sim.temps[sim.temps.length - 1] - 2,
-               2 * Math.floor(tempC / 2))
+      Math.min(sim.temps[sim.temps.length - 1] - 2, 2 * Math.floor(tempC / 2))
     );
-    const a = sim.profiles[key(t0)];
-    const b = sim.profiles[key(t0 + 2)] ?? a;
+    const a = sim.levels[key(t0)];
+    const b = sim.levels[key(t0 + 2)] ?? a;
     const f = Math.min(1, Math.max(0, (tempC - t0) / 2));
-    const nat = Array.from({ length: 24 }, (_, h) => ({
-      q50: a[h][0] + f * (b[h][0] - a[h][0]),
-      lo: a[h][1] + f * (b[h][1] - a[h][1]),
-      hi: a[h][2] + f * (b[h][2] - a[h][2]),
-    }));
-    const tOf = (h: number) => tempC - sim.amp_c * (1 - sim.diurnal_w[h]);
+    const lerp = (i: number) => a[i] + f * (b[i] - a[i]);
+    const d23 = lerp(0);
+    const lo23 = lerp(1);
+    const hi23 = lerp(2);
 
-    // DISCO split + hourly balance
+    const nat = sim.s_nat.map((s) => ({
+      q50: s * d23,
+      lo: s * lo23,
+      hi: s * hi23,
+    }));
+
+    // pool rule per hour: national shortfall vs national capability,
+    // shared across deficit DISCOs pro-rata to residual deficit
     const wSum = Array.from({ length: 24 }, (_, h) =>
       sim.discos.reduce((acc, d) => acc + d.w[h], 0)
     );
-    const discoShort = sim.discos.map((d) => ({
-      disco: d.disco,
-      short: Array.from({ length: 24 }, (_, h) => {
+    const natShort: number[] = [];
+    const discoShort = sim.discos.map(() => Array(24).fill(0));
+    for (let h = 0; h < 24; h++) {
+      const capNat = sim.capability_mw + sim.solar_nat_mw * sim.solar_cf[h];
+      const s = Math.max(0, nat[h].q50 - capNat);
+      natShort.push(s);
+      if (s <= 0) continue;
+      const deficits = sim.discos.map((d) => {
         const dem = nat[h].q50 * (d.w[h] / wSum[h]);
         const cap = d.capability_mw + d.solar_cap_mw * sim.solar_cf[h];
         return Math.max(0, dem - cap);
-      }),
-    }));
-    const natShort = Array.from({ length: 24 }, (_, h) =>
-      discoShort.reduce((acc, d) => acc + d.short[h], 0)
-    );
+      });
+      const defSum = deficits.reduce((x, y) => x + y, 0);
+      if (defSum <= 0) continue;
+      sim.discos.forEach((_, i) => {
+        discoShort[i][h] = (s * deficits[i]) / defSum;
+      });
+    }
 
-    // summary readouts
-    let peakH = 0;
+    // district allocation (MODELLED): DISCO shortfall split by each
+    // district's share of that DISCO's base-year demand
+    const discoIdx = Object.fromEntries(sim.discos.map((d, i) => [d.disco, i]));
+    const discoBase: Record<string, number> = {};
+    for (const d of districts) {
+      if (d.disco && d.baseMw > 0)
+        discoBase[d.disco] = (discoBase[d.disco] ?? 0) + d.baseMw;
+    }
+    const districtDay: DistrictDay[] = districts
+      .filter((d) => d.disco && d.baseMw > 0 && discoIdx[d.disco!] != null)
+      .map((d) => {
+        const share = d.baseMw / discoBase[d.disco!];
+        const short = discoShort[discoIdx[d.disco!]].map((v) => v * share);
+        const totalMwh = short.reduce((x, y) => x + y, 0);
+        return {
+          pcode: d.pcode,
+          name: d.name,
+          disco: d.disco!,
+          short,
+          totalMwh,
+          hours: short.filter((v) => v > 0.5).length,
+        };
+      });
+
     let shortPeakH = 0;
+    let peakH = 0;
     for (let h = 0; h < 24; h++) {
       if (nat[h].q50 > nat[peakH].q50) peakH = h;
       if (natShort[h] > natShort[shortPeakH]) shortPeakH = h;
     }
-    const affected = discoShort
-      .map((d) => ({
+    const affected = sim.discos
+      .map((d, i) => ({
         disco: d.disco,
-        hours: d.short.filter((v) => v > 0.5).length,
-        peak: Math.max(...d.short),
+        hours: discoShort[i].filter((v) => v > 0.5).length,
+        peak: Math.max(...discoShort[i]),
       }))
       .filter((d) => d.hours > 0)
       .sort((x, y) => y.peak - x.peak);
@@ -194,17 +272,35 @@ function DaySimPanel() {
     return {
       nat,
       natShort,
-      discoShort,
-      tOf,
+      districtDay,
+      byPcode: Object.fromEntries(districtDay.map((d) => [d.pcode, d])),
+      tOf: (h: number) =>
+        tempC + sim.amp_c * (sim.diurnal_w[h] - sim.diurnal_w[sim.h_ref]),
       peakH,
       shortPeakH,
-      unservedMwh: natShort.reduce((a2, v) => a2 + v, 0),
+      unservedMwh: natShort.reduce((x, y) => x + y, 0),
       deficitHours: natShort.filter((v) => v > 0.5).length,
       affected,
+      topDay: [...districtDay]
+        .sort((x, y) => y.totalMwh - x.totalMwh)
+        .slice(0, 10)
+        .filter((d) => d.totalMwh > 0.5),
     };
-  }, [sim, tempC, month, weekend]);
+  }, [sim, districts, tempC, month, weekend]);
+  dayRef.current = day;
+  hourRef.current = hour;
 
-  // map init
+  const topNow = useMemo(() => {
+    if (!day) return [];
+    return [...day.districtDay]
+      .sort((x, y) => y.short[hour] - x.short[hour])
+      .slice(0, 10)
+      .filter((d) => d.short[hour] > 0.5);
+  }, [day, hour]);
+
+  // map init — the container is ALWAYS mounted (the earlier version
+  // returned a loading stub without the map div, so the map never
+  // initialized and the pane stayed blank)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = new maplibregl.Map({
@@ -221,12 +317,14 @@ function DaySimPanel() {
       "bottom-left"
     );
     map.on("load", async () => {
-      const [districts, provinces, mask] = await Promise.all([
+      map.resize(); // guard against a hidden/0-size container at init
+      requestAnimationFrame(() => map.resize());
+      const [geo, provinces, mask] = await Promise.all([
         fetch("/data/pk_districts_simplified.geojson").then((r) => r.json()),
         fetch("/data/provinces.geojson").then((r) => r.json()),
         fetch("/data/pk_mask.geojson").then((r) => r.json()),
       ]);
-      map.addSource("districts", { type: "geojson", data: districts });
+      map.addSource("districts", { type: "geojson", data: geo });
       map.addSource("provinces", { type: "geojson", data: provinces });
       map.addSource("pk-mask", { type: "geojson", data: mask });
       map.addLayer({
@@ -262,31 +360,57 @@ function DaySimPanel() {
         source: "provinces",
         paint: { "line-color": "#8A8275", "line-opacity": 0.5, "line-width": 1 },
       });
-      mapReadyRef.current = true;
+
+      // hover: this district's MW short at the current hour + hours in
+      // deficit so far in the animation
+      const popup = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        maxWidth: "250px",
+      });
+      map.on("mousemove", "district-fill", (e) => {
+        const f = e.features?.[0];
+        const d = dayRef.current?.byPcode[String(f?.properties?.adm2_pcode)];
+        if (!f) return;
+        const h = hourRef.current;
+        const soFar = d
+          ? d.short.slice(0, h + 1).filter((v) => v > 0.5).length
+          : 0;
+        popup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            d
+              ? `<strong>${d.name}</strong> · ${d.disco}<br/>` +
+                  `${Math.round(d.short[h]).toLocaleString()} MW short at ` +
+                  `${String(h).padStart(2, "0")}:00` +
+                  `<br/>${soFar} h in deficit so far today` +
+                  `<br/><em>modelled allocation of the DISCO shortfall</em>`
+              : `<strong>${String(
+                  f.properties?.adm2_name ?? "district"
+                )}</strong><br/>no allocated demand`
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "district-fill", () => popup.remove());
+      setMapReady(true);
     });
     return () => {
       map.remove();
       mapRef.current = null;
-      mapReadyRef.current = false;
     };
   }, []);
 
-  // recolor districts for the current hour
+  // recolor districts for the current hour (district-level values)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReadyRef.current || !day || !discoOfDistrict) return;
-    if (!map.getLayer("district-fill")) return;
-    const shortOf = Object.fromEntries(
-      day.discoShort.map((d) => [d.disco, d.short[hour]])
-    );
+    if (!map || !mapReady || !day || !map.getLayer("district-fill")) return;
     const expr: any[] = ["match", ["get", "adm2_pcode"]];
-    for (const [pcode, disco] of Object.entries(discoOfDistrict)) {
-      const u = disco ? shortOf[disco] ?? 0 : 0;
-      expr.push(pcode, SHORT_RAMP[shortCls(u)]);
+    for (const d of day.districtDay) {
+      expr.push(d.pcode, SHORT_RAMP[distCls(d.short[hour])]);
     }
     expr.push(SHORT_RAMP[0]);
     map.setPaintProperty("district-fill", "fill-color", expr as any);
-  }, [day, hour, discoOfDistrict]);
+  }, [day, hour, mapReady]);
 
   // play control
   useEffect(() => {
@@ -297,30 +421,23 @@ function DaySimPanel() {
 
   if (error)
     return (
-      <p className="mt-6 text-sm text-muted">
-        Simulator data failed to load.
-      </p>
-    );
-  if (!sim || !day)
-    return (
-      <div className="mt-10 flex items-center gap-2 text-sm text-muted">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading simulator…
-      </div>
+      <p className="mt-6 text-sm text-muted">Simulator data failed to load.</p>
     );
 
-  const tNow = day.tOf(hour);
-  const extrapNow = tNow > sim.handoff_c;
+  const extrap = sim ? tempC > sim.handoff_c : false;
 
   return (
     <div className="mt-3">
       <p className="max-w-[72ch] text-xs leading-relaxed text-muted">
-        Define a hypothetical day and watch the model play it out: the
-        lag-free quantile model (weather + calendar only) generates the
-        24-hour national profile, split across DISCOs by their measured
-        hourly shapes and balanced against each DISCO&apos;s available
-        supply — solar follows the real diurnal curve, so shortfall
-        appears at sunset and peaks in the evening. Scenario simulation,
-        not a forecast of a specific date; derived throughout.
+        Define a hypothetical day and watch it play out. The simulated day
+        follows the measured FY25 national hourly shape (midday trough,
+        23:00 peak); your temperature, month and day type scale the whole
+        profile through the model&apos;s evening response. Each hour the
+        pool rule balances every DISCO against available supply, with
+        solar following its real diurnal curve, so shortfall appears at
+        sunset and peaks in the evening. Scenario simulation, not a
+        forecast of a specific date; district figures are modelled
+        allocations.
       </p>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[280px_1fr]">
@@ -348,11 +465,11 @@ function DaySimPanel() {
             </div>
 
             <label className="mt-3 block text-[10px] font-semibold uppercase tracking-wider text-faint">
-              Peak temperature ·{" "}
+              Evening temperature ·{" "}
               <span className="tabular-nums text-fg">{tempC}°C</span>
-              {tempC > sim.handoff_c + sim.amp_c * 0 && tempC > 33 && (
+              {extrap && (
                 <span className="ml-1 normal-case italic text-amber-700/80">
-                  hottest hours extrapolated
+                  extrapolated · 377 MW/°C
                 </span>
               )}
             </label>
@@ -368,10 +485,14 @@ function DaySimPanel() {
                 step={1}
                 value={tempC}
                 onChange={(e) => setTempC(Number(e.target.value))}
-                aria-label="Peak temperature"
+                aria-label="Evening temperature (demand-weighted)"
                 className="relative w-full accent-amber-600"
               />
             </div>
+            <p className="mt-0.5 text-[9px] tabular-nums text-faint">
+              33°C = measured FY25 evening reference · afternoon runs
+              ~4.5°C hotter on the display curve
+            </p>
 
             <div className="mt-2 grid grid-cols-2 gap-2">
               <div>
@@ -383,7 +504,7 @@ function DaySimPanel() {
                   onChange={(e) => setMonth(Number(e.target.value))}
                   className="mt-1 w-full rounded-md border border-line bg-elevated px-2 py-1 text-xs text-fg"
                 >
-                  {sim.months.map((m) => (
+                  {(sim?.months ?? [6]).map((m) => (
                     <option key={m} value={m}>
                       {MONTH_NAMES[m - 1]}
                     </option>
@@ -414,93 +535,151 @@ function DaySimPanel() {
           </div>
 
           {/* summary readouts */}
-          <div className="rounded-lg border border-line bg-panel/60 p-3 text-xs">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
-              Simulated day
-            </p>
-            <dl className="mt-1.5 space-y-1 tabular-nums">
-              <div className="flex justify-between">
-                <dt className="text-muted">Peak demand</dt>
-                <dd className="text-fg">
-                  {Math.round(day.nat[day.peakH].q50).toLocaleString()} MW ·{" "}
-                  {String(day.peakH).padStart(2, "0")}:00
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted">Peak shortfall</dt>
-                <dd
-                  className={
-                    day.natShort[day.shortPeakH] > 0
-                      ? "font-semibold text-[#B23A2E]"
-                      : "text-fg"
-                  }
-                >
-                  {day.natShort[day.shortPeakH] > 0
-                    ? `${Math.round(
-                        day.natShort[day.shortPeakH]
-                      ).toLocaleString()} MW · ${String(
-                        day.shortPeakH
-                      ).padStart(2, "0")}:00`
-                    : "none"}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted">Unserved energy</dt>
-                <dd className="text-fg">
-                  {Math.round(day.unservedMwh).toLocaleString()} MWh
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted">Hours in deficit</dt>
-                <dd className="text-fg">{day.deficitHours} / 24</dd>
-              </div>
-            </dl>
-            {day.affected.length > 0 && (
-              <>
-                <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
-                  DISCOs affected
-                </p>
-                <ul className="mt-1 space-y-0.5 tabular-nums">
-                  {day.affected.map((d) => (
-                    <li key={d.disco} className="flex justify-between">
-                      <span className="text-fg">{d.disco}</span>
-                      <span className="text-muted">
-                        {d.hours} h · peak{" "}
-                        {Math.round(d.peak).toLocaleString()} MW
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
+          {day && (
+            <div className="rounded-lg border border-line bg-panel/60 p-3 text-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+                Simulated day
+              </p>
+              <dl className="mt-1.5 space-y-1 tabular-nums">
+                <div className="flex justify-between">
+                  <dt className="text-muted">Peak demand</dt>
+                  <dd className="text-fg">
+                    {Math.round(day.nat[day.peakH].q50).toLocaleString()} MW ·{" "}
+                    {String(day.peakH).padStart(2, "0")}:00
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">Peak shortfall</dt>
+                  <dd
+                    className={
+                      day.natShort[day.shortPeakH] > 0
+                        ? "font-semibold text-[#B23A2E]"
+                        : "text-fg"
+                    }
+                  >
+                    {day.natShort[day.shortPeakH] > 0
+                      ? `${Math.round(
+                          day.natShort[day.shortPeakH]
+                        ).toLocaleString()} MW · ${String(
+                          day.shortPeakH
+                        ).padStart(2, "0")}:00`
+                      : "none"}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">Unserved energy</dt>
+                  <dd className="text-fg">
+                    {Math.round(day.unservedMwh).toLocaleString()} MWh
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">Hours in deficit</dt>
+                  <dd className="text-fg">{day.deficitHours} / 24</dd>
+                </div>
+              </dl>
+              {day.affected.length > 0 && (
+                <>
+                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
+                    DISCOs affected
+                  </p>
+                  <ul className="mt-1 space-y-0.5 tabular-nums">
+                    {day.affected.map((d) => (
+                      <li key={d.disco} className="flex justify-between">
+                        <span className="text-fg">{d.disco}</span>
+                        <span className="text-muted">
+                          {d.hours} h · peak{" "}
+                          {Math.round(d.peak).toLocaleString()} MW
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* top districts across the whole day */}
+          {day && day.topDay.length > 0 && (
+            <div className="rounded-lg border border-line bg-panel/60 p-3 text-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+                Hardest-hit districts · full day
+              </p>
+              <ul className="mt-1 space-y-0.5 tabular-nums">
+                {day.topDay.map((d, i) => (
+                  <li key={d.pcode} className="flex justify-between gap-2">
+                    <span className="truncate text-fg">
+                      {i + 1}. {d.name}
+                      <span className="text-faint"> · {d.disco}</span>
+                    </span>
+                    <span className="whitespace-nowrap text-muted">
+                      {Math.round(d.totalMwh).toLocaleString()} MWh · {d.hours} h
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[9px] leading-snug text-faint">
+                Modelled allocation: DISCO shortfall split by district
+                demand share.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* map + hour controls + curves */}
         <div className="space-y-2">
           <div className="relative h-[380px] overflow-hidden rounded-lg border border-line">
             <div ref={containerRef} className="h-full w-full" />
-            <div className="absolute left-2 top-2 z-10 rounded-md border border-line bg-panel/90 px-2.5 py-1.5 backdrop-blur-sm">
-              <span className="font-display text-lg font-semibold tabular-nums text-ink">
-                {String(hour).padStart(2, "0")}:00
-              </span>
-              <span className="ml-2 text-[11px] tabular-nums text-muted">
-                {tNow.toFixed(1)}°C
-                {extrapNow && (
-                  <span className="italic text-amber-700/80"> · extrapolated</span>
-                )}
-              </span>
-              <div className="mt-0.5 text-[11px] tabular-nums text-muted">
-                {Math.round(day.nat[hour].q50).toLocaleString()} MW demand ·{" "}
-                <span
-                  className={
-                    day.natShort[hour] > 0 ? "font-semibold text-[#B23A2E]" : ""
-                  }
-                >
-                  {Math.round(day.natShort[hour]).toLocaleString()} MW short
+            {(!sim || !day) && !error && (
+              <div className="absolute inset-0 z-20 grid place-items-center bg-panel/50">
+                <span className="flex items-center gap-2 text-sm text-muted">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading simulator…
                 </span>
               </div>
-            </div>
+            )}
+            {day && (
+              <div className="absolute left-2 top-2 z-10 rounded-md border border-line bg-panel/90 px-2.5 py-1.5 backdrop-blur-sm">
+                <span className="font-display text-lg font-semibold tabular-nums text-ink">
+                  {String(hour).padStart(2, "0")}:00
+                </span>
+                <span className="ml-2 text-[11px] tabular-nums text-muted">
+                  {day.tOf(hour).toFixed(1)}°C
+                </span>
+                <div className="mt-0.5 text-[11px] tabular-nums text-muted">
+                  {Math.round(day.nat[hour].q50).toLocaleString()} MW demand ·{" "}
+                  <span
+                    className={
+                      day.natShort[hour] > 0
+                        ? "font-semibold text-[#B23A2E]"
+                        : ""
+                    }
+                  >
+                    {Math.round(day.natShort[hour]).toLocaleString()} MW short
+                  </span>
+                </div>
+              </div>
+            )}
+            {/* live top-10 districts at the current hour */}
+            {topNow.length > 0 && (
+              <div className="absolute right-2 top-2 z-10 w-[200px] rounded-md border border-line bg-panel/90 px-2.5 py-2 backdrop-blur-sm">
+                <p className="text-[9px] font-semibold uppercase tracking-wider text-faint">
+                  Districts short · {String(hour).padStart(2, "0")}:00
+                </p>
+                <ul className="mt-1 space-y-0.5 text-[10px] tabular-nums">
+                  {topNow.map((d) => (
+                    <li key={d.pcode} className="flex justify-between gap-2">
+                      <span className="truncate text-ink">
+                        {d.name}
+                        <span className="text-faint"> · {d.disco}</span>
+                      </span>
+                      <span className="whitespace-nowrap text-muted">
+                        {Math.round(d.short[hour]).toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {/* legend */}
             <div className="absolute bottom-2 right-2 z-10 rounded-md border border-line bg-panel/85 px-2 py-1.5 text-[9px] text-faint backdrop-blur-sm">
               <div className="flex items-end gap-0">
@@ -511,13 +690,13 @@ function DaySimPanel() {
                       {i === 0
                         ? "0"
                         : i < SHORT_RAMP.length - 1
-                        ? `≤${SHORT_BREAKS[i]}`
-                        : `>${SHORT_BREAKS[SHORT_BREAKS.length - 1]}`}
+                        ? `≤${DIST_BREAKS[i]}`
+                        : `>${DIST_BREAKS[DIST_BREAKS.length - 1]}`}
                     </span>
                   </div>
                 ))}
               </div>
-              <p className="mt-0.5">DISCO unserved MW · on districts</p>
+              <p className="mt-0.5">district unserved MW · modelled</p>
             </div>
           </div>
 
@@ -549,10 +728,14 @@ function DaySimPanel() {
             </span>
           </div>
 
-          <DayCurves sim={sim} day={day} hour={hour} onPick={setHour} />
-          <p className="text-[9px] leading-snug text-faint">
-            {sim.band_note}. {sim.supply_note}
-          </p>
+          {sim && day && (
+            <>
+              <DayCurves day={day} hour={hour} onPick={setHour} />
+              <p className="text-[9px] leading-snug text-faint">
+                {sim.band_note}. {sim.supply_note} {sim.alloc_note}.
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -561,13 +744,11 @@ function DaySimPanel() {
 
 /* demand (with band) + shortfall curves across the 24 hours */
 function DayCurves({
-  sim,
   day,
   hour,
   onPick,
 }: {
-  sim: DaySim;
-  day: NonNullable<ReturnType<typeof useDayType>>;
+  day: DayResult;
   hour: number;
   onPick: (h: number) => void;
 }) {
@@ -583,7 +764,6 @@ function DayCurves({
     lo = Math.min(lo, day.nat[h].lo);
     hi = Math.max(hi, day.nat[h].hi);
   }
-  lo = Math.min(lo, 0 + lo * 0); // keep demand scale; shortfall has own scale
   const span = hi - lo || 1;
   const x = (h: number) => PADL + (h / 23) * (W - PADL - PADR);
   const y = (v: number) => PADT + (1 - (v - lo) / span) * (H - PADT - PADB);
@@ -618,20 +798,6 @@ function DayCurves({
       role="img"
       aria-label="Simulated demand and shortfall across the day"
     >
-      {/* extrapolated-hour ticks along the base */}
-      {Array.from({ length: 24 }, (_, h) =>
-        day.tOf(h) > sim.handoff_c ? (
-          <rect
-            key={h}
-            x={x(h) - 1.5}
-            y={H - PADB + 3}
-            width={3}
-            height={3}
-            fill="#B45309"
-            opacity={0.5}
-          />
-        ) : null
-      )}
       <path d={band} fill="#D25920" fillOpacity={0.12} />
       <path d={shortArea} fill="#B23A2E" fillOpacity={0.28} />
       <path
@@ -640,7 +806,6 @@ function DayCurves({
         stroke="#D25920"
         strokeWidth={1.4}
       />
-      {/* current hour marker */}
       <line
         x1={x(hour)}
         x2={x(hour)}
@@ -674,7 +839,6 @@ function DayCurves({
           {(v / 1000).toFixed(0)}k
         </text>
       ))}
-      {/* invisible hit strips for scrubbing by click */}
       {Array.from({ length: 24 }, (_, h) => (
         <rect
           key={h}
@@ -689,21 +853,6 @@ function DayCurves({
       ))}
     </svg>
   );
-}
-
-/* helper only for typing DayCurves' `day` prop */
-function useDayType() {
-  return null as null | {
-    nat: { q50: number; lo: number; hi: number }[];
-    natShort: number[];
-    discoShort: { disco: string; short: number[] }[];
-    tOf: (h: number) => number;
-    peakH: number;
-    shortPeakH: number;
-    unservedMwh: number;
-    deficitHours: number;
-    affected: { disco: string; hours: number; peak: number }[];
-  };
 }
 
 /* ── Model performance (the lag-heavy forecaster's held-out backtest) ── */

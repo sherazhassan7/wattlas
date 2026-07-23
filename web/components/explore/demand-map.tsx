@@ -103,12 +103,14 @@ function sweepAt(sweep: Sweep, T: number) {
   };
 }
 
-/* Shortfall ramp (FY25 evening 23:00, DISCO-resolution balance). */
+/* Shortfall ramp (FY25 evening 23:00). District-level buckets: each
+   DISCO's unserved MW is allocated across its districts by base-year
+   demand share (MODELLED allocation, labelled). */
 const SHORT_RAMP = ["#EEF0ED", "#F6DFC8", "#EFAE82", "#DE6B44", "#B23A2E"];
-const SHORT_BREAKS = [0, 100, 300, 450]; // MW unserved (DISCO)
+const SHORT_BREAKS = [0, 25, 75, 200]; // MW unserved (district, allocated)
 
 function shortCls(mw: number): number {
-  if (mw <= 0) return 0;
+  if (mw <= 0.5) return 0;
   for (let i = 1; i < SHORT_BREAKS.length; i++)
     if (mw <= SHORT_BREAKS[i]) return i;
   return SHORT_RAMP.length - 1;
@@ -116,12 +118,11 @@ function shortCls(mw: number): number {
 
 function shortfallExpr(
   demand: DistrictDemand,
-  unservedByDisco: Record<string, number>
+  byDistrict: Record<string, number>
 ): any[] {
   const expr: any[] = ["match", ["get", "adm2_pcode"]];
-  for (const [pcode, d] of Object.entries(demand.districts)) {
-    const u = d.disco != null ? unservedByDisco[d.disco] ?? 0 : 0;
-    expr.push(pcode, SHORT_RAMP[shortCls(u)]);
+  for (const pcode of Object.keys(demand.districts)) {
+    expr.push(pcode, SHORT_RAMP[shortCls(byDistrict[pcode] ?? 0)]);
   }
   expr.push(SHORT_RAMP[0]);
   return expr;
@@ -156,9 +157,11 @@ export function DemandMap() {
   // applied uniformly across DISCOs against their fixed base capability
   const [sweep, setSweep] = useState<Sweep | null>(null);
   const [tempC, setTempC] = useState(33);
-  const shortRef = useRef<{ tempC: number; byDisco: Record<string, number> }>(
-    { tempC: 33, byDisco: {} }
-  );
+  const shortRef = useRef<{
+    tempC: number;
+    byDisco: Record<string, number>;
+    byDistrict: Record<string, number>;
+  }>({ tempC: 33, byDisco: {}, byDistrict: {} });
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -289,16 +292,20 @@ export function DemandMap() {
           map.getCanvas().style.cursor = "pointer";
           if (modeRef.current === "shortfall") {
             const cur = shortRef.current;
-            const u = d.disco != null ? cur.byDisco[d.disco] : undefined;
+            const pcode = String(f.properties?.adm2_pcode);
+            const uDist = cur.byDistrict[pcode];
+            const uDisco = d.disco != null ? cur.byDisco[d.disco] : undefined;
             popup
               .setLngLat(e.lngLat)
               .setHTML(
                 `<strong>${d.name}</strong> · ${d.adm1}<br/>` +
-                  (u != null && d.disco
-                    ? `${d.disco}: ${Math.round(u).toLocaleString()} MW ` +
-                      `unserved at ${cur.tempC.toFixed(1)}°C ` +
-                      `(FY25 evening peak)` +
-                      `<br/><em>DISCO-level balance shown on its districts</em>`
+                  (uDist != null && d.disco
+                    ? `${Math.round(uDist).toLocaleString()} MW unserved ` +
+                      `here at ${cur.tempC.toFixed(1)}°C (FY25 evening peak)` +
+                      `<br/>${d.disco} total: ${Math.round(
+                        uDisco ?? 0
+                      ).toLocaleString()} MW` +
+                      `<br/><em>modelled allocation by district demand share</em>`
                     : "no DISCO mapping — outside the balance")
               )
               .addTo(map);
@@ -369,31 +376,63 @@ export function DemandMap() {
         shortfall_mw: Math.max(0, demandT - capability),
       };
     });
+    const byDisco = Object.fromEntries(
+      rows.map((r) => [r.disco, r.shortfall_mw])
+    );
+    // MODELLED allocation: each DISCO's shortfall split across its
+    // districts by base-year demand share
+    const byDistrict: Record<string, number> = {};
+    const topDistricts: {
+      pcode: string;
+      name: string;
+      disco: string;
+      mw: number;
+    }[] = [];
+    if (demand) {
+      const discoBase: Record<string, number> = {};
+      for (const d of Object.values(demand.districts)) {
+        if (d.disco && d.mw[0] > 0)
+          discoBase[d.disco] = (discoBase[d.disco] ?? 0) + d.mw[0];
+      }
+      for (const [pcode, d] of Object.entries(demand.districts)) {
+        if (!d.disco || d.mw[0] <= 0) continue;
+        const u = (byDisco[d.disco] ?? 0) * (d.mw[0] / discoBase[d.disco]);
+        byDistrict[pcode] = u;
+        if (u > 0.5)
+          topDistricts.push({ pcode, name: d.name, disco: d.disco, mw: u });
+      }
+      topDistricts.sort((a, b) => b.mw - a.mw);
+    }
     return {
       rows,
-      byDisco: Object.fromEntries(
-        rows.map((r) => [r.disco, r.shortfall_mw])
-      ),
+      byDisco,
+      byDistrict,
+      topDistricts: topDistricts.slice(0, 10),
       nationalDemand: rows.reduce((a, r) => a + r.demand_mw, 0),
       nationalShortfall: rows.reduce((a, r) => a + r.shortfall_mw, 0),
       bandLo: s && sweep ? (s.lo / s.mw) : 1,
       bandHi: s && sweep ? (s.hi / s.mw) : 1,
       extrapolated: s?.extrapolated ?? false,
     };
-  }, [balance, sweep, tempC]);
+  }, [balance, sweep, tempC, demand]);
 
   // year slider / temp / mode switch -> recolour with transition
   useEffect(() => {
     yearRef.current = yearIdx;
     modeRef.current = mode;
-    if (heat) shortRef.current = { tempC, byDisco: heat.byDisco };
+    if (heat)
+      shortRef.current = {
+        tempC,
+        byDisco: heat.byDisco,
+        byDistrict: heat.byDistrict,
+      };
     const map = mapRef.current;
     if (!map || !demand || !map.getLayer("district-fill")) return;
     if (mode === "shortfall") {
       map.setPaintProperty(
         "district-fill",
         "fill-color",
-        shortfallExpr(demand, heat?.byDisco ?? {}) as any
+        shortfallExpr(demand, heat?.byDistrict ?? {}) as any
       );
     } else {
       map.setPaintProperty(
@@ -540,6 +579,29 @@ export function DemandMap() {
                   </li>
                 )}
               </ul>
+              {heat.topDistricts.length > 0 && (
+                <>
+                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
+                    Top districts
+                  </p>
+                  <ul className="mt-1 space-y-0.5">
+                    {heat.topDistricts.map((d, i) => (
+                      <li
+                        key={d.pcode}
+                        className="flex justify-between gap-2 text-[11px] tabular-nums"
+                      >
+                        <span className="truncate text-ink">
+                          {i + 1}. {d.name}
+                          <span className="text-faint"> · {d.disco}</span>
+                        </span>
+                        <span className="whitespace-nowrap text-muted">
+                          {Math.round(d.mw).toLocaleString()} MW
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               <p className="mt-2 text-[9px] leading-snug text-faint">
                 Zonal energy balance at DISCO resolution — national
                 temperature response applied uniformly across DISCOs
@@ -763,7 +825,7 @@ export function DemandMap() {
       {mode === "shortfall" && (
         <div className="absolute bottom-3 right-3 z-10 rounded-lg border border-line bg-panel/85 px-3 py-2.5 backdrop-blur-sm">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
-            DISCO unserved · MW
+            District unserved · MW
           </p>
           <div className="mt-1.5 flex items-end gap-0">
             {SHORT_RAMP.map((c, i) => (
@@ -788,7 +850,7 @@ export function DemandMap() {
             ))}
           </div>
           <p className="mt-1 text-[9px] text-faint">
-            FY25 evening peak · DISCO balance on districts · modelled
+            FY25 evening peak · modelled allocation by demand share
           </p>
         </div>
       )}
