@@ -37,6 +37,10 @@ const DemandMap = dynamic(
   () => import("./demand-map").then((m) => m.DemandMap),
   { ssr: false }
 );
+const ForecastView = dynamic(
+  () => import("./forecast-view").then((m) => m.ForecastView),
+  { ssr: false }
+);
 const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
   ssr: false,
   loading: () => (
@@ -96,7 +100,7 @@ export function ExploreConsole() {
   const [selected, setSelected] = useState<Selection>(null);
   // Map mode: "grid" = the network view; "demand" = district demand
   // choropleth. Switching modes swaps the map rather than stacking layers.
-  const [view, setView] = useState<"grid" | "demand">("grid");
+  const [view, setView] = useState<"grid" | "demand" | "forecast">("grid");
   // Temp slider is a kept-but-demoted prototype (awaiting the DISCO demand
   // layer); collapsed by default and lazy-mounted only when opened.
   const [showSlider, setShowSlider] = useState(false);
@@ -578,18 +582,20 @@ export function ExploreConsole() {
                 corridors={corridorData}
                 zones={zoneData}
               />
-            ) : (
+            ) : view === "demand" ? (
               <DemandMap />
+            ) : (
+              <ForecastView />
             )}
 
-            {/* view switcher — Grid | Demand */}
+            {/* view switcher — Grid | Demand | Forecast */}
             <div className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line bg-panel/85 p-0.5 backdrop-blur-sm">
-              {(["grid", "demand"] as const).map((v) => (
+              {(["grid", "demand", "forecast"] as const).map((v) => (
                 <button
                   key={v}
                   onClick={() => {
                     setView(v);
-                    if (v === "demand") setSelected(null);
+                    if (v !== "grid") setSelected(null);
                   }}
                   aria-pressed={view === v}
                   className={`rounded-full px-3 py-1 text-[11px] font-semibold capitalize transition-colors ${
@@ -598,7 +604,7 @@ export function ExploreConsole() {
                       : "text-muted hover:text-fg"
                   }`}
                 >
-                  {v === "grid" ? "Grid" : "Demand"}
+                  {v === "grid" ? "Grid" : v === "demand" ? "Demand" : "Forecast"}
                 </button>
               ))}
             </div>
@@ -607,9 +613,11 @@ export function ExploreConsole() {
               className="pointer-events-none absolute inset-0 z-[6] rounded-xl"
               style={{ boxShadow: "inset 0 0 0 1px rgba(194,65,12,0.14), inset 0 0 70px -30px rgba(194,65,12,0.55)" }}
             />
-            <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm">
-              30.40° N · 69.30° E
-            </div>
+            {view === "grid" && (
+              <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm">
+                30.40° N · 69.30° E
+              </div>
+            )}
 
             {/* Floating asset inspector — on demand only: appears when an
                 asset is clicked, ✕ or Esc closes it. Slim card over the map

@@ -70,6 +70,39 @@ interface DiscoBalance {
   discos: DiscoRow[];
 }
 
+/* Temperature sweep (slider_sweep.json): national 23:00 demand vs
+   demand-weighted temperature, anchored 29,201 MW @33°C; rows past the
+   modelled frame are linear 377 MW/°C extrapolation (mode flag). */
+interface SweepPoint {
+  t: number;
+  mw: number;
+  lo_abs: number;
+  hi_abs: number;
+  mode: string;
+}
+interface Sweep {
+  base_mw: number;
+  ref_temp_c: number;
+  slope_mwpc: number;
+  points: SweepPoint[];
+}
+
+function sweepAt(sweep: Sweep, T: number) {
+  const pts = sweep.points;
+  const clamped = Math.min(Math.max(T, pts[0].t), pts[pts.length - 1].t);
+  let i = pts.findIndex((p) => p.t >= clamped);
+  if (i <= 0) i = 1;
+  const a = pts[i - 1];
+  const b = pts[i];
+  const f = b.t === a.t ? 0 : (clamped - a.t) / (b.t - a.t);
+  return {
+    mw: a.mw + f * (b.mw - a.mw),
+    lo: a.lo_abs + f * (b.lo_abs - a.lo_abs),
+    hi: a.hi_abs + f * (b.hi_abs - a.hi_abs),
+    extrapolated: (f > 0 ? b : a).mode !== "modelled",
+  };
+}
+
 /* Shortfall ramp (FY25 evening 23:00, DISCO-resolution balance). */
 const SHORT_RAMP = ["#EEF0ED", "#F6DFC8", "#EFAE82", "#DE6B44", "#B23A2E"];
 const SHORT_BREAKS = [0, 100, 300, 450]; // MW unserved (DISCO)
@@ -119,6 +152,13 @@ export function DemandMap() {
   const modeRef = useRef(mode);
   const [balance, setBalance] = useState<DiscoBalance | null>(null);
   const balanceRef = useRef<DiscoBalance | null>(null);
+  // temperature interaction (shortfall mode): national response curve
+  // applied uniformly across DISCOs against their fixed base capability
+  const [sweep, setSweep] = useState<Sweep | null>(null);
+  const [tempC, setTempC] = useState(33);
+  const shortRef = useRef<{ tempC: number; byDisco: Record<string, number> }>(
+    { tempC: 33, byDisco: {} }
+  );
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -146,7 +186,7 @@ export function DemandMap() {
 
     map.on("load", async () => {
       try {
-        const [districts, dem, provinces, mask, corridors, bal] =
+        const [districts, dem, provinces, mask, corridors, bal, sw] =
           await Promise.all([
             fetch("/data/pk_districts_simplified.geojson").then((r) =>
               r.json()
@@ -160,10 +200,14 @@ export function DemandMap() {
             fetch("/data/disco_balance.json")
               .then((r) => r.json() as Promise<DiscoBalance>)
               .catch(() => null),
+            fetch("/data/slider_sweep.json")
+              .then((r) => r.json() as Promise<Sweep>)
+              .catch(() => null),
           ]);
         setDemand(dem);
         setBalance(bal);
         balanceRef.current = bal;
+        setSweep(sw);
 
         map.addSource("districts", { type: "geojson", data: districts });
         map.addSource("provinces", { type: "geojson", data: provinces });
@@ -244,17 +288,16 @@ export function DemandMap() {
           if (!d) return;
           map.getCanvas().style.cursor = "pointer";
           if (modeRef.current === "shortfall") {
-            const row = d.disco
-              ? balanceRef.current?.discos.find((x) => x.disco === d.disco)
-              : null;
+            const cur = shortRef.current;
+            const u = d.disco != null ? cur.byDisco[d.disco] : undefined;
             popup
               .setLngLat(e.lngLat)
               .setHTML(
                 `<strong>${d.name}</strong> · ${d.adm1}<br/>` +
-                  (row
-                    ? `${row.disco}: ${Math.round(
-                        row.unserved_mw
-                      ).toLocaleString()} MW unserved at the FY25 evening peak` +
+                  (u != null && d.disco
+                    ? `${d.disco}: ${Math.round(u).toLocaleString()} MW ` +
+                      `unserved at ${cur.tempC.toFixed(1)}°C ` +
+                      `(FY25 evening peak)` +
                       `<br/><em>DISCO-level balance shown on its districts</em>`
                     : "no DISCO mapping — outside the balance")
               )
@@ -308,20 +351,49 @@ export function DemandMap() {
     };
   }, []);
 
-  // year slider / mode switch -> recolour with transition
+  // Temperature model (shortfall mode): scale every DISCO's 23:00 demand
+  // by the national response curve (uniform scaling = assumption), hold
+  // its delivered capability at the base-case value (demand - unserved),
+  // and re-derive the shortfall. At 33°C this reproduces the base
+  // disco_balance exactly.
+  const heat = useMemo(() => {
+    if (!balance) return null;
+    const s = sweep ? sweepAt(sweep, tempC) : null;
+    const mult = s && sweep ? s.mw / sweep.base_mw : 1;
+    const rows = balance.discos.map((x) => {
+      const demandT = x.demand_2300_mw * mult;
+      const capability = x.demand_2300_mw - x.unserved_mw;
+      return {
+        disco: x.disco,
+        demand_mw: demandT,
+        shortfall_mw: Math.max(0, demandT - capability),
+      };
+    });
+    return {
+      rows,
+      byDisco: Object.fromEntries(
+        rows.map((r) => [r.disco, r.shortfall_mw])
+      ),
+      nationalDemand: rows.reduce((a, r) => a + r.demand_mw, 0),
+      nationalShortfall: rows.reduce((a, r) => a + r.shortfall_mw, 0),
+      bandLo: s && sweep ? (s.lo / s.mw) : 1,
+      bandHi: s && sweep ? (s.hi / s.mw) : 1,
+      extrapolated: s?.extrapolated ?? false,
+    };
+  }, [balance, sweep, tempC]);
+
+  // year slider / temp / mode switch -> recolour with transition
   useEffect(() => {
     yearRef.current = yearIdx;
     modeRef.current = mode;
+    if (heat) shortRef.current = { tempC, byDisco: heat.byDisco };
     const map = mapRef.current;
     if (!map || !demand || !map.getLayer("district-fill")) return;
     if (mode === "shortfall") {
-      const unserved = Object.fromEntries(
-        (balance?.discos ?? []).map((x) => [x.disco, x.unserved_mw])
-      );
       map.setPaintProperty(
         "district-fill",
         "fill-color",
-        shortfallExpr(demand, unserved) as any
+        shortfallExpr(demand, heat?.byDisco ?? {}) as any
       );
     } else {
       map.setPaintProperty(
@@ -330,7 +402,7 @@ export function DemandMap() {
         fillExpr(demand, yearIdx) as any
       );
     }
-  }, [yearIdx, demand, mode, balance]);
+  }, [yearIdx, demand, mode, heat, tempC]);
 
   // live aggregates for the selected year
   const top5 = useMemo(() => {
@@ -399,34 +471,55 @@ export function DemandMap() {
             </div>
           )}
 
-          {mode === "shortfall" && balance && (
+          {mode === "shortfall" && balance && heat && (
             <div className="rounded-lg border border-line bg-panel/90 px-3.5 py-3 backdrop-blur-sm">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
-                FY25 evening peak · 23:00
+                FY25 evening peak · 23:00 ·{" "}
+                <span className="tabular-nums">{tempC.toFixed(1)}°C</span>
+                {heat.extrapolated && (
+                  <span className="ml-1 normal-case italic text-amber-700/80">
+                    extrapolated
+                  </span>
+                )}
               </p>
               <p className="mt-1 text-xs text-muted">
-                National unserved{" "}
+                National demand{" "}
                 <span className="font-semibold tabular-nums text-ink">
-                  {Math.round(
-                    balance.integrity.national_unserved_disco_mw
-                  ).toLocaleString()}{" "}
-                  MW
-                </span>{" "}
-                of {balance.national_demand_mw.toLocaleString()} MW demand
+                  {Math.round(heat.nationalDemand).toLocaleString()} MW
+                </span>
+                {sweep && (
+                  <span className="tabular-nums text-faint">
+                    {" "}
+                    ({Math.round(
+                      heat.nationalDemand * heat.bandLo
+                    ).toLocaleString()}
+                    –
+                    {Math.round(
+                      heat.nationalDemand * heat.bandHi
+                    ).toLocaleString()}
+                    )
+                  </span>
+                )}
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                National shortfall{" "}
+                <span className="font-semibold tabular-nums text-[#B23A2E]">
+                  {Math.round(heat.nationalShortfall).toLocaleString()} MW
+                </span>
               </p>
               <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
-                DISCOs short
+                DISCOs in deficit
               </p>
               <ul className="mt-1 space-y-1">
-                {balance.discos
-                  .filter((x) => x.unserved_mw > 0)
-                  .sort((a, b) => b.unserved_mw - a.unserved_mw)
-                  .map((x) => (
+                {heat.rows
+                  .filter((x) => x.shortfall_mw > 0.5)
+                  .sort((a, b) => b.shortfall_mw - a.shortfall_mw)
+                  .map((x, _, arr) => (
                     <li key={x.disco} className="text-[11px] tabular-nums">
                       <div className="flex justify-between">
                         <span className="text-ink">{x.disco}</span>
                         <span className="text-muted">
-                          {Math.round(x.unserved_mw).toLocaleString()} MW
+                          {Math.round(x.shortfall_mw).toLocaleString()} MW
                         </span>
                       </div>
                       <div className="mt-0.5 h-1 rounded bg-line/50">
@@ -434,22 +527,26 @@ export function DemandMap() {
                           className="h-1 rounded bg-[#B23A2E]"
                           style={{
                             width: `${
-                              (x.unserved_mw /
-                                Math.max(
-                                  ...balance.discos.map((y) => y.unserved_mw)
-                                )) *
-                              100
+                              (x.shortfall_mw / arr[0].shortfall_mw) * 100
                             }%`,
                           }}
                         />
                       </div>
                     </li>
                   ))}
+                {heat.rows.every((x) => x.shortfall_mw <= 0.5) && (
+                  <li className="text-[11px] text-muted">
+                    none at this temperature
+                  </li>
+                )}
               </ul>
               <p className="mt-2 text-[9px] leading-snug text-faint">
-                Zonal energy balance at DISCO resolution — province engine
-                result shared across deficit DISCOs; intra-province
-                transfer unconstrained (assumption). Not power flow.
+                Zonal energy balance at DISCO resolution — national
+                temperature response applied uniformly across DISCOs
+                (assumption) against each DISCO&apos;s base-case delivered
+                capability; province engine shares unserved across deficit
+                DISCOs; intra-province transfer unconstrained (assumption).
+                Not power flow.
               </p>
             </div>
           )}
@@ -584,6 +681,53 @@ export function DemandMap() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* temperature slider (shortfall mode): drag the heat up, watch
+          regions fall short. 33°C = measured FY25 evening reference;
+          past 33°C the curve is linear 377 MW/°C (extrapolated regime,
+          amber-tinted track segment + italic tag, band widens). */}
+      {demand && mode === "shortfall" && balance && sweep && heat && (
+        <div className="absolute bottom-3 left-1/2 z-10 w-[360px] -translate-x-1/2 rounded-lg border border-line bg-panel/90 px-4 py-3 backdrop-blur-sm">
+          <div className="flex items-baseline justify-between">
+            <span className="text-lg font-semibold tabular-nums text-ink">
+              {tempC.toFixed(1)}°C
+              {heat.extrapolated && (
+                <span className="ml-1.5 align-middle text-[10px] font-normal italic text-amber-700/80">
+                  extrapolated · 377 MW/°C
+                </span>
+              )}
+            </span>
+            <span className="text-sm tabular-nums text-muted">
+              {Math.round(heat.nationalShortfall).toLocaleString()} MW short
+            </span>
+          </div>
+          <div className="relative mt-2">
+            {/* extrapolated regime cue on the track (33°C -> 48°C) */}
+            <div
+              className="pointer-events-none absolute top-1/2 h-1 -translate-y-1/2 rounded-r bg-amber-600/25"
+              style={{
+                left: `${((33 - 20) / (48 - 20)) * 100}%`,
+                right: 0,
+              }}
+            />
+            <input
+              type="range"
+              min={20}
+              max={48}
+              step={0.5}
+              value={tempC}
+              onChange={(e) => setTempC(Number(e.target.value))}
+              aria-label="Temperature (demand-weighted national)"
+              className="relative w-full accent-amber-600"
+            />
+          </div>
+          <div className="mt-0.5 flex justify-between text-[9px] tabular-nums text-faint">
+            <span>20°C</span>
+            <span>33°C · measured reference</span>
+            <span>48°C</span>
+          </div>
         </div>
       )}
 
