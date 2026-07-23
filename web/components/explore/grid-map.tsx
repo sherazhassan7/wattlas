@@ -291,9 +291,17 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     // neutral slate base so the red/green balance shading can't collide
     // with the heat ramp — the popup/inspector still carry the numbers.
     if (layersRef.current.demand) {
-      map.setPaintProperty(
-        "province-fill", "fill-color", "rgba(100,116,139,0.09)"
-      );
+      // Muted but DIFFERENTIATED neutral tints per province, so the
+      // country still reads as regions under the demand field.
+      map.setPaintProperty("province-fill", "fill-color", [
+        "match", ["get", "zone"],
+        "Punjab", "rgba(148,140,126,0.16)",
+        "Sindh", "rgba(122,134,150,0.16)",
+        "KPK", "rgba(128,144,131,0.16)",
+        "Balochistan", "rgba(151,137,116,0.14)",
+        "AJK/GB", "rgba(137,130,149,0.14)",
+        "rgba(128,128,128,0.10)",
+      ] as any);
       return;
     }
     const expr: any[] = ["match", ["get", "zone"]];
@@ -401,9 +409,10 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         type: "line",
         source: "provinces",
         paint: {
-          "line-color": "#8A8275",
-          "line-opacity": 0.35,
-          "line-width": 1,
+          "line-color": "#7C7568",
+          "line-opacity": 0.6,
+          "line-width": ["interpolate", ["linear"], ["zoom"],
+                         4, 1.1, 8, 1.8] as any,
         },
       });
 
@@ -436,31 +445,51 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
               "interpolate", ["linear"], ["get", "mw"],
               0, 0, 15, 0.15, 60, 0.4, 150, 0.7, 300, 1,
             ] as any,
+            // Low intensity + wide kernels: neighbouring stations merge
+            // into one smooth field (weather-map feel); the top of the
+            // ramp only appears where demand genuinely concentrates.
             "heatmap-intensity": [
               "interpolate", ["linear"], ["zoom"],
-              4, 0.7, 6, 1.1, 8, 1.7, 10, 2.4,
+              4, 0.32, 6, 0.55, 8, 0.9, 10, 1.4,
             ] as any,
             "heatmap-radius": [
               "interpolate", ["linear"], ["zoom"],
-              4, 16, 6, 30, 8, 48, 10, 72,
+              4, 34, 5, 44, 6, 58, 8, 84, 10, 116,
             ] as any,
-            // Cool-to-hot thermal ramp (indigo -> flow-blue -> cyan ->
-            // yellow -> white-hot): deliberately OFF the province red/ember
-            // palette so demand intensity can't be confused with the
-            // province balance shading underneath.
+            // Ember ramp on the neutral base, LOW END FULLY TRANSPARENT:
+            // low demand renders as nothing; only real concentration
+            // (Lahore, Karachi, Faisalabad) reaches the deep-red top.
             "heatmap-color": [
               "interpolate", ["linear"], ["heatmap-density"],
-              0, "rgba(49,54,149,0)",
-              0.15, "rgba(49,54,149,0.30)",
-              0.35, "rgba(46,144,250,0.48)",
-              0.55, "rgba(34,211,238,0.62)",
-              0.75, "rgba(250,204,21,0.78)",
-              1, "rgba(255,255,255,0.95)",
+              0, "rgba(232,161,60,0)",
+              0.3, "rgba(232,161,60,0.05)",
+              0.5, "rgba(232,161,60,0.18)",
+              0.7, "rgba(249,115,22,0.38)",
+              0.85, "rgba(224,86,32,0.56)",
+              1, "rgba(178,58,46,0.74)",
             ] as any,
             "heatmap-opacity": [
               "interpolate", ["linear"], ["zoom"],
-              4, 0.85, 9, 0.7, 11, 0.55,
+              4, 0.9, 9, 0.75, 11, 0.6,
             ] as any,
+          },
+        });
+        // Clip to Pakistan: inverse-country polygon drawn ABOVE the heat
+        // layer (MapLibre heatmaps have no native clip). Fill approximates
+        // the positron basemap tone, slightly translucent so neighbouring
+        // countries stay ghost-visible while the heat cannot bleed across
+        // the border. Doubles as a focus dim on the national outline.
+        const mask = await fetch("/data/pk_mask.geojson").then((r) =>
+          r.json()
+        );
+        map.addSource("pk-mask", { type: "geojson", data: mask });
+        map.addLayer({
+          id: "pk-mask",
+          type: "fill",
+          source: "pk-mask",
+          paint: {
+            "fill-color": "#e9eae7",
+            "fill-opacity": 0.88,
           },
         });
       } catch (e) {
