@@ -248,7 +248,6 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("corridor-n1-critical", !!cur.corridor);
     set("stations-l1", !!cur.stations);
     set("stations-l2", !!cur.stations);
-    set("stations-l3", !!cur.stations);
     set("province-fill", !!cur.provinces);
     set("province-outline", !!cur.provinces);
     set("ntdc-subs", !!cur.subs);
@@ -647,35 +646,31 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         type: "geojson",
         data: demandStations,
       });
+      // 1,334 stations >=10 MW render from national zoom as MW-scaled
+      // dots (small ones stay small rather than hidden) so the grid's
+      // density is visible; the <10 MW tail reveals from z6.5.
       const stationPaint: any = {
         "circle-color": "#4A7AA5",
-        "circle-opacity": 0.78,
+        "circle-opacity": 0.72,
         "circle-stroke-color": "#FFFFFF",
-        "circle-stroke-width": 0.7,
+        "circle-stroke-width": 0.5,
         "circle-radius": [
           "interpolate", ["linear"], ["zoom"],
           4.4, ["interpolate", ["linear"], ["get", "mw"],
-                10, 1.6, 60, 2.4, 120, 3.2, 250, 4.2],
+                5, 0.9, 20, 1.4, 60, 2.0, 120, 2.8, 250, 3.8],
           8, ["interpolate", ["linear"], ["get", "mw"],
-              10, 3, 60, 4.5, 120, 6, 250, 7.5],
+              5, 2.2, 20, 3.2, 60, 4.5, 120, 6, 250, 7.5],
         ],
       };
       map.addLayer({
         id: "stations-l1", type: "circle", source: "demand-stations",
-        filter: [">=", ["get", "mw"], 100] as any,
+        filter: [">=", ["get", "mw"], 10] as any,
         paint: stationPaint,
       });
       map.addLayer({
         id: "stations-l2", type: "circle", source: "demand-stations",
-        minzoom: 5.8,
-        filter: ["all", [">=", ["get", "mw"], 40],
-                 ["<", ["get", "mw"], 100]] as any,
-        paint: stationPaint,
-      });
-      map.addLayer({
-        id: "stations-l3", type: "circle", source: "demand-stations",
-        minzoom: 6.8,
-        filter: ["<", ["get", "mw"], 40] as any,
+        minzoom: 6.5,
+        filter: ["<", ["get", "mw"], 10] as any,
         paint: stationPaint,
       });
       const stationPopup = new maplibregl.Popup({
@@ -684,7 +679,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         maxWidth: "260px",
         className: "corridor-popup",
       });
-      for (const id of ["stations-l1", "stations-l2", "stations-l3"]) {
+      for (const id of ["stations-l1", "stations-l2"]) {
         map.on("mousemove", id, (e) => {
           const f = e.features?.[0];
           if (!f) return;

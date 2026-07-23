@@ -20,7 +20,6 @@ import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults } from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
-import { TempSlider } from "./temp-slider";
 import { InfoTip } from "./info-tip";
 import { PageCaveat } from "@/components/page-caveat";
 import {
@@ -58,7 +57,7 @@ const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
 // Map layers — plain names up front; the technical bit (voltage · source) rides
 // in `tip`. `group` buckets them; `advanced` rows hide behind a "More lines"
 // disclosure. IDs are unchanged (the map keys off them).
-const LAYER_GROUPS = ["Generation", "Analysis", "Power lines", "Stations", "Estimated"] as const;
+const LAYER_GROUPS = ["Generation", "Stations", "Analysis", "Power lines", "Estimated"] as const;
 
 const LAYERS = [
   { id: "plants",      group: "Generation",  label: "Power plants",              tip: "Every generating station, coloured by fuel · 231 plants", swatch: "#E8A13C", count: 231,   estimated: false, advanced: false },
@@ -71,8 +70,8 @@ const LAYERS = [
   { id: "ntdcPlanned", group: "Power lines", label: "Planned & under construction", tip: "New lines being built or proposed, incl. 765 kV · NTDC", swatch: "#8A4FA8", count: 70, estimated: false, advanced: false },
   { id: "osmhv",       group: "Power lines", label: "Other mapped lines",        tip: "500/220 kV from OpenStreetMap (older/overlapping records)", swatch: "#B6AE9C", count: 522,   estimated: false, advanced: true  },
   { id: "unknown",     group: "Power lines", label: "Unlabelled lines",          tip: "Voltage not tagged in the source · OpenStreetMap", swatch: "#B6AE9C", count: 1891,  estimated: false, advanced: true  },
+  { id: "stations",    group: "Stations",    label: "Demand stations",           tip: "Grid stations serving measured or modelled demand, sized by peak MW (MTLF spatial layer). Sub-10 MW stations reveal on zoom-in.", swatch: "#4A7AA5", count: 1658, estimated: true, advanced: false },
   { id: "subs",        group: "Stations",    label: "Substations",               tip: "Grid stations where voltage is stepped up/down · NTDC (named)", swatch: "#46586A", count: 128,   estimated: false, advanced: false },
-  { id: "stations",    group: "Stations",    label: "Demand stations",           tip: "Grid stations serving measured or modelled demand, sized by peak MW (MTLF spatial layer). Largest show at national zoom; zoom in for the rest.", swatch: "#4A7AA5", count: 1658, estimated: true, advanced: false },
   { id: "mv",          group: "Estimated",   label: "Estimated local wiring",    tip: "Rough guess of small local lines from satellite + population data (gridfinder). Visual only — never used in any calculation.", swatch: "#A082D2", count: 78086, estimated: true,  advanced: false },
 ];
 
@@ -91,7 +90,7 @@ const KPIS = [
   { value: "48,316", unit: "MW", label: "Total power capacity", note: "measured", tip: "Combined maximum output of every plant in the model." },
   { value: "99.5",   unit: "%",  label: "Main grid mapped",     note: "measured", tip: "Share of the national high-voltage backbone captured in the model (NTDC GIS)." },
   { value: "3,887",  unit: "",   label: "Connection points",    note: "measured", tip: "Substations / network buses represented in the model." },
-  { value: "2.13",   unit: "%",  label: "Demand-forecast error", note: "test set", tip: "How far off the demand model is on average, on data it never trained on (MAPE). Lower is better." },
+  { value: "2.85",   unit: "%",  label: "Demand-forecast error", note: "held-out test (MAPE)", tip: "Average error of the demand forecaster on three months it never trained on (Sep–Nov 2024, recomputed). On the 50 highest-demand hours it is 1.31%." },
 ];
 
 /* ── component ───────────────────────────────────────────────────────────── */
@@ -101,9 +100,6 @@ export function ExploreConsole() {
   // Map mode: "grid" = the network view; "demand" = district demand
   // choropleth. Switching modes swaps the map rather than stacking layers.
   const [view, setView] = useState<"grid" | "demand" | "forecast">("grid");
-  // Temp slider is a kept-but-demoted prototype (awaiting the DISCO demand
-  // layer); collapsed by default and lazy-mounted only when opened.
-  const [showSlider, setShowSlider] = useState(false);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
     ntdc220: true, ntdcPlanned: false, subs: true, stations: true,
@@ -156,15 +152,6 @@ export function ExploreConsole() {
   const staticZones: ZoneBalance[] | null =
     corridorStatic?.entries?.[corridorScenario]?.baseline?.zones ?? null;
   const zoneData = liveZones ?? staticZones;
-
-  // Peak available supply (national) for the temperature slider's gap line —
-  // summed from the same static peak baseline the map already uses. Derived;
-  // demand-side only (the slider never changes supply or provincial splits).
-  const peakAvailMw = (() => {
-    const zs = corridorStatic?.entries?.peak?.baseline?.zones;
-    if (!zs?.length) return null;
-    return zs.reduce((acc, z) => acc + (z.avail_mw ?? 0), 0);
-  })();
 
   const toggle = (id: string) =>
     setLayers((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -657,34 +644,6 @@ export function ExploreConsole() {
               </div>
             ))}
           </div>
-
-          {/* Temperature slider — kept as a prototype but demoted until the
-              DISCO demand layer lands: collapsed by default, lazy-mounted on
-              first open so the closed state costs nothing. */}
-          <section className="panel">
-            <button
-              type="button"
-              onClick={() => setShowSlider((v) => !v)}
-              aria-expanded={showSlider}
-              className="flex w-full items-center justify-between gap-3 rounded-xl p-4 text-left transition-colors hover:bg-elevated/60"
-            >
-              <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
-                <Thermometer className="h-4 w-4 text-amber" strokeWidth={1.75} />
-                Temperature vs evening demand
-                <span className="pill">prototype · awaiting DISCO demand layer</span>
-              </span>
-              <ChevronRight
-                className={`h-4 w-4 shrink-0 text-faint transition-transform ${
-                  showSlider ? "rotate-90" : ""
-                }`}
-              />
-            </button>
-            {showSlider && (
-              <div className="border-t border-line">
-                <TempSlider peakAvailMw={peakAvailMw} frameless />
-              </div>
-            )}
-          </section>
 
           {/* Scenario results — appears below KPI bar after a run */}
           {(result || scenarioError) && (
