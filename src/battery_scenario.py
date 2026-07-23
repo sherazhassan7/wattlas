@@ -139,12 +139,12 @@ def evening_battery_analysis(
             note=(f"charges from the engine's daytime ('average' scenario) "
                   f"surplus over an assumed {CHARGE_WINDOW_H} h midday "
                   f"window at {ROUND_TRIP_EFF:.0%} round-trip efficiency "
-                  f"(assumptions); no dispatch optimiser"),
+                  f"(assumptions), with no dispatch optimiser"),
         ),
-        label=("DERIVED — measured DISCO peaks x derived hourly shapes, "
-               "NPCC-anchored; delivered capability held at the 23:00 "
-               "engine value across the window (solar 0 all evening — "
-               "measured at the FY25 binding hours); battery dispatched "
+        label=("DERIVED: measured DISCO peaks x derived hourly shapes, "
+               "NPCC-anchored. Delivered capability held at the 23:00 "
+               "engine value across the window (solar is 0 all evening, "
+               "measured at the FY25 binding hours). Battery dispatched "
                "against the largest shortfall hours first, energy-limited. "
                "Zonal energy balance, not power flow."),
     )

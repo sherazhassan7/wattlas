@@ -46,7 +46,7 @@ export const CITIES = [
   { label: "Sialkot (Punjab)",         lat: 32.492, lon: 74.536 },
   { label: "Karachi (Sindh)",          lat: 24.861, lon: 67.010 },
   { label: "Hyderabad (Sindh)",        lat: 25.396, lon: 68.374 },
-  { label: "Jhimpir (Sindh — wind)",   lat: 25.020, lon: 68.065 },
+  { label: "Jhimpir (Sindh, wind)",   lat: 25.020, lon: 68.065 },
   { label: "Sukkur (Sindh)",           lat: 27.705, lon: 68.857 },
   { label: "Peshawar (KPK)",           lat: 34.008, lon: 71.579 },
   { label: "Abbottabad (KPK)",         lat: 34.149, lon: 73.208 },

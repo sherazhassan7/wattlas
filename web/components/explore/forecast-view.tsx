@@ -934,8 +934,8 @@ function EvalPanel() {
       <p className="mt-1 max-w-[70ch] text-xs leading-relaxed text-muted">
         The lag-heavy forecaster (recent demand + weather + calendar) on
         three months it never saw in training (Sep–Nov 2024), with the 80%
-        conformal band. Historical demonstration — the demand series ends
-        Jun-2025. The simulator tab uses the separate lag-free model.
+        conformal band. This is a historical demonstration; the demand series
+        ends Jun-2025. The simulator tab uses the separate lag-free model.
       </p>
 
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -953,7 +953,7 @@ function EvalPanel() {
         <Metric
           value={`${(data.metrics.coverage_80 * 100).toFixed(1)}%`}
           label="Band coverage"
-          note="target 80% — honest check"
+          note="target 80%, checked against reality"
         />
         <Metric
           value={`${Math.round(data.metrics.rmse_mw).toLocaleString()} MW`}

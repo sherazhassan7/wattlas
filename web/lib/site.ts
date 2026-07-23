@@ -1,12 +1,12 @@
 // Central place for shared content so pages stay consistent.
-// Stats are pulled from the project README — labelled by data type so we never
-// present derived/synthetic numbers as measured (per project accuracy rules).
+// Stats come from the data pipeline and are labelled by data type so we
+// never present derived numbers as measured (per project accuracy rules).
 
 export const SITE = {
   name: "Wattlas",
   tagline: "A working model of Pakistan's power grid.",
   description:
-    "Wattlas is a working model of Pakistan's power grid. Look at what's on the ground today, then try a change and watch what it does to supply and demand across the provinces.",
+    "Wattlas is a working model of Pakistan's power grid. Look at what's on the ground today, then try a change and watch what it does to supply and demand, from the national picture down to DISCOs and districts.",
 };
 
 export type NavLink = { href: string; label: string };
@@ -19,29 +19,18 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/contact", label: "Contact" },
 ];
 
-// Headline numbers — all sourced from the data pipeline (README).
+// The headline figure: what goes unserved at the FY25 evening peak.
+// Inlined literals so the numbers render on first paint, no fetch.
+export const HEADLINE = {
+  value: "1,673",
+  unit: "MW",
+  label: "short at the FY25 evening peak",
+  note: "modelled from measured demand and capacity · 23:00, 20-Jun-2025",
+};
+
 export const STATS = [
-  { value: "48,316", unit: "MW", label: "Installed capacity mapped", note: "measured" },
-  { value: "231", unit: "plants", label: "Generation assets located", note: "measured" },
-  { value: "3,924", unit: "lines", label: "Transmission edges modelled", note: "measured" },
-  { value: "2.13", unit: "% MAPE", label: "Demand forecast error (LSTM)", note: "test set" },
+  { value: "29,201", unit: "MW", label: "FY25 peak demand at 23:00", note: "measured" },
+  { value: "48,316", unit: "MW", label: "Generation capacity mapped", note: "measured" },
+  { value: "1,658", unit: "stations", label: "Demand stations placed", note: "measured + modelled" },
+  { value: "160", unit: "districts", label: "Demand modelled 11 years out", note: "derived" },
 ];
-
-// Scenario tools — the simulation engine your teammate is building.
-// Rendered as disabled placeholders for now.
-export const SCENARIO_TOOLS = [
-  { id: "solar", label: "Add solar farm", icon: "Sun" },
-  { id: "wind", label: "Add wind corridor", icon: "Wind" },
-  { id: "battery", label: "Add battery storage", icon: "BatteryCharging" },
-  { id: "line", label: "Add transmission line", icon: "Cable" },
-  { id: "retire", label: "Retire a plant", icon: "PowerOff" },
-  { id: "demand", label: "Raise provincial demand", icon: "TrendingUp" },
-] as const;
-
-// Map view modes (the visualization requirements from the brief).
-export const VIEW_MODES = [
-  { id: "geographic", label: "Geographic", icon: "Map" },
-  { id: "network", label: "Network", icon: "Share2" },
-  { id: "flow", label: "Energy flow", icon: "Zap" },
-  { id: "heatmap", label: "Demand heatmap", icon: "Flame" },
-] as const;

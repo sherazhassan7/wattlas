@@ -269,8 +269,8 @@ def scenario(req: ScenarioRequest):
             "capacity_mw": power,
             "battery_delta_mw": _clean(result.delta_sys),
             "solar_delta_mw": _clean(solar_res.delta_sys),
-            "note": ("same MW through the same engine at the 23:00 peak — "
-                     "grid-solar output at the FY25 binding hours is 0 MW "
+            "note": ("same MW through the same engine at the 23:00 peak. "
+                     "Grid-solar output at the FY25 binding hours is 0 MW "
                      "(measured); only firm capacity moves the evening "
                      "shortfall"),
         }

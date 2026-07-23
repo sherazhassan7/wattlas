@@ -63,7 +63,7 @@ const LAYERS = [
   { id: "plants",      group: "Generation",  label: "Power plants",              tip: "Every generating station, coloured by fuel · 231 plants", swatch: "#E8A13C", count: 231,   estimated: false, advanced: false },
   { id: "provinces",   group: "Analysis",    label: "Supply vs demand by province", tip: "Modelled: does each province make enough power for its own demand? Red = short, green = spare.", swatch: "#B23A2E", count: 5,  estimated: true,  advanced: false },
   { id: "corridor",    group: "Analysis",    label: "Congested power routes",    tip: "Where the power that needs to move between regions gets close to what the lines can carry.", swatch: "#2E9E8B", count: 7, estimated: false, advanced: false },
-  { id: "ntdc500",     group: "Power lines", label: "Main grid lines",           tip: "500 kV — the highest-voltage national backbone · NTDC", swatch: "#B23A2E", count: 73,    estimated: false, advanced: false },
+  { id: "ntdc500",     group: "Power lines", label: "Main grid lines",           tip: "500 kV, the highest-voltage national backbone · NTDC", swatch: "#B23A2E", count: 73,    estimated: false, advanced: false },
   { id: "ntdc220",     group: "Power lines", label: "High-voltage lines",        tip: "220 kV · NTDC", swatch: "#C47E25", count: 115,   estimated: false, advanced: false },
   { id: "132",         group: "Power lines", label: "Regional lines",            tip: "132 kV · OpenStreetMap", swatch: "#5E7C8E", count: 1388,  estimated: false, advanced: false },
   { id: "66",          group: "Power lines", label: "Local lines",               tip: "66 kV · OpenStreetMap", swatch: "#6F8F6A", count: 123,   estimated: false, advanced: false },
@@ -72,7 +72,7 @@ const LAYERS = [
   { id: "unknown",     group: "Power lines", label: "Unlabelled lines",          tip: "Voltage not tagged in the source · OpenStreetMap", swatch: "#B6AE9C", count: 1891,  estimated: false, advanced: true  },
   { id: "stations",    group: "Stations",    label: "Demand stations",           tip: "Grid stations serving measured or modelled demand, sized by peak MW (MTLF spatial layer). Sub-10 MW stations reveal on zoom-in.", swatch: "#4A7AA5", count: 1658, estimated: true, advanced: false },
   { id: "subs",        group: "Stations",    label: "Substations",               tip: "Grid stations where voltage is stepped up/down · NTDC (named)", swatch: "#46586A", count: 128,   estimated: false, advanced: false },
-  { id: "mv",          group: "Estimated",   label: "Estimated local wiring",    tip: "Rough guess of small local lines from satellite + population data (gridfinder). Visual only — never used in any calculation.", swatch: "#A082D2", count: 78086, estimated: true,  advanced: false },
+  { id: "mv",          group: "Estimated",   label: "Estimated local wiring",    tip: "Rough guess of small local lines from satellite + population data (gridfinder). Visual only, never used in any calculation.", swatch: "#A082D2", count: 78086, estimated: true,  advanced: false },
 ];
 
 // Tools wired to the engine. line stays disabled — the engine cannot model
@@ -81,8 +81,7 @@ const SCENARIO_TOOLS = [
   { id: "solar",   label: "Add a solar farm",     icon: Sun,            live: true  },
   { id: "wind",    label: "Add a wind farm",      icon: Wind,           live: true  },
   { id: "battery", label: "Add battery storage",  icon: BatteryCharging, live: true  },
-  { id: "line",    label: "Add a power line",     icon: Cable,         live: false },
-  { id: "retire",  label: "Close a power plant",  icon: PowerOff,      live: true  },
+    { id: "retire",  label: "Close a power plant",  icon: PowerOff,      live: true  },
   { id: "demand",  label: "Add electricity demand", icon: TrendingUp,  live: true  },
 ] as const;
 
@@ -256,8 +255,8 @@ export function ExploreConsole() {
               Grid explorer
             </h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/70">
-              See what powers Pakistan on one map, then try a change — add a
-              plant or raise demand — and watch how supply and demand shift.
+              See what powers Pakistan on one map, then try a change and watch
+              what it does to supply from the provinces down to the districts.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-sans text-[10px] font-semibold uppercase tracking-wider text-white/75">
@@ -283,7 +282,7 @@ export function ExploreConsole() {
                   <button
                     onClick={resetToBaseline}
                     className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-fg"
-                    title="Undo — back to the normal grid"
+                    title="Undo: back to the normal grid"
                   >
                     Reset
                   </button>
@@ -546,7 +545,7 @@ export function ExploreConsole() {
               )}
               {layers.mv && (
                 <p className="mt-3 rounded-md border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-relaxed text-faint">
-                  Estimated local wiring — a rough guess from satellite + population data,
+                  Estimated local wiring is a rough guess from satellite + population data,
                   not real records. Shown for context only; it never feeds into any
                   calculation.
                 </p>
@@ -662,7 +661,7 @@ export function ExploreConsole() {
         This is a model of the grid, not the grid itself. The province
         supply-and-demand figures use estimated demand and a simplified way of
         moving power between regions, and the &quot;estimated local wiring&quot;
-        layer is only for context — it never affects the numbers. Substations and
+        layer is only for context and never affects the numbers. Substations and
         main lines come from official grid data; the lighter background lines are
         from open maps and can be patchy in places.
       </PageCaveat>
@@ -704,7 +703,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   <span className="pill mt-2 capitalize">{selected.status}</span>
                 )}
                 {selected.elecStatus?.startsWith("geographic only") && (
-                  <span className="pill mt-2">map line only — not linked to the grid model</span>
+                  <span className="pill mt-2">map line only, not linked to the grid model</span>
                 )}
                 <dl className="mt-4 space-y-2 text-sm">
                   <Row k="Type" v="Power line" />
@@ -726,7 +725,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                 </dl>
                 <Sources>
                   {selected.fromName && selected.toName && (
-                    <Row k="Model link" v={`${selected.fromName} — ${selected.toName}`} />
+                    <Row k="Model link" v={`${selected.fromName} ↔ ${selected.toName}`} />
                   )}
                   {selected.ratePerCkt && (
                     <Row k="Per circuit" v={`${selected.ratePerCkt} MVA`} num />
@@ -809,7 +808,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   />
                   <Row
                     k="Transfer model"
-                    v="Simplified proportional zonal pool — not power-flow. ICT folded into Punjab."
+                    v="Simplified proportional zonal pool, not power-flow. ICT folded into Punjab."
                   />
                   <Row k="Boundaries" v="Natural Earth (cartographic context only)" />
                 </Sources>
@@ -867,8 +866,8 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                       }
                     >
                       {selected.n1Status === "critical"
-                        ? "CRITICAL — demand strands"
-                        : "Absorbed — rest of grid covers it"}
+                        ? "CRITICAL: demand strands"
+                        : "Absorbed: the rest of the grid covers it"}
                     </span>
                     <dl className="mt-2 space-y-1.5 text-sm">
                       {selected.n1BaseFlowMw != null && (
@@ -899,7 +898,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                         )}
                       <Row
                         k="Method"
-                        v="Zonal energy-balance adequacy under single-corridor loss — max-flow deliverability on the reduced corridor graph, pool-rule rationing. Not stability or power-flow analysis."
+                        v="Zonal energy-balance adequacy under single-corridor loss: max-flow deliverability on the reduced corridor graph with pool-rule rationing. Not stability or power-flow analysis."
                       />
                     </dl>
                   </div>
@@ -909,7 +908,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   <Row k="Capacity source" v="Rated capacity from PSS/E (measured)" />
                   <Row
                     k="Method"
-                    v="Zonal estimate — required inter-provincial transfer routed capacity-proportionally. Not power-flow-solved line flow."
+                    v="Zonal estimate: required inter-provincial transfer routed capacity-proportionally. Not power-flow-solved line flow."
                   />
                 </Sources>
               </div>
@@ -922,7 +921,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                 </p>
                 <span className="pill mt-2 capitalize">{selected.status}</span>
                 {selected.elecStatus?.startsWith("geographic only") && (
-                  <span className="pill mt-2">map location only — not linked to the grid model</span>
+                  <span className="pill mt-2">map location only, not linked to the grid model</span>
                 )}
                 {selected.matchConfidence && selected.psseBus != null && (
                   <span className="pill mt-2">

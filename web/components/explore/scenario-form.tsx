@@ -44,7 +44,7 @@ function ScenarioAndTemp({
       <div>
         <label className={`${LBL} flex items-center gap-1`}>
           Season / time of day
-          <InfoTip text="Which demand situation to test against — a hot summer afternoon, a winter evening, or a typical day across the year." />
+          <InfoTip text="Which demand situation to test against: a hot summer afternoon, a winter evening, or a typical day across the year." />
         </label>
         <select
           className={SEL}
@@ -62,7 +62,7 @@ function ScenarioAndTemp({
       {refTemp !== undefined && range && (
         <div>
           <label className={`${LBL} flex items-center gap-1`}>
-            <span className="normal-case">Temperature — {tempC}°C</span>
+            <span className="normal-case">Temperature · {tempC}°C</span>
             {tempC === refTemp && (
               <span className="text-faint normal-case">(baseline)</span>
             )}
@@ -91,7 +91,7 @@ function ScenarioAndTemp({
 
       {scenario === "night_peak" && (
         <p className="rounded-md border border-line bg-elevated px-2.5 py-2 text-[11px] leading-relaxed text-faint">
-          No temperature control for winter evenings — heating barely moves
+          No temperature control for winter evenings: heating barely moves
           Pakistan&apos;s demand, so there isn&apos;t a reliable weather effect
           to model here.
         </p>
@@ -450,7 +450,7 @@ function AddBatteryForm({
       <div>
         <label className={`${LBL} flex items-center gap-1`}>
           Power (MW)
-          <InfoTip text="Discharge rating — how much of the evening shortfall the battery can cover at once." />
+          <InfoTip text="Discharge rating: how much of the evening shortfall the battery can cover at once." />
         </label>
         <input
           type="number"

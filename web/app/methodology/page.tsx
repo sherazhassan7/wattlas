@@ -20,12 +20,12 @@ export const metadata: Metadata = {
 };
 
 const SOURCES = [
-  ["NTDC GIS network KMZ (permissioned, via ISMO)", "Sep 2024", "220/500 kV grid stations + tower-level routes", "Primary transmission geometry — the map layer"],
-  ["NTDC PSS/E case SP-2025-Normal (permissioned, via ISMO)", "2025", "Full electrical model: buses, ratings, transformers", "Measured thermal ratings, station attributes, corridor cut-set capacities — aggregates only, raw case not redistributed"],
-  ["NPCC hourly system demand (permissioned, via ISMO)", "2015–2025", "87,672 hourly national load rows", "Primary Pakistani demand signal — temperature-demand response, demand reference"],
+  ["NTDC GIS network KMZ (permissioned, via ISMO)", "Sep 2024", "220/500 kV grid stations + tower-level routes", "Primary transmission geometry, the map layer"],
+  ["NTDC PSS/E case SP-2025-Normal (permissioned, via ISMO)", "2025", "Full electrical model: buses, ratings, transformers", "Measured thermal ratings, station attributes, corridor cut-set capacities. Aggregates only, the raw case is not redistributed"],
+  ["NPCC hourly system demand (permissioned, via ISMO)", "2015–2025", "87,672 hourly national load rows", "Primary Pakistani demand signal: temperature response, the FY25 peak anchor, the forecaster target"],
   ["LUMS REWDP weather (6 cities)", "2023–2024", "Hourly temperature and weather", "Demand-weighted national temperature for the temperature-demand regression"],
-  ["NTDC DISCO MTLF 2026–35 (permissioned, via ISMO)", "2026", "DISCO-wise peak MW forecasts", "Real DISCO demand — integration in progress"],
-  ["OSM 2026 (Overpass)", "Jun 2026", "Full network", "Engine graph topology — legacy map layer since the NTDC GIS integration"],
+  ["NTDC DISCO MTLF 2026–35 (permissioned, via ISMO)", "2026", "DISCO-wise peak MW forecasts", "DISCO peaks, per-station forecasts, the 11-year district demand series and the DISCO balance"],
+  ["OSM 2026 (Overpass)", "Jun 2026", "Full network", "Engine graph topology; legacy map layer since the NTDC GIS integration"],
   ["OpenGridPK", "May 2026", "OSM + cleanup", "Substation centroids + plants"],
   ["gridfinder (Arderne et al., Zenodo 3538890)", "2019", "Predicted MV lines", "Visual density layer only, not in balance/scenarios"],
   ["PTGM (Nisar et al.)", "2015", "40-node model", "Provincial demand-share weights (population proxy, estimated)"],
@@ -52,7 +52,7 @@ const LABELS = [
     color: "text-warn",
     bar: "bg-warn",
     icon: FlaskConical,
-    body: "Built from a proxy where we lack the real thing. Pakistan's demand shape borrows from South-Asian load patterns.",
+    body: "Built from a stated proxy where the real figure is missing, like the census-share split of K-Electric's load across Karachi districts.",
   },
   {
     tag: "Forecast",
@@ -79,10 +79,9 @@ export default function MethodologyPage() {
         eyebrow="Methodology"
         title="Built on open and permissioned data, with the gaps left showing"
       >
-        We&apos;d rather be right than quick. Wattlas doesn&apos;t invent grid
-        topology, capacities or demand figures, and every value carries a label
-        so you know whether you&apos;re looking at something measured or
-        something estimated.
+        Wattlas doesn&apos;t invent grid topology, capacities or demand
+        figures. Every value carries a label so you know whether you are
+        looking at something measured or something estimated.
       </PageHeader>
 
       <div className="container-wide py-16 lg:py-24">
@@ -159,8 +158,8 @@ export default function MethodologyPage() {
             Network topology
           </h2>
           <p className="mt-3 max-w-2xl text-muted">
-            We model the high-voltage system as a graph. The NTDC GIS layer —
-            the primary transmission geometry — carries 99.5% of existing
+            We model the high-voltage system as a graph. The NTDC GIS layer,
+            the primary transmission geometry, carries 99.5% of existing
             route-km in one connected backbone; the OSM-derived engine graph
             (500 m substation snap) reaches 78.7% and stays on as the legacy
             layer.
@@ -169,7 +168,7 @@ export default function MethodologyPage() {
         <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
           <Reveal><Stat value="3,887" label="Network nodes" /></Reveal>
           <Reveal delay={0.05}><Stat value="3,924" label="Transmission edges" /></Reveal>
-          <Reveal delay={0.1}><Stat value="99.5%" label="km in one backbone — NTDC GIS" /></Reveal>
+          <Reveal delay={0.1}><Stat value="99.5%" label="km in one backbone (NTDC GIS)" /></Reveal>
           <Reveal delay={0.15}><Stat value="231" label="Plants mapped" /></Reveal>
         </div>
       </section>
@@ -186,31 +185,35 @@ export default function MethodologyPage() {
           <Reveal>
             <div>
               <h3 className="font-display text-lg font-semibold text-fg">
-                Benchmark winner: LSTM
+                Forecaster: gradient-boosted quantiles on Pakistani demand
               </h3>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                The demand forecaster trains on the measured NPCC hourly
+                series with weather and calendar features. On a held-out
+                autumn 2024 test window it lands 2.85% MAPE overall and
+                1.31% on the 50 highest-demand hours. Its 80% uncertainty
+                band is conformally calibrated and covers 85.2% of test
+                hours, a check we run rather than assume.
+              </p>
               <table className="mt-4 w-full text-left text-sm">
                 <thead>
                   <tr className="text-faint">
-                    <th className="py-2 tabular-nums text-xs font-normal uppercase">Model</th>
-                    <th className="py-2 text-right tabular-nums text-xs font-normal uppercase">MAE</th>
-                    <th className="py-2 text-right tabular-nums text-xs font-normal uppercase">MAPE</th>
+                    <th className="py-2 tabular-nums text-xs font-normal uppercase">Metric</th>
+                    <th className="py-2 text-right tabular-nums text-xs font-normal uppercase">Value</th>
                   </tr>
                 </thead>
                 <tbody className="tabular-nums">
                   <tr className="border-t border-line/50 text-muted">
-                    <td className="py-2 font-sans">Naive (−1 week)</td>
-                    <td className="py-2 text-right">1,208 MW</td>
-                    <td className="py-2 text-right">10.62%</td>
-                  </tr>
-                  <tr className="border-t border-line/50 text-muted">
-                    <td className="py-2 font-sans">Gradient boosting</td>
-                    <td className="py-2 text-right">342 MW</td>
-                    <td className="py-2 text-right">2.90%</td>
+                    <td className="py-2 font-sans">Test MAPE (Sep&ndash;Nov 2024)</td>
+                    <td className="py-2 text-right">2.85%</td>
                   </tr>
                   <tr className="border-t border-line/50 text-fg">
-                    <td className="py-2 font-sans font-semibold text-amber">LSTM</td>
-                    <td className="py-2 text-right">232 MW</td>
-                    <td className="py-2 text-right">2.13%</td>
+                    <td className="py-2 font-sans font-semibold text-amber">Top-50 demand hours</td>
+                    <td className="py-2 text-right">1.31%</td>
+                  </tr>
+                  <tr className="border-t border-line/50 text-muted">
+                    <td className="py-2 font-sans">80% band coverage</td>
+                    <td className="py-2 text-right">85.2%</td>
                   </tr>
                 </tbody>
               </table>
@@ -221,19 +224,18 @@ export default function MethodologyPage() {
               <div className="flex items-center gap-2 text-warn">
                 <AlertTriangle className="h-4 w-4" strokeWidth={2} />
                 <span className="tabular-nums text-xs uppercase tracking-wider">
-                  Transfer caveat
+                  Scope caveat
                 </span>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-muted">
-                The model trains on Bangladesh hourly load (2015–2025). It
-                carries over to Pakistan as a{" "}
-                <strong className="text-fg">
-                  labelled approximation of demand <em>shape</em>
-                </strong>{" "}
-                only. Daily peak timing and weekly seasonality travel reasonably
-                well. The absolute MW levels don&apos;t, so we scale them to
-                Pakistan&apos;s known demand range from NTDC/NEPRA before use. We
-                never present it as measured Pakistani demand.
+                A second, lag-free model drives the temperature slider and
+                the peak-day simulator: it predicts from weather and
+                calendar alone, anchored to the measured 29,201 MW FY25
+                evening peak. Past 33&deg;C its response is a linear
+                377 MW/&deg;C extrapolation with a widening band, and the
+                interface says so wherever it applies. The demand series
+                ends Jun-2025, so nothing on the site is a live feed. An
+                earlier Bangladesh-proxy shape model has been retired.
               </p>
             </div>
           </Reveal>
@@ -244,7 +246,7 @@ export default function MethodologyPage() {
 
       <PageCaveat>
         Open data has gaps, and we&apos;d rather show them than paper over them.
-        About a fifth of the transmission km doesn&apos;t join up in OSM — that
+        About a fifth of the transmission km doesn&apos;t join up in OSM; that
         engine graph stays 21.3% fragmented, though the permissioned NTDC GIS
         layer has since closed the gap for the map itself (99.5% of existing
         route-km in one backbone at 220/500 kV). A handful of remote hydro

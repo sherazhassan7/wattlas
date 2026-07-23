@@ -19,7 +19,7 @@ const PRINCIPLES = [
     accent: "text-cat-blue",
     bar: "bg-cat-blue",
     title: "Built to answer real questions",
-    body: "The kind planners actually ask, about congestion, reserve margins and where the next plant should go. Looking good is secondary.",
+    body: "The kind planners actually ask: where congestion bites, how thin the reserve margin runs, where the next plant should go.",
   },
   {
     icon: ShieldCheck,

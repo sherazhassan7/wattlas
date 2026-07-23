@@ -601,7 +601,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           `capacity ${Math.round(c.capacity).toLocaleString()} ${unit}` +
           `<br/><strong>${pct}% utilised</strong>` +
           `<br/><em>required transfer (balance model) vs rated capacity ` +
-          `(PSS/E) — zonal estimate, not solved line flow</em>`
+          `(PSS/E), a zonal estimate, not solved line flow</em>`
         );
       };
       for (const id of ["corridor-ac", "corridor-hvdc"]) {
@@ -651,15 +651,15 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       // density is visible; the <10 MW tail reveals from z6.5.
       const stationPaint: any = {
         "circle-color": "#4A7AA5",
-        "circle-opacity": 0.72,
+        "circle-opacity": 0.78,
         "circle-stroke-color": "#FFFFFF",
-        "circle-stroke-width": 0.5,
+        "circle-stroke-width": 0.6,
         "circle-radius": [
           "interpolate", ["linear"], ["zoom"],
           4.4, ["interpolate", ["linear"], ["get", "mw"],
-                5, 0.9, 20, 1.4, 60, 2.0, 120, 2.8, 250, 3.8],
+                5, 1.7, 20, 2.3, 60, 3.1, 120, 4.2, 250, 5.4],
           8, ["interpolate", ["linear"], ["get", "mw"],
-              5, 2.2, 20, 3.2, 60, 4.5, 120, 6, 250, 7.5],
+              5, 3, 20, 4.2, 60, 5.6, 120, 7.2, 250, 8.8],
         ],
       };
       map.addLayer({

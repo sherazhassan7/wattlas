@@ -398,7 +398,7 @@ function BatteryPanel({
       {/* solar contrast — the thesis in one row */}
       <div className="rounded-xl border border-amber/30 bg-amber/5 px-4 py-3">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-amber">
-          Same MW, same hour — battery vs solar
+          Same MW, same hour: battery vs solar
         </p>
         <div className="mt-2 grid grid-cols-2 gap-3">
           <div>
@@ -463,11 +463,11 @@ function BatteryPanel({
           </span>
         </div>
         <p className="mt-2 text-[10px] leading-snug text-faint">
-          Energy used {fmt(b.energy_used_mwh)} of {fmt(b.energy_mwh)} MWh —
-          power sets how much shortfall each hour can be covered; hours set
-          how much of the window. Charging: needs ~{fmt(b.charging.required_draw_mw)} MW
+          Energy used: {fmt(b.energy_used_mwh)} of {fmt(b.energy_mwh)} MWh.
+          Power sets how much of each hour's shortfall the battery covers.
+          Hours set how much of the window it lasts. Charging: needs ~{fmt(b.charging.required_draw_mw)} MW
           of daytime surplus ({fmt(b.charging.daytime_surplus_mw)} MW available
-          {b.charging.sufficient ? " — sufficient" : " — INSUFFICIENT"}).
+          {b.charging.sufficient ? ", sufficient" : ", INSUFFICIENT"}).
         </p>
         <p className="mt-1.5 text-[10px] italic leading-snug text-faint">{b.label}</p>
       </div>

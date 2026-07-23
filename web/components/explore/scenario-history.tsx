@@ -144,7 +144,7 @@ export function ScenarioHistory({
         })}
       </ul>
       <p className="mt-2 text-[10px] text-faint">
-        In-session only — cleared on reload. Each run stores its full
+        In-session only, cleared on reload. Each run stores its full
         before/after result.
       </p>
     </section>
