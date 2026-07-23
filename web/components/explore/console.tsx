@@ -32,7 +32,11 @@ import {
   type ZoneBalance,
 } from "@/lib/api";
 
-/* Map renders client-side only (MapLibre needs the browser) */
+/* Maps render client-side only (MapLibre needs the browser) */
+const DemandMap = dynamic(
+  () => import("./demand-map").then((m) => m.DemandMap),
+  { ssr: false }
+);
 const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
   ssr: false,
   loading: () => (
@@ -55,7 +59,6 @@ const LAYER_GROUPS = ["Generation", "Analysis", "Power lines", "Stations", "Esti
 const LAYERS = [
   { id: "plants",      group: "Generation",  label: "Power plants",              tip: "Every generating station, coloured by fuel · 231 plants", swatch: "#E8A13C", count: 231,   estimated: false, advanced: false },
   { id: "provinces",   group: "Analysis",    label: "Supply vs demand by province", tip: "Modelled: does each province make enough power for its own demand? Red = short, green = spare.", swatch: "#B23A2E", count: 5,  estimated: true,  advanced: false },
-  { id: "demand",      group: "Analysis",    label: "Demand intensity",          tip: "Demand intensity across the network, weighted by station peak load (FY2024-25).", swatch: "#2E90FA", count: 1974, estimated: true, advanced: false },
   { id: "corridor",    group: "Analysis",    label: "Congested power routes",    tip: "Where the power that needs to move between regions gets close to what the lines can carry.", swatch: "#2E9E8B", count: 7, estimated: false, advanced: false },
   { id: "ntdc500",     group: "Power lines", label: "Main grid lines",           tip: "500 kV — the highest-voltage national backbone · NTDC", swatch: "#B23A2E", count: 73,    estimated: false, advanced: false },
   { id: "ntdc220",     group: "Power lines", label: "High-voltage lines",        tip: "220 kV · NTDC", swatch: "#C47E25", count: 115,   estimated: false, advanced: false },
@@ -90,16 +93,16 @@ const KPIS = [
 
 export function ExploreConsole() {
   const [selected, setSelected] = useState<Selection>(null);
+  // Map mode: "grid" = the network view; "demand" = district demand
+  // choropleth. Switching modes swaps the map rather than stacking layers.
+  const [view, setView] = useState<"grid" | "demand">("grid");
   // Temp slider is a kept-but-demoted prototype (awaiting the DISCO demand
   // layer); collapsed by default and lazy-mounted only when opened.
   const [showSlider, setShowSlider] = useState(false);
-  // Defaults tuned for national-zoom legibility: demand field + muted base +
-  // 500 kV backbone + corridors + plants. The dense tiers (regional 132 kV,
-  // substations) are zoom-gated in the map itself; 132 kV also defaults off.
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
-    ntdc220: true, ntdcPlanned: false, subs: true, demand: true,
-    "132": false, "66": false, osmhv: false, unknown: false, mv: false,
+    ntdc220: true, ntdcPlanned: false, subs: true,
+    "132": true, "66": false, osmhv: false, unknown: false, mv: false,
   });
 
   // Scenario state
@@ -567,12 +570,37 @@ export function ExploreConsole() {
         <section className="flex flex-col gap-4">
           {/* Map */}
           <div className="panel relative h-[460px] overflow-hidden sm:h-[560px] lg:h-[660px] xl:h-[720px]">
-            <GridMap
-              layers={layers}
-              onSelect={setSelected}
-              corridors={corridorData}
-              zones={zoneData}
-            />
+            {view === "grid" ? (
+              <GridMap
+                layers={layers}
+                onSelect={setSelected}
+                corridors={corridorData}
+                zones={zoneData}
+              />
+            ) : (
+              <DemandMap />
+            )}
+
+            {/* view switcher — Grid | Demand */}
+            <div className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line bg-panel/85 p-0.5 backdrop-blur-sm">
+              {(["grid", "demand"] as const).map((v) => (
+                <button
+                  key={v}
+                  onClick={() => {
+                    setView(v);
+                    if (v === "demand") setSelected(null);
+                  }}
+                  aria-pressed={view === v}
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold capitalize transition-colors ${
+                    view === v
+                      ? "bg-amber/15 text-amber"
+                      : "text-muted hover:text-fg"
+                  }`}
+                >
+                  {v === "grid" ? "Grid" : "Demand"}
+                </button>
+              ))}
+            </div>
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[6] rounded-xl"

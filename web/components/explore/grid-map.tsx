@@ -239,8 +239,6 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("corridor-hvdc", !!cur.corridor);
     set("province-fill", !!cur.provinces);
     set("province-outline", !!cur.provinces);
-    set("demand-heat", !!cur.demand);
-    applyZonePaint();   // demand toggle switches the fill palette too
     set("ntdc-subs", !!cur.subs);
     set("ntdc-subs-ring", !!cur.subs);
     // OSM legacy layers
@@ -309,11 +307,13 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       expr.push(z.zone, zoneFill(z));
     }
     expr.push("rgba(0,0,0,0)");
-    map.setPaintProperty(
-      "province-fill",
-      "fill-color",
-      cur.length ? (expr as any) : "rgba(0,0,0,0)"
-    );
+    if (map.getLayer("province-fill")) {
+      map.setPaintProperty(
+        "province-fill",
+        "fill-color",
+        cur.length ? (expr as any) : "rgba(0,0,0,0)"
+      );
+    }
   }
   const zonesDep = JSON.stringify(zones ?? null);
   useEffect(() => {
@@ -409,104 +409,18 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         type: "line",
         source: "provinces",
         paint: {
-          "line-color": "#7C7568",
-          "line-opacity": 0.6,
-          "line-width": ["interpolate", ["linear"], ["zoom"],
-                         4, 1.1, 8, 1.8] as any,
+          "line-color": "#8A8275",
+          "line-opacity": 0.35,
+          "line-width": 1,
         },
       });
 
-      // ── Demand intensity heat surface ────────────────────────────────
-      // Station FY2024-25 peak MW (NTDC MTLF, permissioned; KE synthetic
-      // allocation; class-modelled additive estimates) smoothed into a
-      // kernel-density field. Most MW sits on modelled district placements
-      // — this is a demand FIELD, not exact site markers. Drawn above the
-      // province fill, below every network layer, with a translucent ember
-      // ramp so shading + corridors stay readable when combined.
-      try {
-        const heat = await fetch("/data/demand_heatmap.json").then((r) =>
-          r.json()
-        );
-        const heatGeo: any = {
-          type: "FeatureCollection",
-          features: heat.points.map((p: any) => ({
-            type: "Feature",
-            properties: { mw: p.mw },
-            geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-          })),
-        };
-        map.addSource("demand-heat", { type: "geojson", data: heatGeo });
-        map.addLayer({
-          id: "demand-heat",
-          type: "heatmap",
-          source: "demand-heat",
-          paint: {
-            "heatmap-weight": [
-              "interpolate", ["linear"], ["get", "mw"],
-              0, 0, 15, 0.15, 60, 0.4, 150, 0.7, 300, 1,
-            ] as any,
-            // Low intensity + wide kernels: neighbouring stations merge
-            // into one smooth field (weather-map feel); the top of the
-            // ramp only appears where demand genuinely concentrates.
-            "heatmap-intensity": [
-              "interpolate", ["linear"], ["zoom"],
-              4, 0.32, 6, 0.55, 8, 0.9, 10, 1.4,
-            ] as any,
-            "heatmap-radius": [
-              "interpolate", ["linear"], ["zoom"],
-              4, 34, 5, 44, 6, 58, 8, 84, 10, 116,
-            ] as any,
-            // Ember ramp on the neutral base, LOW END FULLY TRANSPARENT:
-            // low demand renders as nothing; only real concentration
-            // (Lahore, Karachi, Faisalabad) reaches the deep-red top.
-            "heatmap-color": [
-              "interpolate", ["linear"], ["heatmap-density"],
-              0, "rgba(232,161,60,0)",
-              0.3, "rgba(232,161,60,0.05)",
-              0.5, "rgba(232,161,60,0.18)",
-              0.7, "rgba(249,115,22,0.38)",
-              0.85, "rgba(224,86,32,0.56)",
-              1, "rgba(178,58,46,0.74)",
-            ] as any,
-            "heatmap-opacity": [
-              "interpolate", ["linear"], ["zoom"],
-              4, 0.9, 9, 0.75, 11, 0.6,
-            ] as any,
-          },
-        });
-        // Clip to Pakistan: inverse-country polygon drawn ABOVE the heat
-        // layer (MapLibre heatmaps have no native clip). Fill approximates
-        // the positron basemap tone, slightly translucent so neighbouring
-        // countries stay ghost-visible while the heat cannot bleed across
-        // the border. Doubles as a focus dim on the national outline.
-        const mask = await fetch("/data/pk_mask.geojson").then((r) =>
-          r.json()
-        );
-        map.addSource("pk-mask", { type: "geojson", data: mask });
-        map.addLayer({
-          id: "pk-mask",
-          type: "fill",
-          source: "pk-mask",
-          paint: {
-            "fill-color": "#e9eae7",
-            "fill-opacity": 0.88,
-          },
-        });
-      } catch (e) {
-        console.error("[wattlas map] demand heat layer failed", e);
-      }
-
       // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
-      // dense OSM tiers only appear once zoomed in (regional detail)
-      const LINE_MINZOOM: Record<string, number> = {
-        "line-132": 7, "line-66": 8, "line-unknown": 8,
-      };
       for (const d of LINE_DEFS) {
         map.addLayer({
           id: d.id,
           type: "line",
           source: "lines",
-          ...(LINE_MINZOOM[d.id] ? { minzoom: LINE_MINZOOM[d.id] } : {}),
           filter: ["==", ["get", "voltage"], d.voltage] as any,
           layout: { "line-cap": "round", "line-join": "round" },
           paint: {
@@ -529,9 +443,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": NTDC_220,
-          // fade in with zoom: context-faint nationally, full detail zoomed
-          "line-opacity": ["interpolate", ["linear"], ["zoom"],
-                           4, 0.12, 6, 0.5, 7.5, 0.9] as any,
+          "line-opacity": 0.9,
           "line-width": lineWidth(1.5),
         },
       });
@@ -688,7 +600,6 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         id: "ntdc-subs-ring",
         type: "circle",
         source: "ntdc-subs",
-        minzoom: 5.8,
         paint: {
           "circle-color": "#FFFFFF",
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.2, 8, 6.5] as any,
@@ -699,7 +610,6 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         id: "ntdc-subs",
         type: "circle",
         source: "ntdc-subs",
-        minzoom: 5.8,
         paint: {
           "circle-color": SUB_COLOR,
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 8, 4.5] as any,
