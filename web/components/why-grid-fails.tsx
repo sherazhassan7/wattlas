@@ -110,8 +110,9 @@ function Reveal({ children }: { children: React.ReactNode }) {
 
 const CHAPTER =
   "text-[11px] font-semibold uppercase tracking-[0.14em] text-amber";
-const H2 = "mt-1 font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl";
-const PROSE = "mt-3 max-w-[64ch] text-[15px] leading-relaxed text-muted";
+const H2 =
+  "mt-1.5 font-display text-xl font-bold tracking-tight text-fg sm:text-[22px]";
+const PROSE = "mt-2.5 max-w-[64ch] text-sm leading-relaxed text-muted sm:text-[15px]";
 
 /* ── the numbers (derived from the engine and sourced docs) ──────────── */
 
@@ -220,7 +221,7 @@ function Hook() {
   return (
     <header>
       <p className={CHAPTER}>Why the grid fails</p>
-      <h1 className="mt-2 font-display text-3xl font-extrabold leading-tight tracking-tight text-fg sm:text-5xl">
+      <h1 className="mt-2 font-display text-3xl font-extrabold leading-tight tracking-tight text-fg sm:text-4xl">
         Twice the power plants.
         <br />
         Still not enough power.
@@ -513,6 +514,7 @@ function WrongPlace() {
     plants: { x: number; y: number; r: number }[];
     demand: { x: number; y: number; r: number }[];
   } | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const W = 560;
@@ -557,12 +559,20 @@ function WrongPlace() {
             y: py(p.lat),
             r: 1.5 + Math.sqrt(p.capacity_mw) / 8,
           }));
-        // district demand dots at rough polygon centroids
-        const centroid = (f: any): [number, number] => {
+        // district demand dots at rough polygon centroids. A few
+        // districts in the simplified file carry empty
+        // GeometryCollection geometries (simplification artifacts);
+        // return null for those and skip rather than throwing.
+        const centroid = (f: any): [number, number] | null => {
+          const g = f.geometry;
+          if (!g) return null;
           const ring =
-            f.geometry.type === "Polygon"
-              ? f.geometry.coordinates[0]
-              : f.geometry.coordinates[0][0];
+            g.type === "Polygon"
+              ? g.coordinates?.[0]
+              : g.type === "MultiPolygon"
+              ? g.coordinates?.[0]?.[0]
+              : null;
+          if (!ring?.length) return null;
           let sx = 0;
           let sy = 0;
           for (const c of ring) {
@@ -575,16 +585,17 @@ function WrongPlace() {
         for (const f of dists.features) {
           const row = dd.districts[f.properties.adm2_pcode];
           if (!row || row.mw[0] <= 0) continue;
-          const [lon, lat] = centroid(f);
+          const c = centroid(f);
+          if (!c) continue;
           demand.push({
-            x: px(lon),
-            y: py(lat),
+            x: px(c[0]),
+            y: py(c[1]),
             r: 1.5 + Math.sqrt(row.mw[0]) / 6,
           });
         }
         setGeo({ outline, plants, demand });
       })
-      .catch(() => setGeo(null));
+      .catch(() => setFailed(true));
   }, []);
 
   return (
@@ -650,6 +661,11 @@ function WrongPlace() {
                 : "district demand, sized by station peaks (measured + modelled)"}
             </text>
           </svg>
+        ) : failed ? (
+          <p className="py-16 text-center text-xs text-muted">
+            Map data couldn&apos;t load. The rest of the chapter stands
+            without it.
+          </p>
         ) : (
           <p className="py-16 text-center text-xs text-muted">Loading map…</p>
         )}
