@@ -205,7 +205,7 @@ def baseline(
         "system_balance_mw": _clean(df.loc["SYSTEM", "balance_mw"]),
         "system_delivered_balance_mw": _clean(df.loc["SYSTEM", "delivered_balance_mw"]),
         "transfer_model": (
-            "simplified proportional zonal — surplus provinces supply deficit provinces "
+            "simplified proportional zonal: surplus provinces supply deficit provinces "
             "proportionally. Assumes unconstrained national interconnection. Not power-flow."
         ),
         "provinces": _df_to_rows(df),
@@ -292,7 +292,7 @@ def scenario(req: ScenarioRequest):
         "narrative": result.narrative,
         "warnings": result.warnings,
         "transfer_model": (
-            "simplified proportional zonal — surplus provinces supply deficit provinces "
+            "simplified proportional zonal: surplus provinces supply deficit provinces "
             "proportionally. Assumes unconstrained national interconnection. Not power-flow."
         ),
         "provinces_before": _df_to_rows(result.before_prov),

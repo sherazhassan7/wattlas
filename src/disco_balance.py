@@ -226,7 +226,7 @@ def main() -> None:
             "point-in-district -> dominant-DISCO (modelled), engine "
             "availability factors (assumption). unserved: province engine "
             "result shared across deficit DISCOs pro-rata to residual "
-            "deficit (intra-province transfer UNCONSTRAINED — assumption; "
+            "deficit (intra-province transfer UNCONSTRAINED, an assumption; "
             "no intra-province corridor data). NOT power flow.")
     with OUT_CSV.open("w", newline="") as fh:
         fh.write("# " + note + " Review before use; not committed raw. "
@@ -245,7 +245,7 @@ def main() -> None:
                              "the province engine (measured caps); "
                              "intra-province: unconstrained (assumption)"),
         ke=dict(import_cap_mw=KE_IMPORT_CAP_MW,
-                cap_source="assumption — public NTDC-KE interchange figure",
+                cap_source="assumption: public NTDC-KE interchange figure",
                 implied_import_mw=round(ke_implied_import, 1),
                 cap_binds=ke_cap_binds),
         unassigned_plants=unassigned,

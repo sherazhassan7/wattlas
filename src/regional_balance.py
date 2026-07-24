@@ -65,7 +65,7 @@ PROVINCES = ["Punjab", "Sindh", "KPK", "Balochistan", "ICT", "AJK/GB"]
 # KE summer peak: measured reference figure from IGCEP-2024 Table 4-7 (p.33),
 # FY24-25 medium scenario ("NTDC=25,579 + KE=4,290") — pk_demand_reference.csv.
 KE_PEAK_FY2425_MW = 4_290
-KE_SOURCE = "IGCEP-2024 Table 4-7 — K-Electric FY24-25 medium scenario peak"
+KE_SOURCE = "IGCEP-2024 Table 4-7, K-Electric FY24-25 medium scenario peak"
 
 # Winter-evening / summer-peak ratio: ~0.60, implied by TSEP-2024 p.49
 # Table 5-8 (Jan-2027 NTDC+DISCOs 15,927 MW vs July-2026 summer ~26-27 GW) —
@@ -105,7 +105,7 @@ DEMAND_SCENARIOS: dict[str, dict] = {
     # hours) and a 33°C reference temperature (derived — see SCENARIO_REF_TEMP).
     "peak": {
         "mw":   29_201,
-        "label": ("measured — NPCC hourly computed demand (permissioned, via "
+        "label": ("measured: NPCC hourly computed demand (permissioned, via "
                   "ISMO), FY2024-25 max, 20-Jun-2025 23:00; same basis as "
                   "PER-2025's FY24 figure (30,150 MW); corroborated by "
                   "SIR-2025 p.193 (22-Jul-2024 hour matches series exactly)"),
@@ -113,7 +113,7 @@ DEMAND_SCENARIOS: dict[str, dict] = {
     },
     "night_peak": {
         "mw":   15_927 + KE_NIGHT_PEAK_MW,   # 18,501 — KE-inclusive
-        "label": ("planning model + derived estimate — TSEP-2024 p.49 "
+        "label": ("planning model + derived estimate: TSEP-2024 p.49 "
                   "Table 5-8 Jan-2027 NTDC+DISCOs winter-evening load-flow "
                   "(15,927 MW, excludes KE) + derived KE winter-evening "
                   f"component {KE_NIGHT_PEAK_MW:,} MW (= KE FY24-25 peak "
@@ -124,7 +124,7 @@ DEMAND_SCENARIOS: dict[str, dict] = {
     },
     "average": {
         "mw":   12_557,
-        "label": "measured — NEPRA SOIR FY24, 110,000 GWh ÷ 8,760 h (PER-2025 p.4)",
+        "label": "measured: NEPRA SOIR FY24, 110,000 GWh / 8,760 h (PER-2025 p.4)",
         "time":  "annual average",
     },
 }
@@ -325,7 +325,7 @@ def load_regional_state(
             prov_dem[p] = 0.0
 
     dem_share_source = (
-        "estimated — PTGM 2015 city-population proximity weights (272 cities, 43.3M people), "
+        "estimated: PTGM 2015 city-population proximity weights (272 cities, 43.3M people), "
         "allocated to provinces by coordinate. Cross-check: KE Karachi peak FY24-25 = "
         f"{KE_PEAK_FY2425_MW:,} MW = {KE_PEAK_FY2425_MW/DEMAND_SCENARIOS['peak']['mw']*100:.1f}% "
         f"of national peak ({KE_SOURCE})."
@@ -556,7 +556,7 @@ def apply_regional_scenario(
         new_row = pd.DataFrame([{
             "name": name, "capacity_mw": cap_mw, "fuel": fuel,
             "lat": lat, "lon": lon, "province": prov,
-            "source": "scenario — hypothetical",
+            "source": "scenario (hypothetical)",
         }])
         plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
 
@@ -577,7 +577,7 @@ def apply_regional_scenario(
             raise ValueError("power_mw must be positive")
         if duration_h < 1:
             warnings.append(
-                f"duration {duration_h:.1f} h < 1 h — the battery cannot "
+                f"duration {duration_h:.1f} h < 1 h: the battery cannot "
                 f"sustain its rating for the snapshot hour; treating energy "
                 f"as limiting in the evening-window analysis."
             )
@@ -591,14 +591,14 @@ def apply_regional_scenario(
         )
         if scenario == "average":
             warnings.append(
-                "A battery is energy-neutral across an average day — it "
+                "A battery is energy-neutral across an average day; it "
                 "shifts demand, it doesn't add supply. Availability 0 at "
                 "'average'; evaluate it at the evening peak."
             )
         new_row = pd.DataFrame([{
             "name": name, "capacity_mw": power_mw, "fuel": "battery",
             "lat": None, "lon": None, "province": prov,
-            "source": "scenario — hypothetical",
+            "source": "scenario (hypothetical)",
         }])
         plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
 
@@ -616,7 +616,7 @@ def apply_regional_scenario(
             )
         if len(hits) > 5:
             raise ValueError(
-                f"'{ref}' matches {len(hits)} plants — be more specific.\n"
+                f"'{ref}' matches {len(hits)} plants. Be more specific.\n"
                 + hits[["name", "fuel", "capacity_mw"]].to_string()
             )
 
@@ -689,7 +689,7 @@ def apply_regional_scenario(
         prov_b = _delivered(before_df, prov)
         prov_a = _delivered(after_df,  prov)
         narrative = (
-            f"Adding {cap_mw:.0f} MW {fuel} near ({lat}, {lon}) — assigned to {prov}. "
+            f"Adding {cap_mw:.0f} MW {fuel} near ({lat}, {lon}), assigned to {prov}. "
             f"Availability factor ({scenario}): {af:.0%} → {avail:.0f} MW available. "
             f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
             f"(Δ {delta_sys:+,.0f} MW). "
@@ -735,7 +735,7 @@ def apply_regional_scenario(
             f"(Δ {delta_sys:+,.0f} MW). "
             f"{prov} delivered balance: {prov_b:+,.0f} → {prov_a:+,.0f} MW. "
             f"The {duration_h:.0f} h energy limit binds across the evening "
-            f"window, not at this snapshot — see the evening-window curve."
+            f"window, not at this snapshot; see the evening-window curve."
         )
 
     else:
