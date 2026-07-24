@@ -687,7 +687,7 @@ export function FactsView() {
   }, [filter, seed]);
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-5 sm:px-6">
+    <div className="px-4 py-10 sm:px-6">
       <div className="mx-auto max-w-[880px] pb-10">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-amber">
           Fun facts

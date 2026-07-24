@@ -40,14 +40,7 @@ const ForecastView = dynamic(
   () => import("./forecast-view").then((m) => m.ForecastView),
   { ssr: false }
 );
-const FailuresView = dynamic(
-  () => import("./failures-view").then((m) => m.FailuresView),
-  { ssr: false }
-);
-const FactsView = dynamic(
-  () => import("./facts-view").then((m) => m.FactsView),
-  { ssr: false }
-);
+
 const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
   ssr: false,
   loading: () => (
@@ -106,9 +99,13 @@ export function ExploreConsole() {
   const [selected, setSelected] = useState<Selection>(null);
   // Map mode: "grid" = the network view; "demand" = district demand
   // choropleth. Switching modes swaps the map rather than stacking layers.
-  const [view, setView] = useState<
-    "grid" | "demand" | "forecast" | "failures" | "facts"
-  >("grid");
+  const [view, setView] = useState<"grid" | "demand" | "forecast">("grid");
+  // deep link: /explore?view=demand|forecast (read once on mount; keeps
+  // SSR happy without useSearchParams suspense plumbing)
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("view");
+    if (v === "demand" || v === "forecast") setView(v);
+  }, []);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
     ntdc220: true, ntdcPlanned: false, subs: true, stations: true,
@@ -578,17 +575,13 @@ export function ExploreConsole() {
               />
             ) : view === "demand" ? (
               <DemandMap />
-            ) : view === "forecast" ? (
-              <ForecastView />
-            ) : view === "failures" ? (
-              <FailuresView onOpenGrid={() => setView("grid")} />
             ) : (
-              <FactsView />
+              <ForecastView />
             )}
 
             {/* view switcher */}
             <div className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line bg-panel/85 p-0.5 backdrop-blur-sm">
-              {(["grid", "demand", "forecast", "failures", "facts"] as const).map((v) => (
+              {(["grid", "demand", "forecast"] as const).map((v) => (
                 <button
                   key={v}
                   onClick={() => {
@@ -602,15 +595,7 @@ export function ExploreConsole() {
                       : "text-muted hover:text-fg"
                   }`}
                 >
-                  {v === "grid"
-                    ? "Grid"
-                    : v === "demand"
-                    ? "Demand"
-                    : v === "forecast"
-                    ? "Forecast"
-                    : v === "failures"
-                    ? "Failures"
-                    : "Facts"}
+                  {v === "grid" ? "Grid" : v === "demand" ? "Demand" : "Forecast"}
                 </button>
               ))}
             </div>
