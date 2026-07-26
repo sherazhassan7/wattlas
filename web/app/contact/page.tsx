@@ -26,8 +26,8 @@ export default function ContactPage() {
       </div>
 
       <PageCaveat>
-        Research preview. The form is a placeholder for now and doesn&apos;t
-        send anywhere yet.
+        Research preview. The form doesn&apos;t send anywhere yet; nothing
+        you type leaves your browser.
       </PageCaveat>
     </>
   );

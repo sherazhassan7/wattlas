@@ -48,7 +48,7 @@ ZONES = ["Punjab", "Sindh", "KPK", "Balochistan", "AJK/GB"]  # ICT -> Punjab
 HONEST_LABEL = (
     "Corridor utilisation = required inter-provincial transfer (zonal balance "
     "model) vs rated cut-set capacity (measured, PSS/E SP-2025-Normal). "
-    "Zonal estimate with capacity-proportional routing — NOT power-flow-"
+    "Zonal estimate with capacity-proportional routing, NOT power-flow-"
     "solved line flows. AC capacity in MVA vs transfer in MW (PF~1 assumed); "
     "the HVDC setpoint is dispatcher-controlled, shown under the same "
     "proportional rule. ICT is folded into Punjab (PSS/E files IESCO under "
@@ -148,6 +148,207 @@ def corridor_stress_from_balance(balance_df: pd.DataFrame,
     return out
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# N-1 CORRIDOR CONTINGENCY — zonal energy-balance ADEQUACY (NOT power flow)
+# ══════════════════════════════════════════════════════════════════════════
+
+N1_HONEST_LABEL = (
+    "Zonal N-1 corridor contingency: energy-balance ADEQUACY only. Each "
+    "inter-zonal corridor is removed in turn and the question asked is: can "
+    "the remaining measured cut-set capacities (PSS/E SP-2025-Normal) still "
+    "carry the transfers the balance engine requires, and which zone falls "
+    "short by how much. Deliverability = max-flow over the reduced corridor "
+    "graph (derived); rationing = the engine's proportional pool rule "
+    "(derived). NOT a power-flow or stability simulation: no frequency, "
+    "voltage/reactive power, protection, or cascading-trip effects are "
+    "modeled. The capacity-proportional routing shown per corridor remains "
+    "a display rule, not a dispatch prediction."
+)
+
+
+def _zone_positions(balance_df: pd.DataFrame):
+    """Zonal surplus / raw deficit / base delivered-import (MW) from the
+    engine balance table (ICT folded into Punjab)."""
+    zb = zone_balances(balance_df)
+    surplus = {r["zone"]: r["balance_mw"] for r in zb if r["balance_mw"] > 0}
+    deficit = {r["zone"]: -r["balance_mw"] for r in zb if r["balance_mw"] < 0}
+    base_in = {r["zone"]: r["transfer_mw"] for r in zb if r["balance_mw"] < 0}
+    return surplus, deficit, base_in
+
+
+def _connected(edges: list[dict], zones_needed: set[str]) -> bool:
+    """BFS guard: are all zones with nonzero injections still in one
+    component? (No single removal disconnects the current 5-zone graph —
+    every zone has >=2 corridors — but guard for future N-k use.)"""
+    if not zones_needed:
+        return True
+    adj: dict[str, set] = {}
+    for e in edges:
+        adj.setdefault(e["a"], set()).add(e["b"])
+        adj.setdefault(e["b"], set()).add(e["a"])
+    start = next(iter(zones_needed))
+    seen, stack = {start}, [start]
+    while stack:
+        for nb in adj.get(stack.pop(), ()):
+            if nb not in seen:
+                seen.add(nb)
+                stack.append(nb)
+    return zones_needed <= seen
+
+
+def _cap_of(e: dict, cap_key: str) -> float:
+    return float(e["cap"] if cap_key == "cap" else e[cap_key])
+
+
+def _max_deliverable(edges: list[dict], surplus: dict[str, float],
+                     sink_caps: dict[str, float],
+                     cap_key: str = "cap") -> float:
+    """Maximum MW deliverable from surplus zones to the given sinks over the
+    corridor graph (undirected edges at measured cut-set capacity; parallel
+    corridors sum). Derived from measured capacities via max-flow."""
+    import networkx as nx                    # lazy — keeps API import light
+    caps: dict[tuple[str, str], float] = {}
+    for e in edges:
+        c = _cap_of(e, cap_key)
+        for u, v in ((e["a"], e["b"]), (e["b"], e["a"])):
+            caps[(u, v)] = caps.get((u, v), 0.0) + c
+    G = nx.DiGraph()
+    for (u, v), c in caps.items():
+        G.add_edge(u, v, capacity=c)
+    for z, s in surplus.items():
+        G.add_edge("_SRC", z, capacity=float(s))
+    for z, c in sink_caps.items():
+        G.add_edge(z, "_SNK", capacity=float(c))
+    if "_SRC" not in G or "_SNK" not in G:
+        return 0.0
+    total, _ = nx.maximum_flow(G, "_SRC", "_SNK")
+    return float(total)
+
+
+def _ration(total: float, weights: dict[str, float],
+            caps: dict[str, float]) -> dict[str, float]:
+    """Proportional water-fill: split `total` across keys proportionally to
+    `weights` (the engine's pool rule), capping each at caps[k] and
+    redistributing freed headroom among uncapped keys. With the current
+    5-zone graph (2 deficit zones / 3 surplus zones) singleton caps + the
+    joint max-flow total capture all cut constraints exactly."""
+    alloc = {k: 0.0 for k in weights}
+    active = {k for k, w in weights.items() if w > 0 and caps.get(k, 0.0) > 1e-9}
+    remaining = float(total)
+    for _ in range(len(weights) + 1):
+        if remaining <= 1e-9 or not active:
+            break
+        wsum = sum(weights[k] for k in active)
+        over = [k for k in sorted(active)
+                if alloc[k] + remaining * weights[k] / wsum > caps[k] + 1e-9]
+        if not over:
+            for k in active:
+                alloc[k] += remaining * weights[k] / wsum
+            remaining = 0.0
+            break
+        for k in over:
+            remaining -= caps[k] - alloc[k]
+            alloc[k] = caps[k]
+            active.discard(k)
+    return alloc
+
+
+def corridor_n1_adequacy(balance_df: pd.DataFrame,
+                         edges: list[dict] | None = None,
+                         cap_key: str = "cap",
+                         tol_mw: float = 1.0) -> dict:
+    """Single-corridor (N-1) contingency sweep on the zonal energy balance.
+
+    For each corridor: remove it, compute max-flow deliverability on the
+    reduced graph, ration deliverable supply with the engine's proportional
+    pool rule, and compare per-zone delivered imports against the base case.
+
+    cap_key: "cap" (in-service, the headline) | "cap_min" | "cap_max"
+             (boundary-bus assignment uncertainty band) — feasibility caps
+             only; the per-corridor display routing keeps the standard rule.
+
+    Returns dict(label, capacity_basis, base, contingencies). All outputs
+    derived; corridor capacities measured (PSS/E SP-2025-Normal cut-sets).
+    """
+    if edges is None:
+        edges = load_corridors()
+    surplus, deficit, base_import = _zone_positions(balance_df)
+    base_pool = min(sum(surplus.values()), sum(deficit.values()))
+    base_deliverable = min(_max_deliverable(edges, surplus, deficit, cap_key),
+                           base_pool)
+    base_flows = allocate(edges, zone_injections(balance_df))
+
+    contingencies = []
+    for k in edges:
+        rem = [e for e in edges if e["id"] != k["id"]]
+
+        # 1. Feasibility on the reduced graph (derived, max-flow)
+        T = min(_max_deliverable(rem, surplus, deficit, cap_key), base_pool)
+
+        # 2. Per-zone deliverability caps, then pool-rule rationing (derived)
+        d_caps = {z: min(_max_deliverable(rem, surplus, {z: deficit[z]}, cap_key),
+                         deficit[z]) for z in deficit}
+        imp_alloc = _ration(T, deficit, d_caps)
+        e_caps = {z: min(_max_deliverable(rem, {z: surplus[z]}, deficit, cap_key),
+                         surplus[z]) for z in surplus}
+        exp_alloc = _ration(T, surplus, e_caps)
+
+        add_unserved = {z: round(base_import.get(z, 0.0) - imp_alloc.get(z, 0.0), 1) + 0.0
+                        for z in deficit}                    # +0.0 clears -0.0
+        add_total = round(base_deliverable - T, 1) + 0.0
+
+        # 3. Redistribution DISPLAY on the reduced graph (existing routing
+        #    rule; flag—not enforce—any corridor the rule pushes past its cap)
+        inj = {z: 0.0 for z in ZONES}
+        for z, v in exp_alloc.items():
+            inj[z] += v
+        for z, v in imp_alloc.items():
+            inj[z] -= v
+        display_flows, overloaded = None, []
+        needed = {z for z, v in inj.items() if abs(v) > 0.1}
+        if rem and _connected(rem, needed):
+            display_flows = {cid: round(f, 1)
+                             for cid, f in allocate(rem, inj).items()}
+            overloaded = [
+                dict(corridor=e["id"], flow_mw=display_flows[e["id"]],
+                     capacity_mw=_cap_of(e, cap_key),
+                     ratio=round(display_flows[e["id"]] / _cap_of(e, cap_key), 3))
+                for e in rem
+                if display_flows[e["id"]] > _cap_of(e, cap_key) + 0.5
+            ]
+
+        base_flow_k = round(base_flows[k["id"]], 1)
+        contingencies.append(dict(
+            corridor=k["id"], kind=k["kind"],
+            capacity_mw=_cap_of(k, cap_key),
+            base_flow_mw=base_flow_k,                       # derived (display rule)
+            deliverable_mw=round(T, 1),                     # derived (max-flow)
+            additional_unserved_mw=add_unserved,            # derived, per zone
+            additional_unserved_total_mw=add_total,         # derived
+            absorbed_mw=round(min(base_flow_k, base_flow_k - add_total), 1),
+            not_absorbed_mw=add_total,
+            classification="critical" if add_total > tol_mw else "absorbed",
+            display_flows_mw=display_flows,                 # display rule only
+            display_rule_overloads=overloaded,
+        ))
+
+    return dict(
+        label=N1_HONEST_LABEL,
+        capacity_basis={"cap": "in_service_mva (measured)",
+                        "cap_min": "min_mva (measured, conservative "
+                                   "boundary-assignment band)",
+                        "cap_max": "max_mva (measured, optimistic "
+                                   "boundary-assignment band)"}[cap_key],
+        base=dict(pool_mw=round(base_pool, 1),
+                  deliverable_mw=round(base_deliverable, 1),
+                  network_feasible=bool(base_deliverable + 0.2 >= base_pool),
+                  surplus_mw={z: round(v, 1) for z, v in surplus.items()},
+                  deficit_mw={z: round(v, 1) for z, v in deficit.items()},
+                  base_import_mw={z: round(v, 1) for z, v in base_import.items()}),
+        contingencies=contingencies,
+    )
+
+
 def zone_balances(balance_df: pd.DataFrame) -> list[dict]:
     """Engine balance table -> the same 5 zones the corridor graph uses
     (ICT folded into Punjab), for the map's province-shading layer.
@@ -176,3 +377,39 @@ def zone_balances(balance_df: pd.DataFrame) -> list[dict]:
         out.append({k: (round(v, 1) if isinstance(v, float) else v)
                     for k, v in d.items()})
     return out
+
+
+if __name__ == "__main__":
+    # Report runner: N-1 corridor sweep on the FY25 evening-peak baseline.
+    from regional_balance import compute_regional_balance, load_regional_state
+
+    state = load_regional_state()
+    bal = compute_regional_balance(state, "peak")
+
+    for basis in ("cap", "cap_min"):
+        res = corridor_n1_adequacy(bal, cap_key=basis)
+        b = res["base"]
+        print(f"\n{'═' * 78}")
+        print(f"N-1 CORRIDOR SWEEP — peak scenario | capacity basis: "
+              f"{res['capacity_basis']}")
+        print("═" * 78)
+        print(f"  Base: pool {b['pool_mw']:,.0f} MW moved | network-feasible: "
+              f"{b['network_feasible']} | deliverable {b['deliverable_mw']:,.0f} MW")
+        print(f"  Surplus {b['surplus_mw']}")
+        print(f"  Deficit {b['deficit_mw']}")
+        hdr = (f"  {'Corridor removed':<24} {'cap':>7} {'base':>7} "
+               f"{'deliv':>7} {'ΔPunjab':>8} {'ΔSindh':>7} {'Δtotal':>7}  class")
+        print(hdr)
+        print("  " + "-" * (len(hdr) - 2))
+        for c in res["contingencies"]:
+            au = c["additional_unserved_mw"]
+            print(f"  {c['corridor']:<24} {c['capacity_mw']:>7,.0f} "
+                  f"{c['base_flow_mw']:>7,.0f} {c['deliverable_mw']:>7,.0f} "
+                  f"{au.get('Punjab', 0):>+8,.1f} {au.get('Sindh', 0):>+7,.1f} "
+                  f"{c['additional_unserved_total_mw']:>+7,.1f}  "
+                  f"{c['classification'].upper()}")
+            for o in c["display_rule_overloads"]:
+                print(f"      display-rule overload: {o['corridor']} "
+                      f"{o['flow_mw']:,.0f}/{o['capacity_mw']:,.0f} MW "
+                      f"({o['ratio']:.0%}) — display heuristic, not adequacy")
+        print(f"\n  {N1_HONEST_LABEL}")

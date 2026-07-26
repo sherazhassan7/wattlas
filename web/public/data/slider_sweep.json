@@ -1,0 +1,257 @@
+{
+ "label": "Summer evening (23:00) national demand vs temperature",
+ "base_mw": 29201.0,
+ "base_label": "measured \u2014 NPCC FY25 peak, 20-Jun-2025 23:00 (permissioned, via ISMO)",
+ "ref_temp_c": 33.0,
+ "handoff_c": 33.0,
+ "slope_mwpc": 377.3,
+ "temp_scale": "demand-weighted 6-city REWDP temperature (not one city's air temperature)",
+ "frame": {
+  "hour": 23,
+  "month": 6,
+  "dow": "4 (Friday, actual peak weekday)",
+  "is_weekend": 0,
+  "is_holiday": 0,
+  "is_ramadan": 0,
+  "solar_rad_wm2": 0.0,
+  "humidity_pct": 50.7,
+  "humidity_basis": "measured June 23:00 median"
+ },
+ "band_note": "Band shown = ADDITIONAL 10-90 uncertainty vs the measured anchor (0 at 33 degC, growing with distance; monotone transform of the calibrated conditional band). Absolute conditional band kept in lo_abs/hi_abs.",
+ "mode_note": "modelled <= 33 degC (gradient-boosted, lag-free, anchored delta); linear-377 beyond = measured-average 377.3 MW/degC past observed evening data (extrapolation, flagged)",
+ "national_note": "National evening-demand response only. The provincial split is a population proxy and is NOT temperature-adjusted by this slider.",
+ "points": [
+  {
+   "t": 20.0,
+   "mw": 16292,
+   "fan": 400,
+   "lo_abs": 14156,
+   "hi_abs": 19077,
+   "mode": "modelled"
+  },
+  {
+   "t": 21.0,
+   "mw": 17035,
+   "fan": 400,
+   "lo_abs": 15131,
+   "hi_abs": 20000,
+   "mode": "modelled"
+  },
+  {
+   "t": 22.0,
+   "mw": 17933,
+   "fan": 400,
+   "lo_abs": 15521,
+   "hi_abs": 20920,
+   "mode": "modelled"
+  },
+  {
+   "t": 23.0,
+   "mw": 18442,
+   "fan": 400,
+   "lo_abs": 16128,
+   "hi_abs": 21288,
+   "mode": "modelled"
+  },
+  {
+   "t": 24.0,
+   "mw": 19030,
+   "fan": 400,
+   "lo_abs": 16753,
+   "hi_abs": 21916,
+   "mode": "modelled"
+  },
+  {
+   "t": 25.0,
+   "mw": 20151,
+   "fan": 400,
+   "lo_abs": 17575,
+   "hi_abs": 22634,
+   "mode": "modelled"
+  },
+  {
+   "t": 26.0,
+   "mw": 20830,
+   "fan": 400,
+   "lo_abs": 17907,
+   "hi_abs": 23799,
+   "mode": "modelled"
+  },
+  {
+   "t": 27.0,
+   "mw": 21613,
+   "fan": 400,
+   "lo_abs": 19575,
+   "hi_abs": 24618,
+   "mode": "modelled"
+  },
+  {
+   "t": 28.0,
+   "mw": 23560,
+   "fan": 400,
+   "lo_abs": 20826,
+   "hi_abs": 26538,
+   "mode": "modelled"
+  },
+  {
+   "t": 29.0,
+   "mw": 25167,
+   "fan": 400,
+   "lo_abs": 21855,
+   "hi_abs": 27376,
+   "mode": "modelled"
+  },
+  {
+   "t": 30.0,
+   "mw": 25937,
+   "fan": 400,
+   "lo_abs": 23376,
+   "hi_abs": 29613,
+   "mode": "modelled"
+  },
+  {
+   "t": 31.0,
+   "mw": 26872,
+   "fan": 97,
+   "lo_abs": 24616,
+   "hi_abs": 30101,
+   "mode": "modelled"
+  },
+  {
+   "t": 32.0,
+   "mw": 28105,
+   "fan": 97,
+   "lo_abs": 25491,
+   "hi_abs": 30735,
+   "mode": "modelled"
+  },
+  {
+   "t": 33.0,
+   "mw": 29201,
+   "fan": 0,
+   "lo_abs": 26257,
+   "hi_abs": 31695,
+   "mode": "modelled"
+  },
+  {
+   "t": 34.0,
+   "mw": 29578,
+   "fan": 104,
+   "lo_abs": 26530,
+   "hi_abs": 32176,
+   "mode": "linear-377"
+  },
+  {
+   "t": 35.0,
+   "mw": 29956,
+   "fan": 208,
+   "lo_abs": 26803,
+   "hi_abs": 32658,
+   "mode": "linear-377"
+  },
+  {
+   "t": 36.0,
+   "mw": 30333,
+   "fan": 312,
+   "lo_abs": 27076,
+   "hi_abs": 33139,
+   "mode": "linear-377"
+  },
+  {
+   "t": 37.0,
+   "mw": 30710,
+   "fan": 416,
+   "lo_abs": 27350,
+   "hi_abs": 33620,
+   "mode": "linear-377"
+  },
+  {
+   "t": 38.0,
+   "mw": 31088,
+   "fan": 520,
+   "lo_abs": 27623,
+   "hi_abs": 34102,
+   "mode": "linear-377"
+  },
+  {
+   "t": 39.0,
+   "mw": 31465,
+   "fan": 624,
+   "lo_abs": 27896,
+   "hi_abs": 34583,
+   "mode": "linear-377"
+  },
+  {
+   "t": 40.0,
+   "mw": 31842,
+   "fan": 728,
+   "lo_abs": 28169,
+   "hi_abs": 35064,
+   "mode": "linear-377"
+  },
+  {
+   "t": 41.0,
+   "mw": 32219,
+   "fan": 833,
+   "lo_abs": 28442,
+   "hi_abs": 35546,
+   "mode": "linear-377"
+  },
+  {
+   "t": 42.0,
+   "mw": 32597,
+   "fan": 936,
+   "lo_abs": 28716,
+   "hi_abs": 36027,
+   "mode": "linear-377"
+  },
+  {
+   "t": 43.0,
+   "mw": 32974,
+   "fan": 1041,
+   "lo_abs": 28989,
+   "hi_abs": 36509,
+   "mode": "linear-377"
+  },
+  {
+   "t": 44.0,
+   "mw": 33351,
+   "fan": 1145,
+   "lo_abs": 29262,
+   "hi_abs": 36990,
+   "mode": "linear-377"
+  },
+  {
+   "t": 45.0,
+   "mw": 33729,
+   "fan": 1249,
+   "lo_abs": 29535,
+   "hi_abs": 37471,
+   "mode": "linear-377"
+  },
+  {
+   "t": 46.0,
+   "mw": 34106,
+   "fan": 1353,
+   "lo_abs": 29809,
+   "hi_abs": 37953,
+   "mode": "linear-377"
+  },
+  {
+   "t": 47.0,
+   "mw": 34483,
+   "fan": 1457,
+   "lo_abs": 30082,
+   "hi_abs": 38434,
+   "mode": "linear-377"
+  },
+  {
+   "t": 48.0,
+   "mw": 34860,
+   "fan": 1561,
+   "lo_abs": 30355,
+   "hi_abs": 38915,
+   "mode": "linear-377"
+  }
+ ]
+}

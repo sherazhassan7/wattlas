@@ -13,8 +13,7 @@ import {
 import { Reveal } from "@/components/reveal";
 import { PageCaveat } from "@/components/page-caveat";
 import { HeroBackdrop } from "@/components/hero-backdrop";
-import { StatsCarousel } from "@/components/stats-carousel";
-import { SITE, STATS } from "@/lib/site";
+import { HEADLINE, SITE, STATS } from "@/lib/site";
 
 // Each capability carries its own accent colour (icon + short rule) so the
 // section reads as colourful without boxing anything.
@@ -38,14 +37,14 @@ const CAPABILITIES = [
     accent: "text-cat-violet",
     bar: "bg-cat-violet",
     title: "What-if scenarios",
-    body: "Add a solar farm, retire a thermal plant, or push demand up in a province, then see what it does to the rest of the system.",
+    body: "Add a solar farm or a battery, retire a thermal plant, or push demand up, then see what it does to the rest of the system.",
   },
   {
     icon: LineChart,
     accent: "text-cat-gold",
     bar: "bg-cat-gold",
     title: "Demand forecasting",
-    body: "Load forecasts with uncertainty bands, learned from South-Asian demand patterns and scaled to Pakistan.",
+    body: "Quantile forecasts with calibrated uncertainty bands, trained on ten years of measured Pakistani hourly demand and weather.",
   },
   {
     icon: Layers,
@@ -67,7 +66,7 @@ const STEPS = [
   {
     n: "01",
     title: "Map the system",
-    body: "We pull generation assets and the transmission network out of open data and knit them into one national model.",
+    body: "We pull generation assets and the transmission network out of open data and permissioned NTDC records, and knit them into one national model.",
   },
   {
     n: "02",
@@ -104,6 +103,19 @@ export default function HomePage() {
                 about the system.
               </p>
             </Reveal>
+            {/* The headline figure: static, inlined, on first paint. */}
+            <div className="mt-8 border-l-2 border-amber-light/70 pl-5">
+              <p className="flex items-baseline gap-2">
+                <span className="font-display text-5xl font-extrabold tabular-nums text-amber-light sm:text-6xl">
+                  {HEADLINE.value}
+                </span>
+                <span className="text-xl font-semibold text-amber-light">
+                  {HEADLINE.unit}
+                </span>
+                <span className="text-lg text-white/85">{HEADLINE.label}</span>
+              </p>
+              <p className="mt-1 text-xs text-white/55">{HEADLINE.note}</p>
+            </div>
             <Reveal delay={0.15}>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href="/explore" className="btn-primary">
@@ -126,19 +138,32 @@ export default function HomePage() {
           <div className="container-wide pb-6">
             <p className="flex items-center gap-2 text-xs text-white/60">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-light" />
-              Research preview · built from public data on Pakistan&apos;s plants
-              and power lines
+              Research preview · built from open data plus permissioned NTDC
+              records of Pakistan&apos;s plants and power lines
             </p>
           </div>
         </div>
       </section>
 
-      {/* ───────────────────────── Stats band ───────────────────────── */}
+      {/* ───────────────────────── Stats band (static, no rotation) ── */}
       <section className="border-y border-line bg-panel/40">
         <div className="container-wide py-16 lg:py-20">
-          <Reveal>
-            <StatsCarousel items={STATS} />
-          </Reveal>
+          <div className="grid grid-cols-2 gap-8 text-center lg:grid-cols-4">
+            {STATS.map((s) => (
+              <div key={s.label} className="flex flex-col items-center">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="tabular-nums text-4xl font-medium text-fg">
+                    {s.value}
+                  </span>
+                  <span className="tabular-nums text-sm text-amber">
+                    {s.unit}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-muted">{s.label}</p>
+                <span className="pill mt-3">{s.note}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -229,7 +254,7 @@ export default function HomePage() {
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-white/75">
               Open the map, switch on the layers you care about, and run a
-              scenario to see the effect on provincial supply.
+              scenario to see the effect from provinces down to districts.
             </p>
             <div className="mt-8 flex justify-center">
               <Link href="/explore" className="btn-primary">
@@ -242,9 +267,9 @@ export default function HomePage() {
       </section>
 
       <PageCaveat>
-        Everything here is built from open data and some modelling assumptions,
-        so read it as planning-grade rather than a live feed. Where a number is
-        estimated or forecast, we say so.
+        Everything here is built from open data, permissioned NTDC records and
+        some modelling assumptions, so read it as planning-grade rather than a
+        live feed. Where a number is estimated or forecast, we say so.
       </PageCaveat>
     </>
   );

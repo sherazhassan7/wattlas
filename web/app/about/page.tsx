@@ -19,7 +19,7 @@ const PRINCIPLES = [
     accent: "text-cat-blue",
     bar: "bg-cat-blue",
     title: "Built to answer real questions",
-    body: "The kind planners actually ask, about congestion, reserve margins and where the next plant should go. Looking good is secondary.",
+    body: "The kind planners actually ask: where congestion bites, how thin the reserve margin runs, where the next plant should go.",
   },
   {
     icon: ShieldCheck,
@@ -50,7 +50,7 @@ const AUDIENCE = [
 // e.g. photo: "/team/sami.jpg". Until then a clean initials placeholder shows.
 const TEAM: { name: string; role: string; photo?: string }[] = [
   { name: "Sami Shahid", role: "Front-end, product & design" },
-  { name: "Sheraz", role: "Back-end, data & modelling" },
+  { name: "Sheraz Hassan", role: "Back-end, data & modelling" },
 ];
 
 const initials = (name: string) =>
@@ -178,10 +178,6 @@ export default function AboutPage() {
           ))}
         </div>
 
-        <p className="mx-auto mt-10 max-w-md text-xs leading-relaxed text-faint">
-          Photo placeholders for now. Drop your images into web/public/team/ and
-          set each member&apos;s photo path to swap in the real shots.
-        </p>
       </section>
       </div>
 

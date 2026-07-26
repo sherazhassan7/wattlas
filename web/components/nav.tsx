@@ -39,7 +39,7 @@ export function Nav() {
                 <Link
                   href={link.href}
                   aria-current={isActive(link.href) ? "page" : undefined}
-                  className={`relative rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
+                  className={`relative whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
                     isActive(link.href)
                       ? "text-amber-light"
                       : "text-white/65 hover:text-white"

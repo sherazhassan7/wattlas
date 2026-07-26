@@ -12,20 +12,24 @@ export const SCENARIOS = ["peak", "night_peak", "average"] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 export const SCENARIO_LABELS: Record<Scenario, string> = {
-  peak:       "Summer daytime peak",
+  peak:       "Summer evening peak (~23:00)",
   night_peak: "Winter evening peak (incl. derived KE estimate)",
   average:    "Annual average",
 };
 
-/** Reference temperature for each scenario (°C). night_peak excluded. */
+/** Reference temperature for each scenario (°C). night_peak excluded.
+    peak = 33°C: demand-weighted REWDP temp at the analogous 22-Jul-2024 23:00
+    peak hour (derived — the Jun-2025 anchor lies outside the REWDP window). */
 export const SCENARIO_REF_TEMP: Partial<Record<Scenario, number>> = {
-  peak:    40,
+  peak:    33,
   average: 25,
 };
 
-/** Slider min/max for each scenario that supports a temp override. */
+/** Slider min/max for each scenario that supports a temp override.
+    peak capped at 38°C — evening peaks observed at 30–34°C; above ~34 is
+    extrapolation within the regression's 26–40°C fit band. */
 export const TEMP_RANGES: Partial<Record<Scenario, [number, number]>> = {
-  peak:    [28, 48],
+  peak:    [26, 38],
   average: [15, 38],
 };
 
@@ -42,7 +46,7 @@ export const CITIES = [
   { label: "Sialkot (Punjab)",         lat: 32.492, lon: 74.536 },
   { label: "Karachi (Sindh)",          lat: 24.861, lon: 67.010 },
   { label: "Hyderabad (Sindh)",        lat: 25.396, lon: 68.374 },
-  { label: "Jhimpir (Sindh — wind)",   lat: 25.020, lon: 68.065 },
+  { label: "Jhimpir (Sindh, wind)",   lat: 25.020, lon: 68.065 },
   { label: "Sukkur (Sindh)",           lat: 27.705, lon: 68.857 },
   { label: "Peshawar (KPK)",           lat: 34.008, lon: 71.579 },
   { label: "Abbottabad (KPK)",         lat: 34.149, lon: 73.208 },
@@ -113,6 +117,8 @@ export interface ScenarioResponse {
   zones_before?:       ZoneBalance[];
   zones_after?:        ZoneBalance[];
   corridor_model?:     string;
+  /* ADD_BATTERY only: evening-window curve + solar contrast (derived) */
+  battery?:            BatteryBlock | null;
 }
 
 /** Static fallback for the corridor layer (web/public/data/corridor_stress.json),
@@ -164,7 +170,47 @@ export interface AddDemandAction {
   province:  string;
 }
 
-export type Action = AddPlantAction | RetirePlantAction | AddDemandAction;
+export interface AddBatteryAction {
+  type:       "ADD_BATTERY";
+  power_mw:   number;
+  duration_h: number;
+  province:   string;
+}
+
+export type Action =
+  | AddPlantAction
+  | RetirePlantAction
+  | AddDemandAction
+  | AddBatteryAction;
+
+// ── Battery evening-window block (ADD_BATTERY responses only) ────────────────
+
+export interface BatteryBlock {
+  window: string;
+  hours: string[];
+  demand_mw: number[];
+  capability_mw: number;
+  shortfall_before_mw: number[];
+  shortfall_after_mw: number[];
+  dispatch_mw: number[];
+  energy_mwh: number;
+  energy_used_mwh: number;
+  unserved_energy_before_mwh: number;
+  unserved_energy_after_mwh: number;
+  charging: {
+    required_draw_mw: number;
+    daytime_surplus_mw: number;
+    sufficient: boolean;
+    note: string;
+  };
+  label: string;
+  solar_contrast: {
+    capacity_mw: number;
+    battery_delta_mw: number;
+    solar_delta_mw: number;
+    note: string;
+  };
+}
 
 export interface ScenarioRequest {
   action:        Action;

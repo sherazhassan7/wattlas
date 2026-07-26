@@ -64,6 +64,11 @@ export type Selection =
       capacityMva?: number;
       utilization?: number;
       geometrySource: string;
+      /* N-1 single-corridor loss (zonal energy-balance adequacy) */
+      n1Status?: "absorbed" | "critical";
+      n1BaseFlowMw?: number;
+      n1StrandedTotalMw?: number;
+      n1StrandedByZone?: Record<string, number>;
     }
   | {
       kind: "province";
@@ -121,14 +126,17 @@ const FUEL_COLOR: any = [
   /* other */ "#A99A7C",
 ];
 
+/* Marker sizing: roughly half the old radii, and capacity scaling CAPS at
+   ~8px core / 15px halo so no single plant dominates and dense clusters
+   (Karachi, northern KPK) stay readable above the demand heat field. */
 const CORE_RADIUS: any = [
   "interpolate", ["linear"], ["coalesce", ["get", "capacity_mw"], 0],
-  0, 3, 100, 6, 500, 10, 1500, 15, 3500, 22,
+  0, 1.6, 100, 3, 500, 5, 1500, 7, 3500, 8,
 ];
 
 const GLOW_RADIUS: any = [
   "interpolate", ["linear"], ["coalesce", ["get", "capacity_mw"], 0],
-  0, 9, 100, 15, 500, 24, 1500, 34, 3500, 48,
+  0, 4, 100, 7, 500, 10, 1500, 13, 3500, 15,
 ];
 
 const lineWidth = (w: number): any => [
@@ -212,6 +220,9 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
   zonesPropRef.current = zones;
   const mvLoadedRef = useRef(false);
   const mvLoadingRef = useRef(false);
+  // N-1 contingency results (corridor_n1.json) — read by the corridor
+  // click handler; loaded once with the other static payloads.
+  const n1Ref = useRef<any>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   function applyVisibility() {
@@ -234,6 +245,9 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("ntdc-planned", !!cur.ntdcPlanned);
     set("corridor-ac", !!cur.corridor);
     set("corridor-hvdc", !!cur.corridor);
+    set("corridor-n1-critical", !!cur.corridor);
+    set("stations-l1", !!cur.stations);
+    set("stations-l2", !!cur.stations);
     set("province-fill", !!cur.provinces);
     set("province-outline", !!cur.provinces);
     set("ntdc-subs", !!cur.subs);
@@ -281,6 +295,24 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     if (!map || !loadedRef.current) return;
     const cur = zonesPropRef.current ?? [];
     zonesRef.current = new Map(cur.map((z) => [z.zone, z]));
+    if (!map.getLayer("province-fill")) return;
+    // When the demand heat field is on, the province fill steps back to a
+    // neutral slate base so the red/green balance shading can't collide
+    // with the heat ramp — the popup/inspector still carry the numbers.
+    if (layersRef.current.demand) {
+      // Muted but DIFFERENTIATED neutral tints per province, so the
+      // country still reads as regions under the demand field.
+      map.setPaintProperty("province-fill", "fill-color", [
+        "match", ["get", "zone"],
+        "Punjab", "rgba(148,140,126,0.16)",
+        "Sindh", "rgba(122,134,150,0.16)",
+        "KPK", "rgba(128,144,131,0.16)",
+        "Balochistan", "rgba(151,137,116,0.14)",
+        "AJK/GB", "rgba(137,130,149,0.14)",
+        "rgba(128,128,128,0.10)",
+      ] as any);
+      return;
+    }
     const expr: any[] = ["match", ["get", "zone"]];
     for (const z of cur) {
       expr.push(z.zone, zoneFill(z));
@@ -343,14 +375,19 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       requestAnimationFrame(() => map.resize());
       setTimeout(() => map.resize(), 300);
       console.info("[wattlas map] style loaded");
-      const [data, ntdcLines, ntdcSubs, corridorLines, provinces] =
+      const [data, ntdcLines, ntdcSubs, corridorLines, provinces,
+             demandStations, corridorN1] =
         await Promise.all([
           fetch("/data/grid.json").then((r) => r.json()),
           fetch("/data/ntdc_lines.geojson").then((r) => r.json()),
           fetch("/data/ntdc_substations.geojson").then((r) => r.json()),
           fetch("/data/corridor_lines.geojson").then((r) => r.json()),
           fetch("/data/provinces.geojson").then((r) => r.json()),
+          fetch("/data/stations.geojson").then((r) => r.json()),
+          fetch("/data/corridor_n1.json").then((r) => r.json())
+            .catch(() => null),
         ]);
+      n1Ref.current = corridorN1;
 
       const plantsGeo: any = {
         type: "FeatureCollection",
@@ -497,6 +534,28 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       // Zonal estimate, NOT power-flow-solved line flows — the caption in
       // the console carries the full label. Colour is driven per corridor
       // from the `corridors` prop (live API result or static baseline).
+      // Red halo under corridors whose N-1 loss strands demand (zonal
+      // energy-balance adequacy — not stability/power flow). Drawn below
+      // the utilisation colouring so the base styling stays unchanged.
+      const criticalIds = corridorN1
+        ? Object.entries(corridorN1.corridors ?? {})
+            .filter(([, c]: any) => c.classification === "critical")
+            .map(([id]) => id)
+        : [];
+      map.addLayer({
+        id: "corridor-n1-critical",
+        type: "line",
+        source: "corridor-lines",
+        filter: ["in", ["get", "corridor"],
+                 ["literal", criticalIds]] as any,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#B23A2E",
+          "line-opacity": 0.35,
+          "line-width": lineWidth(8),
+          "line-blur": 3,
+        },
+      });
       map.addLayer({
         id: "corridor-ac",
         type: "line",
@@ -542,7 +601,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           `capacity ${Math.round(c.capacity).toLocaleString()} ${unit}` +
           `<br/><strong>${pct}% utilised</strong>` +
           `<br/><em>required transfer (balance model) vs rated capacity ` +
-          `(PSS/E) — zonal estimate, not solved line flow</em>`
+          `(PSS/E), a zonal estimate, not solved line flow</em>`
         );
       };
       for (const id of ["corridor-ac", "corridor-hvdc"]) {
@@ -560,6 +619,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           if (!f) return;
           const props = f.properties as Record<string, unknown>;
           const c = corridorsRef.current.get(String(props.corridor));
+          const n1 = n1Ref.current?.corridors?.[String(props.corridor)];
           onSelect({
             kind: "corridor",
             corridor: String(props.corridor),
@@ -569,8 +629,76 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
             capacityMva: c?.capacity,
             utilization: c?.utilization,
             geometrySource: String(props.geometry_source ?? ""),
+            n1Status: n1?.classification,
+            n1BaseFlowMw: n1?.base_flow_mw,
+            n1StrandedTotalMw: n1?.additional_unserved_total_mw,
+            n1StrandedByZone: n1?.additional_unserved_by_zone_mw,
           });
         });
+      }
+
+      // ── Demand stations (MTLF spatial layer) ──────────────────────────
+      // 1,658 grid stations with demand: sized by peak MW, steel blue with
+      // a white stroke so they read as load points — smaller and cooler
+      // than plants, lighter than the NTDC substations. Zoom-gated: only
+      // the largest carry national zoom; the long tail reveals on zoom-in.
+      map.addSource("demand-stations", {
+        type: "geojson",
+        data: demandStations,
+      });
+      // 1,334 stations >=10 MW render from national zoom as MW-scaled
+      // dots (small ones stay small rather than hidden) so the grid's
+      // density is visible; the <10 MW tail reveals from z6.5.
+      const stationPaint: any = {
+        "circle-color": "#4A7AA5",
+        "circle-opacity": 0.78,
+        "circle-stroke-color": "#FFFFFF",
+        "circle-stroke-width": 0.6,
+        "circle-radius": [
+          "interpolate", ["linear"], ["zoom"],
+          4.4, ["interpolate", ["linear"], ["get", "mw"],
+                5, 1.7, 20, 2.3, 60, 3.1, 120, 4.2, 250, 5.4],
+          8, ["interpolate", ["linear"], ["get", "mw"],
+              5, 3, 20, 4.2, 60, 5.6, 120, 7.2, 250, 8.8],
+        ],
+      };
+      map.addLayer({
+        id: "stations-l1", type: "circle", source: "demand-stations",
+        filter: [">=", ["get", "mw"], 10] as any,
+        paint: stationPaint,
+      });
+      map.addLayer({
+        id: "stations-l2", type: "circle", source: "demand-stations",
+        minzoom: 6.5,
+        filter: ["<", ["get", "mw"], 10] as any,
+        paint: stationPaint,
+      });
+      const stationPopup = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        maxWidth: "260px",
+        className: "corridor-popup",
+      });
+      for (const id of ["stations-l1", "stations-l2"]) {
+        map.on("mousemove", id, (e) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          const p = f.properties as any;
+          const modelled = p.method !== "mtlf_measured";
+          stationPopup
+            .setLngLat(e.lngLat)
+            .setHTML(
+              `<strong>${p.name}</strong>` +
+                (p.kv ? ` · ${p.kv} kV` : "") +
+                `<br/>${p.disco} · ${Number(p.mw).toLocaleString()} MW peak` +
+                (modelled ? " <em>(modelled)</em>" : "") +
+                (p.coord_tier !== "kmz_measured"
+                  ? "<br/><em>approximate location</em>"
+                  : "")
+            )
+            .addTo(map);
+        });
+        map.on("mouseleave", id, () => stationPopup.remove());
       }
 
       // NTDC grid stations — named, clickable. Diamond-feel: dark core with a
@@ -607,7 +735,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "circle-color": FUEL_COLOR,
           "circle-radius": GLOW_RADIUS,
           "circle-blur": 1,
-          "circle-opacity": 0.45,
+          "circle-opacity": 0.22,
         },
       });
       // expanding "ping" ring — radius grows and fades out on a loop (animation
@@ -633,9 +761,9 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "circle-color": FUEL_COLOR,
           "circle-radius": CORE_RADIUS,
           "circle-stroke-color": "#FFFFFF",
-          "circle-stroke-width": 1.2,
-          "circle-stroke-opacity": 0.9,
-          "circle-opacity": 0.95,
+          "circle-stroke-width": 0.9,
+          "circle-stroke-opacity": 0.85,
+          "circle-opacity": 0.78,
         },
       });
 
