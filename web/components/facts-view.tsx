@@ -1,13 +1,38 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  Battery,
+  BatteryCharging,
+  Building2,
+  Check,
+  Clock,
+  Copy,
+  Droplets,
+  Flame,
+  Home,
+  MapPin,
+  Moon,
+  PowerOff,
+  Sun,
+  Thermometer,
+  TowerControl,
+  TrendingDown,
+  TriangleAlert,
+  Waves,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 
-/* Fun facts about Pakistan's electricity system, as a scroll journey in
-   four acts. The spine is guess-then-reveal: six numbers to guess, a
-   running score, a shareable result at the end. Every figure comes from
-   the project's own data or its sourced documents; nothing is invented,
-   least of all for a laugh. */
+/* Fun facts about Pakistan's electricity, played as a quick guessing game.
+   Plain language, lots of space, one idea per fact. Every number comes from
+   the project's own data or a named report; nothing here is made up. */
 
 /* ── motion helpers ──────────────────────────────────────────────────── */
 
@@ -23,7 +48,7 @@ function usePrefersReducedMotion(): boolean {
   return reduce;
 }
 
-function useInView<T extends HTMLElement>(
+function useInView<T extends Element>(
   threshold = 0.25
 ): [React.RefObject<T>, boolean] {
   const ref = useRef<T>(null);
@@ -76,7 +101,7 @@ function CountUp({
   );
 }
 
-function Rise({ children }: { children: React.ReactNode }) {
+function Rise({ children }: { children: ReactNode }) {
   const reduce = usePrefersReducedMotion();
   const [ref, seen] = useInView<HTMLDivElement>(0.15);
   return (
@@ -97,49 +122,55 @@ function Rise({ children }: { children: React.ReactNode }) {
   );
 }
 
-/* ── shared card chrome ──────────────────────────────────────────────── */
+/* ── accents ─────────────────────────────────────────────────────────────
+   One colour per level. Literal class strings so Tailwind keeps them. (In
+   this codebase `amber` is coral and `cat.*` are a sunset spread — colour
+   doesn't follow the token name; see tailwind.config.ts.) */
 
-function Card({
-  accent,
-  children,
-}: {
-  accent: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Rise>
-      <div className="relative mt-4 overflow-hidden rounded-2xl border border-line bg-panel p-5 shadow-panel">
-        <span className={`absolute inset-x-0 top-0 h-1 ${accent}`} />
-        {children}
-      </div>
-    </Rise>
-  );
-}
+type AccentKey = "gold" | "amber" | "teal" | "danger";
 
-function Source({ children }: { children: React.ReactNode }) {
-  return <p className="mt-3 text-[10px] text-faint">{children}</p>;
+const ACCENT: Record<
+  AccentKey,
+  { bar: string; text: string; softText: string }
+> = {
+  gold: { bar: "bg-cat-gold", text: "text-cat-gold", softText: "text-cat-gold/70" },
+  amber: { bar: "bg-amber", text: "text-amber", softText: "text-amber/70" },
+  teal: { bar: "bg-cat-teal", text: "text-cat-teal", softText: "text-cat-teal/70" },
+  danger: { bar: "bg-danger", text: "text-danger", softText: "text-danger/70" },
+};
+
+/* Thin divider that opens up every fact row. */
+const ROW = "border-t border-line/60 py-12 sm:py-14";
+
+function Source({ children }: { children: ReactNode }) {
+  return <p className="mt-4 text-xs text-faint">{children}</p>;
 }
 
 /* ── scoring ─────────────────────────────────────────────────────────── */
 
 type ScoreFn = (key: string, accuracy: number) => void;
 
-/* Guess with a slider. Accuracy: lose two points per percent of the
-   slider's range you were off by. */
-function GuessSlider({
+const ORDER = ["imports", "battery", "top50", "degc", "corridors", "losses"];
+const TOTAL = 6;
+
+/* ── the drag-to-place guess (the interactive spine) ─────────────────────
+   Drop the marker on the line, lock it in, the true value snaps in. Accuracy
+   is the same as before: lose two points per percent of the range you miss. */
+
+function GuessLine({
   question,
   min,
   max,
   step = 1,
   unit,
   answer,
-  context,
+  reveal,
   source,
   accent,
+  icon: Icon,
   onScore,
   id,
   format = (v: number) => v.toLocaleString(),
-  after,
 }: {
   question: string;
   min: number;
@@ -147,237 +178,437 @@ function GuessSlider({
   step?: number;
   unit: string;
   answer: number;
-  context: string;
+  reveal: string;
   source: string;
-  accent: string;
+  accent: AccentKey;
+  icon: LucideIcon;
   onScore: ScoreFn;
   id: string;
   format?: (v: number) => string;
-  after?: React.ReactNode;
 }) {
+  const A = ACCENT[accent];
+  const reduce = usePrefersReducedMotion();
+  const trackRef = useRef<HTMLDivElement>(null);
   const [guess, setGuess] = useState((min + max) / 2);
   const [revealed, setRevealed] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [burst, setBurst] = useState(false);
+
+  const clampSnap = useCallback(
+    (v: number) => {
+      const stepped = Math.round((v - min) / step) * step + min;
+      return Math.min(max, Math.max(min, stepped));
+    },
+    [min, max, step]
+  );
+
+  const valueFromClientX = useCallback(
+    (clientX: number) => {
+      const el = trackRef.current;
+      if (!el) return (min + max) / 2;
+      const rect = el.getBoundingClientRect();
+      const t = (clientX - rect.left) / rect.width;
+      return clampSnap(min + t * (max - min));
+    },
+    [clampSnap, min, max]
+  );
+
+  useEffect(() => {
+    if (!dragging) return;
+    const move = (e: PointerEvent) => setGuess(valueFromClientX(e.clientX));
+    const up = () => setDragging(false);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [dragging, valueFromClientX]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (revealed) return;
+    const big = Math.max(step, (max - min) / 10);
+    let next = guess;
+    switch (e.key) {
+      case "ArrowLeft":
+      case "ArrowDown":
+        next = guess - step;
+        break;
+      case "ArrowRight":
+      case "ArrowUp":
+        next = guess + step;
+        break;
+      case "PageDown":
+        next = guess - big;
+        break;
+      case "PageUp":
+        next = guess + big;
+        break;
+      case "Home":
+        next = min;
+        break;
+      case "End":
+        next = max;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    setGuess(clampSnap(next));
+  };
+
+  const pct = (v: number) => ((v - min) / (max - min)) * 100;
   const off = Math.abs(guess - answer);
   const acc = Math.max(0, Math.round(100 - (off / (max - min)) * 200));
+
+  const lockIn = () => {
+    setRevealed(true);
+    onScore(id, acc);
+    if (!reduce) {
+      setBurst(true);
+      setTimeout(() => setBurst(false), 900);
+    }
+  };
+
   return (
-    <Card accent={accent}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-        Guess it
-      </p>
-      <p className="mt-1.5 font-display text-lg font-bold leading-snug text-fg">
-        {question}
-      </p>
-      {!revealed ? (
-        <>
-          <div className="mt-4 flex items-baseline gap-2">
-            <span className="font-display text-4xl font-extrabold tabular-nums text-fg">
-              {format(guess)}
+    <Rise>
+      <div className={ROW}>
+        <div className="flex items-center gap-2">
+          <Icon className={`h-5 w-5 ${A.text}`} strokeWidth={1.75} />
+          <p
+            className={`text-xs font-bold uppercase tracking-[0.18em] ${A.text}`}
+          >
+            Your guess
+          </p>
+        </div>
+        <h3 className="mt-3 max-w-[30ch] font-display text-2xl font-bold leading-snug text-fg sm:text-3xl">
+          {question}
+        </h3>
+
+        <div className="mt-6 max-w-[760px]">
+          {/* value readout */}
+          <div className="flex items-baseline gap-2">
+            {!revealed ? (
+              <span className="font-display text-5xl font-extrabold tabular-nums text-fg">
+                {format(guess)}
+              </span>
+            ) : (
+              <CountUp
+                to={answer}
+                decimals={Number.isInteger(answer) ? 0 : 1}
+                className={`font-display text-6xl font-extrabold tabular-nums ${A.text}`}
+              />
+            )}
+            <span
+              className={`text-base font-semibold ${
+                revealed ? A.text : "text-muted"
+              }`}
+            >
+              {unit}
             </span>
-            <span className="text-sm text-muted">{unit}</span>
           </div>
-          <input
-            type="range"
-            min={min}
-            max={max}
-            step={step}
-            value={guess}
-            onChange={(e) => setGuess(Number(e.target.value))}
-            aria-label={question}
-            className="mt-2 w-full accent-amber-600"
-          />
-          <button
-            onClick={() => {
-              setRevealed(true);
-              onScore(id, acc);
+
+          {/* number line */}
+          <div
+            ref={trackRef}
+            className="relative mt-6 h-10 touch-none select-none"
+            onPointerDown={(e) => {
+              if (revealed) return;
+              setDragging(true);
+              setGuess(valueFromClientX(e.clientX));
             }}
-            className="mt-3 rounded-full border border-amber/50 bg-amber/10 px-5 py-2 text-xs font-bold text-amber hover:bg-amber/20"
+          >
+            <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-line/50" />
+            {!revealed && (
+              <div
+                className={`absolute left-0 top-1/2 h-2 -translate-y-1/2 rounded-full ${A.bar}`}
+                style={{ width: `${pct(guess)}%` }}
+              />
+            )}
+            {revealed && (
+              <div
+                className="absolute top-1/2 h-2 -translate-y-1/2 rounded-full bg-fg/25"
+                style={{
+                  left: `${Math.min(pct(guess), pct(answer))}%`,
+                  width: `${Math.abs(pct(answer) - pct(guess))}%`,
+                }}
+              />
+            )}
+            {/* guess knob */}
+            <div
+              role="slider"
+              tabIndex={revealed ? -1 : 0}
+              aria-valuemin={min}
+              aria-valuemax={max}
+              aria-valuenow={guess}
+              aria-valuetext={`${format(guess)} ${unit}`}
+              aria-label={question}
+              onKeyDown={onKey}
+              onPointerDown={(e) => {
+                if (revealed) return;
+                e.stopPropagation();
+                setDragging(true);
+              }}
+              className={`absolute top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-base shadow-md transition-transform ${
+                revealed ? "bg-fg/40" : `${A.bar} cursor-grab focus-visible:ring-2`
+              } ${dragging ? "scale-110 cursor-grabbing" : ""}`}
+              style={{ left: `${pct(guess)}%` }}
+            />
+            {/* truth knob */}
+            {revealed && (
+              <div
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
+                style={{ left: `${pct(answer)}%` }}
+              >
+                {burst && (
+                  <span
+                    className={`absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full ${A.bar} opacity-60`}
+                  />
+                )}
+                <span
+                  className={`relative grid h-8 w-8 place-items-center rounded-full ${A.bar} text-white shadow-lg`}
+                >
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="mt-2 flex justify-between text-xs tabular-nums text-faint">
+            <span>{format(min)}</span>
+            <span>{format(max)}</span>
+          </div>
+        </div>
+
+        {!revealed ? (
+          <button
+            onClick={lockIn}
+            className={`mt-6 rounded-full px-6 py-2.5 text-sm font-bold text-white ${A.bar} transition-transform hover:scale-[1.03]`}
           >
             Lock it in
           </button>
-        </>
-      ) : (
-        <>
-          <div className="mt-4 flex flex-wrap items-baseline gap-x-3">
-            <CountUp
-              to={answer}
-              decimals={Number.isInteger(answer) ? 0 : 1}
-              className="font-display text-5xl font-extrabold tabular-nums text-amber"
-            />
-            <span className="text-sm font-semibold text-amber">{unit}</span>
+        ) : (
+          <div className="mt-5 max-w-[54ch]">
+            <p className="text-sm font-semibold tabular-nums text-fg">
+              You guessed {format(guess)}.{" "}
+              {off < step ? "Exactly right!" : `You were ${acc}% close.`}
+            </p>
+            <p className="mt-2 text-lg leading-relaxed text-muted">{reveal}</p>
+            <Source>{source}</Source>
           </div>
-          <p className="mt-1 text-xs tabular-nums text-faint">
-            You said {format(guess)}.{" "}
-            {off < step ? "Spot on. Suspicious, frankly." : `Accuracy ${acc}%.`}
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-muted">{context}</p>
-          {after}
-        </>
-      )}
-      <Source>{source}</Source>
-    </Card>
+        )}
+      </div>
+    </Rise>
   );
 }
+
+/* ── the multiple-choice guess ───────────────────────────────────────── */
 
 function GuessChoice({
   question,
   options,
   answerIdx,
-  context,
+  reveal,
   source,
   accent,
+  icon: Icon,
   onScore,
   id,
 }: {
   question: string;
   options: string[];
   answerIdx: number;
-  context: string;
+  reveal: string;
   source: string;
-  accent: string;
+  accent: AccentKey;
+  icon: LucideIcon;
   onScore: ScoreFn;
   id: string;
 }) {
+  const A = ACCENT[accent];
   const [picked, setPicked] = useState<number | null>(null);
   return (
-    <Card accent={accent}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-        Guess it
-      </p>
-      <p className="mt-1.5 font-display text-lg font-bold leading-snug text-fg">
-        {question}
-      </p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {options.map((o, i) => {
-          const done = picked !== null;
-          const isAnswer = i === answerIdx;
-          const isPick = picked === i;
-          return (
-            <button
-              key={o}
-              disabled={done}
-              onClick={() => {
-                setPicked(i);
-                onScore(id, i === answerIdx ? 100 : 25);
-              }}
-              className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors ${
-                done && isAnswer
-                  ? "border-amber bg-amber/15 text-amber"
-                  : done && isPick
-                  ? "border-danger/50 bg-danger/5 text-danger line-through"
-                  : done
-                  ? "border-line text-faint"
-                  : "border-line bg-elevated text-fg hover:border-amber/40"
-              }`}
-            >
-              {o}
-            </button>
-          );
-        })}
-      </div>
-      {picked !== null && (
-        <p className="mt-3 text-sm leading-relaxed text-muted">
-          {picked === answerIdx ? "Correct. " : ""}
-          {context}
-        </p>
-      )}
-      <Source>{source}</Source>
-    </Card>
-  );
-}
-
-function CompareBars({
-  headline,
-  rows,
-  context,
-  source,
-  accent,
-  colors,
-}: {
-  headline: string;
-  rows: { label: string; value: number; display: string }[];
-  context: string;
-  source: string;
-  accent: string;
-  colors: string[];
-}) {
-  const reduce = usePrefersReducedMotion();
-  const [ref, seen] = useInView<HTMLDivElement>();
-  const max = Math.max(...rows.map((r) => r.value));
-  return (
-    <Card accent={accent}>
-      <p className="font-display text-lg font-bold leading-snug text-fg">
-        {headline}
-      </p>
-      <div ref={ref} className="mt-4 space-y-3">
-        {rows.map((r, i) => (
-          <div key={r.label}>
-            <div className="flex items-baseline justify-between text-xs">
-              <span className="text-muted">{r.label}</span>
-              <span className="font-bold tabular-nums text-fg">
-                {r.display}
-              </span>
-            </div>
-            <div className="mt-1 h-4 rounded-md bg-line/25">
-              <div
-                className={`h-4 rounded-md ${colors[i % colors.length]} ${
-                  reduce ? "" : "transition-all duration-700"
-                }`}
-                style={{
-                  width: seen || reduce ? `${(r.value / max) * 100}%` : "0%",
-                  minWidth: 4,
+    <Rise>
+      <div className={ROW}>
+        <div className="flex items-center gap-2">
+          <Icon className={`h-5 w-5 ${A.text}`} strokeWidth={1.75} />
+          <p
+            className={`text-xs font-bold uppercase tracking-[0.18em] ${A.text}`}
+          >
+            Your guess
+          </p>
+        </div>
+        <h3 className="mt-3 max-w-[30ch] font-display text-2xl font-bold leading-snug text-fg sm:text-3xl">
+          {question}
+        </h3>
+        <div className="mt-6 flex max-w-[760px] flex-wrap gap-2.5">
+          {options.map((o, i) => {
+            const done = picked !== null;
+            const isAnswer = i === answerIdx;
+            const isPick = picked === i;
+            return (
+              <button
+                key={o}
+                disabled={done}
+                onClick={() => {
+                  setPicked(i);
+                  onScore(id, i === answerIdx ? 100 : 25);
                 }}
-              />
-            </div>
+                className={`rounded-full border-2 px-5 py-2.5 text-base font-bold transition-colors ${
+                  done && isAnswer
+                    ? `border-transparent ${A.bar} text-white`
+                    : done && isPick
+                    ? "border-danger/40 text-danger line-through"
+                    : done
+                    ? "border-line text-faint"
+                    : "border-line text-fg hover:border-fg/40"
+                }`}
+              >
+                {o}
+              </button>
+            );
+          })}
+        </div>
+        {picked !== null && (
+          <div className="mt-5 max-w-[54ch]">
+            <p className="text-sm font-semibold text-fg">
+              {picked === answerIdx ? "Correct! " : "Not quite. "}
+            </p>
+            <p className="mt-2 text-lg leading-relaxed text-muted">{reveal}</p>
+            <Source>{source}</Source>
           </div>
-        ))}
+        )}
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-muted">{context}</p>
-      <Source>{source}</Source>
-    </Card>
+    </Rise>
   );
 }
 
-function StatCard({
+/* ── a plain number fact: big icon + number, short headline, one line ──── */
+
+function Fact({
   value,
   decimals = 0,
   unit,
   headline,
-  context,
+  line,
   source,
   accent,
+  icon: Icon,
+  format,
 }: {
   value: number;
   decimals?: number;
   unit: string;
   headline: string;
-  context: string;
+  line: string;
   source: string;
-  accent: string;
+  accent: AccentKey;
+  icon: LucideIcon;
+  format?: (v: number) => string;
 }) {
+  const A = ACCENT[accent];
   return (
-    <Card accent={accent}>
-      <div className="flex items-baseline gap-2">
-        <CountUp
-          to={value}
-          decimals={decimals}
-          className="font-display text-5xl font-extrabold tabular-nums text-fg"
-        />
-        <span className="text-sm font-bold text-amber">{unit}</span>
+    <Rise>
+      <div
+        className={`${ROW} grid gap-x-10 gap-y-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] sm:items-start`}
+      >
+        <div>
+          <Icon className={`h-9 w-9 ${A.text}`} strokeWidth={1.5} />
+          <div className="mt-3 flex items-baseline gap-1.5">
+            {format ? (
+              <span
+                className={`font-display text-5xl font-extrabold tabular-nums sm:text-6xl ${A.text}`}
+              >
+                {format(value)}
+              </span>
+            ) : (
+              <CountUp
+                to={value}
+                decimals={decimals}
+                className={`font-display text-5xl font-extrabold tabular-nums sm:text-6xl ${A.text}`}
+              />
+            )}
+            <span className={`text-base font-bold ${A.softText}`}>{unit}</span>
+          </div>
+        </div>
+        <div className="max-w-[52ch]">
+          <h3 className="font-display text-xl font-bold leading-snug text-fg sm:text-2xl">
+            {headline}
+          </h3>
+          <p className="mt-2 text-lg leading-relaxed text-muted">{line}</p>
+          <Source>{source}</Source>
+        </div>
       </div>
-      <p className="mt-2 font-display text-lg font-bold leading-snug text-fg">
-        {headline}
-      </p>
-      <p className="mt-2 text-sm leading-relaxed text-muted">{context}</p>
-      <Source>{source}</Source>
-    </Card>
+    </Rise>
   );
 }
 
-/* ── the day-night centrepiece (act 2) ───────────────────────────────── */
+/* ── a comparison of two values, as two bars ─────────────────────────── */
+
+function Compare({
+  headline,
+  rows,
+  line,
+  source,
+  accent,
+  icon: Icon,
+}: {
+  headline: string;
+  rows: { label: string; value: number; display: string }[];
+  line: string;
+  source: string;
+  accent: AccentKey;
+  icon: LucideIcon;
+}) {
+  const A = ACCENT[accent];
+  const reduce = usePrefersReducedMotion();
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const max = Math.max(...rows.map((r) => r.value));
+  return (
+    <Rise>
+      <div className={ROW}>
+        <div className="flex items-start gap-3">
+          <Icon className={`mt-1 h-8 w-8 shrink-0 ${A.text}`} strokeWidth={1.5} />
+          <h3 className="max-w-[40ch] font-display text-xl font-bold leading-snug text-fg sm:text-2xl">
+            {headline}
+          </h3>
+        </div>
+        <div ref={ref} className="mt-6 max-w-[640px] space-y-4">
+          {rows.map((r, i) => (
+            <div key={r.label}>
+              <div className="flex items-baseline justify-between text-sm">
+                <span className="text-muted">{r.label}</span>
+                <span className="font-bold tabular-nums text-fg">
+                  {r.display}
+                </span>
+              </div>
+              <div className="mt-1.5 h-3.5 rounded-full bg-line/25">
+                <div
+                  className={`h-3.5 rounded-full ${
+                    i === rows.length - 1 ? A.bar : "bg-fg/25"
+                  } ${reduce ? "" : "transition-all duration-700"}`}
+                  style={{
+                    width: seen || reduce ? `${(r.value / max) * 100}%` : "0%",
+                    minWidth: 6,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-muted">
+          {line}
+        </p>
+        <Source>{source}</Source>
+      </div>
+    </Rise>
+  );
+}
+
+/* ── the day/night chart, drawn straight on the page (no box) ────────── */
 
 function DayNight() {
   const reduce = usePrefersReducedMotion();
-  const [ref, seen] = useInView<HTMLDivElement>(0.4);
+  const [ref, seen] = useInView<SVGSVGElement>(0.4);
   const [f, setF] = useState(0);
   useEffect(() => {
     if (!seen) return;
@@ -385,7 +616,7 @@ function DayNight() {
     const t0 = performance.now();
     let raf = 0;
     const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / 3000);
+      const p = Math.min(1, (t - t0) / 2600);
       setF(p);
       if (p < 1) raf = requestAnimationFrame(step);
     };
@@ -400,416 +631,536 @@ function DayNight() {
   const n = Math.max(2, Math.ceil(f * SHAPE.length));
   const x = (i: number) => 24 + (i / (SHAPE.length - 1)) * (W - 48);
   const y = (v: number) => 30 + (1 - (v - 0.75) / 0.27) * (H - 90);
-  const pts = SHAPE.slice(0, n)
+  const linePts = SHAPE.slice(0, n)
     .map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`)
     .join(" ");
+  const areaPts =
+    `${x(0).toFixed(1)},${(H - 36).toFixed(1)} ` +
+    linePts +
+    ` ${x(n - 1).toFixed(1)},${(H - 36).toFixed(1)}`;
   const sunT = Math.min(1, f / (7 / 11));
   const sunX = 24 + sunT * (W - 48) * (7 / 11);
   const sunY = 55 + sunT * sunT * 150;
-  const hour = Math.round(12 + f * 11);
 
   return (
     <Rise>
-      <div
-        ref={ref}
-        className="mt-4 overflow-hidden rounded-2xl border border-line bg-ink p-5 text-white shadow-panel"
-      >
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-light">
-          The whole thesis, in one picture
-        </p>
-        <p className="mt-1.5 font-display text-xl font-extrabold leading-snug sm:text-2xl">
-          The sun goes down. Demand goes up.
-        </p>
-        <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 w-full">
-          <rect width={W} height={H} rx={12} fill="#0E1B2E"
-                opacity={0.25 + 0.6 * f} />
-          <line x1={0} x2={W} y1={H - 36} y2={H - 36}
-                stroke="#ffffff" strokeOpacity={0.15} />
+      <div className={ROW}>
+        <div className="flex items-center gap-2">
+          <Moon className="h-5 w-5 text-amber" strokeWidth={1.75} />
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber">
+            The big picture
+          </p>
+        </div>
+        <h3 className="mt-3 font-display text-2xl font-bold leading-snug text-fg sm:text-3xl">
+          People use the most power at night
+        </h3>
+
+        <svg
+          ref={ref}
+          viewBox={`0 0 ${W} ${H}`}
+          className="mt-6 w-full max-w-[760px]"
+          preserveAspectRatio="xMidYMid meet"
+        >
+          {/* ground line */}
+          <line
+            x1={0}
+            x2={W}
+            y1={H - 36}
+            y2={H - 36}
+            stroke="currentColor"
+            className="text-line"
+          />
+          {/* the sun, sinking */}
           {sunY < H - 30 && (
-            <circle cx={sunX} cy={sunY} r={14} fill="#E8A13C"
-                    opacity={Math.max(0.25, 1 - sunT * 0.6)} />
+            <circle
+              cx={sunX}
+              cy={sunY}
+              r={13}
+              fill="currentColor"
+              className="text-cat-gold"
+              opacity={Math.max(0.3, 1 - sunT * 0.6)}
+            />
           )}
-          <polyline points={pts} fill="none" stroke="#F0B429"
-                    strokeWidth={3} strokeLinejoin="round"
-                    strokeLinecap="round" />
-          <text x={24} y={H - 12} fontSize={12} fill="#ffffff"
-                fillOpacity={0.5}>
+          {/* demand area + line */}
+          <polygon
+            points={areaPts}
+            fill="currentColor"
+            className="text-amber"
+            opacity={0.12}
+          />
+          <polyline
+            points={linePts}
+            fill="none"
+            stroke="currentColor"
+            className="text-amber"
+            strokeWidth={3}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          {/* labels */}
+          <text
+            x={24}
+            y={H - 14}
+            fontSize={12}
+            fill="currentColor"
+            className="text-faint fill-current"
+          >
             noon
           </text>
-          <text x={W - 24} y={H - 12} fontSize={12} textAnchor="end"
-                fill="#ffffff" fillOpacity={0.5}>
-            23:00
+          <text
+            x={W - 24}
+            y={H - 14}
+            fontSize={12}
+            textAnchor="end"
+            fill="currentColor"
+            className="text-faint fill-current"
+          >
+            11pm
           </text>
-          <text x={W - 24} y={30} fontSize={14} textAnchor="end"
-                fill="#F0B429" fontWeight={700} className="tabular-nums">
-            {hour}:00{f >= 1 ? " · 29,201 MW" : ""}
-          </text>
+          {f >= 1 && (
+            <text
+              x={W - 24}
+              y={26}
+              fontSize={13}
+              textAnchor="end"
+              fontWeight={700}
+              fill="currentColor"
+              className="text-amber fill-current tabular-nums"
+            >
+              peak · 29,201 MW
+            </text>
+          )}
         </svg>
-        <p className="mt-3 max-w-[60ch] text-sm leading-relaxed text-white/70">
-          The measured shape of Pakistan&apos;s record demand day, 20 June
-          2025. The peak arrives at 23:00, four hours after sunset, when
-          every solar panel in the country is producing nothing. Rooftop
-          panels quietly carry the daytime, which is exactly why the hard
-          part moved to night.
+
+        <p className="mt-5 max-w-[54ch] text-lg leading-relaxed text-muted">
+          This is Pakistan&apos;s busiest power day, 20 June 2025. The peak
+          hits at 11 at night, long after the sun and all the solar panels
+          have gone quiet.
         </p>
-        <p className="mt-3 text-[10px] text-white/40">
-          Measured: NPCC hourly series, FY2024-25 maximum.
-        </p>
+        <Source>Measured: NPCC hourly data, 2024-25 peak day.</Source>
       </div>
     </Rise>
   );
 }
 
-/* ── act header ──────────────────────────────────────────────────────── */
+/* ── level header ────────────────────────────────────────────────────── */
 
-function ActHeader({
+function Level({
   n,
   title,
   sub,
   accent,
+  icon: Icon,
 }: {
   n: string;
   title: string;
   sub: string;
-  accent: string;
+  accent: AccentKey;
+  icon: LucideIcon;
 }) {
+  const A = ACCENT[accent];
   return (
     <Rise>
-      <div className="mt-14 flex items-end gap-4">
-        <span
-          className={`font-display text-6xl font-extrabold leading-none ${accent} opacity-30`}
-        >
-          {n}
-        </span>
-        <div className="pb-1">
-          <h2 className="font-display text-2xl font-extrabold tracking-tight text-fg">
+      <div className="flex items-center gap-5 pt-20 sm:pt-24">
+        <Icon className={`h-14 w-14 shrink-0 opacity-80 sm:h-16 sm:w-16 ${A.text}`} strokeWidth={1.25} />
+        <div>
+          <p className={`text-sm font-bold uppercase tracking-[0.2em] ${A.text}`}>
+            Level {n}
+          </p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-fg sm:text-4xl">
             {title}
           </h2>
-          <p className="text-sm text-muted">{sub}</p>
+          <p className="mt-1 text-lg text-muted">{sub}</p>
         </div>
       </div>
     </Rise>
   );
 }
 
+/* ── scoreboard (hero + pinned HUD share it) ─────────────────────────── */
+
+function Scoreboard({
+  scores,
+  tone,
+}: {
+  scores: Record<string, number>;
+  tone: "dark" | "light";
+}) {
+  const answered = Object.keys(scores).length;
+  const avg =
+    answered > 0
+      ? Math.round(Object.values(scores).reduce((a, b) => a + b, 0) / answered)
+      : 0;
+  const dark = tone === "dark";
+  const pipOn = dark ? "bg-amber-light" : "bg-amber";
+  const pipOff = dark ? "bg-white/20" : "bg-line";
+  const strong = dark ? "text-white" : "text-fg";
+  const soft = dark ? "text-white/60" : "text-muted";
+
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1.5" aria-hidden="true">
+        {ORDER.map((id) => (
+          <span
+            key={id}
+            className={`h-2.5 w-2.5 rounded-full transition-colors ${
+              id in scores ? pipOn : pipOff
+            }`}
+          />
+        ))}
+      </div>
+      <span className={`text-sm font-bold tabular-nums ${strong}`}>
+        {answered}/{TOTAL}
+      </span>
+      <span className={`text-xs tabular-nums ${soft}`}>
+        {answered > 0 ? `${avg}% close` : "not started"}
+      </span>
+    </div>
+  );
+}
+
+/* ── hero illustration: sun, pylon, power line (theme-aware) ─────────── */
+
+function HeroArt() {
+  return (
+    <svg
+      viewBox="0 0 240 160"
+      className="h-auto w-full max-w-[240px]"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* sun */}
+      <circle cx={190} cy={48} r={22} fill="#F0B429" opacity={0.9} />
+      {[...Array(8)].map((_, i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return (
+          <line
+            key={i}
+            x1={190 + Math.cos(a) * 28}
+            y1={48 + Math.sin(a) * 28}
+            x2={190 + Math.cos(a) * 34}
+            y2={48 + Math.sin(a) * 34}
+            stroke="#F0B429"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            opacity={0.9}
+          />
+        );
+      })}
+      {/* ground */}
+      <line x1={0} x2={240} y1={140} y2={140} stroke="#ffffff" strokeOpacity={0.25} />
+      {/* transmission pylon */}
+      <g stroke="#ffffff" strokeOpacity={0.85} strokeWidth={2.5} strokeLinecap="round">
+        <line x1={54} y1={140} x2={64} y2={40} />
+        <line x1={86} y1={140} x2={76} y2={40} />
+        <line x1={50} y1={62} x2={90} y2={62} />
+        <line x1={46} y1={86} x2={94} y2={86} />
+        <line x1={58} y1={112} x2={82} y2={112} />
+        <line x1={62} y1={40} x2={78} y2={40} />
+      </g>
+      {/* power lines sweeping to the sun side */}
+      <path d="M50 62 C 110 78, 150 70, 210 78" stroke="#F0B429" strokeWidth={2} opacity={0.7} fill="none" />
+      <path d="M90 62 C 130 82, 170 76, 214 84" stroke="#F0B429" strokeWidth={2} opacity={0.5} fill="none" />
+    </svg>
+  );
+}
+
 /* ── the page ────────────────────────────────────────────────────────── */
 
 const VERDICTS: [number, string][] = [
-  [85, "Suspiciously good. Do you work at the control centre?"],
-  [60, "Better calibrated than most planning documents."],
-  [40, "Respectable. The grid is genuinely counterintuitive."],
-  [0, "The grid surprised you at every turn. It does that to everyone."],
+  [85, "Amazing. You really know the grid."],
+  [60, "Great job. You know your stuff."],
+  [40, "Not bad. The grid is tricky."],
+  [0, "The grid is full of surprises. Try again."],
 ];
 
 export function FactsView() {
   const [scores, setScores] = useState<Record<string, number>>({});
   const onScore: ScoreFn = (key, acc) =>
     setScores((s) => (key in s ? s : { ...s, [key]: acc }));
-  const answered = Object.keys(scores).length;
-  const TOTAL = 6;
-  const avg =
-    answered > 0
-      ? Math.round(
-          Object.values(scores).reduce((a, b) => a + b, 0) / answered
-        )
-      : 0;
 
   return (
-    <div className="px-4 py-12 sm:px-6">
-      <div className="mx-auto max-w-[720px] pb-16">
-        {/* intro */}
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-amber">
-          Fun facts
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-extrabold leading-tight tracking-tight text-fg sm:text-5xl">
-          True things about
-          <br />
-          Pakistan&apos;s grid
-        </h1>
-        <p className="mt-4 max-w-[56ch] text-base leading-relaxed text-muted">
-          Four acts, eighteen facts, six numbers for you to guess before
-          they reveal. All real, all sourced. Your score waits at the
-          bottom.
-        </p>
-        {answered > 0 && (
-          <p className="sticky top-2 z-10 mt-4 inline-block rounded-full border border-line bg-panel/90 px-3 py-1 text-[11px] font-semibold tabular-nums text-muted backdrop-blur-sm">
-            Guessed {answered}/{TOTAL} · running accuracy {avg}%
-          </p>
-        )}
+    <div className="pb-24">
+      {/* ── hero ── */}
+      <section className="relative isolate overflow-hidden bg-ink text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10"
+          style={{
+            background:
+              "radial-gradient(75% 120% at 0% -10%, rgba(249,115,22,0.18) 0%, rgba(249,115,22,0) 60%)",
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="bg-contour-light pointer-events-none absolute inset-0 -z-10 opacity-[0.05]"
+        />
+        <div className="mx-auto flex max-w-[1200px] flex-col items-start gap-10 px-6 py-16 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:py-20">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
+              Fun facts · a guessing game
+            </span>
+            <h1 className="mt-3 max-w-[16ch] font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+              How well do you know Pakistan&apos;s grid?
+            </h1>
+            <p className="mt-4 max-w-[46ch] text-lg leading-relaxed text-white/75">
+              Guess six numbers about the country&apos;s electricity. Drag the
+              slider, lock in your answer, and see how close you get.
+              Everything here is real.
+            </p>
+            <div className="mt-6 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2.5 backdrop-blur-sm">
+              <Scoreboard scores={scores} tone="dark" />
+            </div>
+          </div>
+          <div className="shrink-0">
+            <HeroArt />
+          </div>
+        </div>
+      </section>
 
-        {/* ── ACT 1: THE SUN ── */}
-        <ActHeader
+      {/* ── pinned score ── */}
+      <div className="sticky top-[68px] z-30 pt-3 sm:top-[76px]">
+        <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
+          <div className="inline-flex items-center rounded-full border border-line bg-panel/85 px-4 py-2 shadow-panel backdrop-blur-md">
+            <Scoreboard scores={scores} tone="light" />
+          </div>
+        </div>
+      </div>
+
+      {/* ── the facts ── */}
+      <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
+        {/* LEVEL I */}
+        <Level
           n="I"
-          title="The sun"
-          sub="A solar boom the grid mostly can't see"
-          accent="text-cat-gold"
+          title="The Sun"
+          sub="Solar power is booming in Pakistan."
+          accent="gold"
+          icon={Sun}
         />
-        <GuessSlider
-          id="imports"
-          accent="bg-cat-gold"
-          onScore={onScore}
-          question="How many gigawatts of solar panels did Pakistan import in 2024?"
-          min={0}
-          max={25}
-          step={0.5}
-          unit="GW"
-          answer={17}
-          format={(v) => v.toFixed(1).replace(/\.0$/, "")}
-          context="Twice the year before, and enough to make Pakistan the world's third-largest importer of solar panels. Most of them never told the grid they arrived."
-          after={
-            <div className="mt-3 space-y-2">
-              {[
-                { label: "2023 imports", w: 50, d: "half as much" },
-                { label: "2024 imports", w: 100, d: "17 GW" },
-              ].map((r) => (
-                <div key={r.label}>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted">{r.label}</span>
-                    <span className="font-bold tabular-nums text-fg">
-                      {r.d}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 h-3 rounded bg-line/25">
-                    <div
-                      className="h-3 rounded bg-cat-gold"
-                      style={{ width: `${r.w}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          }
-          source="Sourced: Ember import data, 2024; doubling vs 2023 as reported."
-        />
-        <CompareBars
-          accent="bg-cat-gold"
-          headline="The rooftops now rival the power stations"
-          rows={[
-            { label: "Utility-scale fleet", value: 41, display: "~41 GW" },
-            {
-              label: "Distributed solar (modelled)",
-              value: 38,
-              display: "~38 GW",
-            },
-          ]}
-          colors={["bg-amber", "bg-cat-gold"]}
-          context="Estimated distributed solar is closing in on the size of the entire utility fleet. Exactly one of the two shows up in the control room."
-          source="Sourced estimate: distributed solar ~38 GW modelled; utility fleet ~41 GW."
-        />
-        <GuessChoice
-          id="battery"
-          accent="bg-cat-gold"
-          onScore={onScore}
-          question="How many solar homes have a battery?"
-          options={["1 in 3", "1 in 10", "1 in 26", "1 in 50"]}
-          answerIdx={2}
-          context="About one solar home in twenty-six stores anything. The other twenty-five go dark at sunset, precisely when the grid could use the help."
-          source="Sourced: distributed solar and storage estimates."
-        />
-        <StatCard
-          accent="bg-cat-gold"
-          value={220}
-          unit="% in a year"
-          headline="Battery imports took off anyway"
-          context="Households worked out that solar alone doesn't cover the evening, and the import statistics show them fixing it themselves. The market diagnosed the grid's problem before the grid did."
-          source="Sourced: import trade data."
-        />
-        <CompareBars
-          accent="bg-cat-gold"
-          headline="The forecast that shrinks"
-          rows={[
-            {
-              label: "QESCO demand, FY2024-25",
-              value: 1034,
-              display: "1,034 MW",
-            },
-            {
-              label: "QESCO forecast, FY2025-26",
-              value: 660,
-              display: "660 MW",
-            },
-          ]}
-          colors={["bg-amber", "bg-cat-gold"]}
-          context="Quetta's DISCO is the only one whose official forecast falls, by a third. Agricultural tube wells across Balochistan are converting to solar and taking their demand off the books."
-          source="Measured: NTDC DISCO MTLF 2026-35, consolidated sheet."
-        />
+        <div className="mt-6">
+          <GuessLine
+            id="imports"
+            accent="gold"
+            icon={Sun}
+            onScore={onScore}
+            question="How much solar power did Pakistan buy in 2024?"
+            min={0}
+            max={25}
+            step={0.5}
+            unit="GW"
+            answer={17}
+            format={(v) => v.toFixed(1).replace(/\.0$/, "")}
+            reveal="That's twice as much as the year before. Only two countries bought more."
+            source="Source: Ember, 2024 solar imports."
+          />
+          <Fact
+            accent="gold"
+            icon={Home}
+            value={38}
+            unit="GW"
+            headline="Rooftop solar is almost as big as all the power stations"
+            line="But the grid can only see the big power stations, not the rooftops."
+            source="Estimate: about 38 GW of rooftop solar vs 41 GW of big stations."
+          />
+          <GuessChoice
+            id="battery"
+            accent="gold"
+            icon={Battery}
+            onScore={onScore}
+            question="How many solar homes have a battery?"
+            options={["1 in 3", "1 in 10", "1 in 26", "1 in 50"]}
+            answerIdx={2}
+            reveal="Most solar homes can't store power, so they go dark after sunset."
+            source="Source: solar and battery estimates."
+          />
+          <Fact
+            accent="gold"
+            icon={BatteryCharging}
+            value={220}
+            unit="% in a year"
+            headline="Battery buying jumped in one year"
+            line="People are adding their own batteries to get through the evening."
+            source="Source: battery import data."
+          />
+          <Compare
+            accent="gold"
+            icon={TrendingDown}
+            headline="One region will use less power next year"
+            rows={[
+              { label: "Quetta area now", value: 1034, display: "1,034 MW" },
+              { label: "Quetta area next year", value: 660, display: "660 MW" },
+            ]}
+            line="Farmers there are switching to solar, so they need less from the grid."
+            source="Measured: NTDC demand forecast, 2026-35."
+          />
+        </div>
 
-        {/* ── ACT 2: THE EVENING ── */}
-        <ActHeader
+        {/* LEVEL II */}
+        <Level
           n="II"
-          title="The evening"
-          sub="Where the whole problem now lives"
-          accent="text-amber"
+          title="The Evening"
+          sub="The grid struggles the most at night."
+          accent="amber"
+          icon={Moon}
         />
-        <DayNight />
-        <GuessSlider
-          id="top50"
-          accent="bg-amber"
-          onScore={onScore}
-          question="Of the year's 50 highest-demand hours, how many fell between 7pm and 1am?"
-          min={0}
-          max={50}
-          unit="of 50"
-          answer={47}
-          context="Almost all of them. And in the top ten, solar's contribution was zero every single time. The grid's hardest hours are now, by construction, the hours solar cannot touch."
-          source="Measured: NPCC hourly series, FY2024-25."
-        />
-        <GuessSlider
-          id="degc"
-          accent="bg-amber"
-          onScore={onScore}
-          question="One degree of extra heat adds how much national demand?"
-          min={0}
-          max={1000}
-          step={10}
-          unit="MW per °C"
-          answer={377}
-          context="Measured across ten years of demand and weather data, all hours. On a summer evening the response steepens to roughly three times that, which is why heatwaves hurt at night."
-          source="Derived: NPCC demand vs demand-weighted REWDP temperature; evening segment from the slider model."
-        />
+        <div className="mt-6">
+          <DayNight />
+          <GuessLine
+            id="top50"
+            accent="amber"
+            icon={Moon}
+            onScore={onScore}
+            question="Of the year's 50 busiest hours, how many were between 7pm and 1am?"
+            min={0}
+            max={50}
+            unit="of 50"
+            answer={47}
+            reveal="Almost all of them. Solar can't help after dark."
+            source="Measured: NPCC hourly data, 2024-25."
+          />
+          <GuessLine
+            id="degc"
+            accent="amber"
+            icon={Thermometer}
+            onScore={onScore}
+            question="When it gets 1°C hotter, how much more power does the country use?"
+            min={0}
+            max={1000}
+            step={10}
+            unit="MW"
+            answer={377}
+            reveal="That's a whole small power plant's worth, just from the heat."
+            source="Derived: NPCC demand vs temperature data."
+          />
+        </div>
 
-        {/* ── ACT 3: THE WIRES ── */}
-        <ActHeader
+        {/* LEVEL III */}
+        <Level
           n="III"
-          title="The wires"
-          sub="Underused, overloaded, occasionally both"
-          accent="text-cat-teal"
+          title="The Wires"
+          sub="The power lines have their own problems."
+          accent="teal"
+          icon={TowerControl}
         />
-        <GuessSlider
-          id="corridors"
-          accent="bg-cat-teal"
-          onScore={onScore}
-          question="At the evening peak, how full is the busiest corridor between provinces?"
-          min={0}
-          max={100}
-          unit="% of capacity"
-          answer={24.7}
-          format={(v) => v.toFixed(0)}
-          context="No inter-provincial corridor runs above a quarter of its rated capacity at the peak. The wires have room. What they don't have is enough power to carry."
-          source="Model: required transfers (zonal balance) vs measured PSS/E cut-set capacities."
-        />
-        <StatCard
-          accent="bg-cat-teal"
-          value={35}
-          unit="% utilisation"
-          headline="The flagship runs at a third of capacity"
-          context="The Matiari to Lahore HVDC line is the biggest transmission investment in the country's history. It runs at about 35% utilisation and has logged over 300 commutation failures."
-          source="Sourced: NTDC operational reporting."
-        />
-        <StatCard
-          accent="bg-cat-teal"
-          value={64}
-          unit="%"
-          headline="Two-thirds of the biggest transformers ran hot"
-          context="64% of 500 kV transformers were overloaded at some point in FY25. New 500 kV grid stations added that year: none. The bottleneck is not always where the headlines look."
-          source="Measured: NEPRA State of Industry Report 2025."
-        />
-        <StatCard
-          accent="bg-cat-teal"
-          value={482}
-          unit="MW"
-          headline="The giant lives with the minnow"
-          context="Tarbela, the country's largest power station, sits in districts served by HAZECO, whose entire system peak is 482 MW. The dam can generate ten times what its host DISCO can sell."
-          source="Model: plant-to-district assignment; measured MTLF DISCO peaks."
-        />
-        <StatCard
-          accent="bg-cat-teal"
-          value={300}
-          unit="stations, roughly"
-          headline="The grid is planning stations that don't exist yet"
-          context="The official demand forecast carries about 300 grid stations with no demand today and nearly 6,000 MW between them by 2035. The future is on the books; the concrete is pending."
-          source="Derived: NTDC MTLF per-station sheets, zero-base stations by FY2034-35."
-        />
+        <div className="mt-6">
+          <GuessLine
+            id="corridors"
+            accent="teal"
+            icon={Zap}
+            onScore={onScore}
+            question="At the evening peak, how full is the busiest power line between provinces?"
+            min={0}
+            max={100}
+            unit="% full"
+            answer={24.7}
+            format={(v) => v.toFixed(0)}
+            reveal="The lines are mostly empty. The real problem is making enough power, not moving it."
+            source="Model: required transfers vs measured line limits."
+          />
+          <Fact
+            accent="teal"
+            icon={Zap}
+            value={35}
+            unit="% used"
+            headline="The biggest power line is barely used"
+            line="Pakistan's newest, largest line runs at about a third of what it can carry."
+            source="Source: NTDC operational reports."
+          />
+          <Fact
+            accent="teal"
+            icon={Flame}
+            value={64}
+            unit="%"
+            headline="Most of the biggest transformers overheated"
+            line="Two out of three of the largest transformers got overloaded last year."
+            source="Measured: NEPRA industry report, 2025."
+          />
+          <Fact
+            accent="teal"
+            icon={Waves}
+            value={482}
+            unit="MW"
+            headline="A giant dam sits in a tiny area"
+            line="Tarbela Dam can make ten times more power than its local area can use."
+            source="Model: plant-to-area match; measured area peaks."
+          />
+          <Fact
+            accent="teal"
+            icon={Building2}
+            value={300}
+            unit="stations"
+            headline="Planning for stations that don't exist yet"
+            line="About 300 future power stations are on the plan, with no power today."
+            source="Derived: NTDC forecast, stations by 2035."
+          />
+        </div>
 
-        {/* ── ACT 4: THE NUMBERS THAT DO NOT ADD UP ── */}
-        <ActHeader
+        {/* LEVEL IV */}
+        <Level
           n="IV"
-          title="The numbers that do not add up"
-          sub="Same country, same grid, different universes"
-          accent="text-danger"
+          title="The Problems"
+          sub="Where power and money go missing."
+          accent="danger"
+          icon={TriangleAlert}
         />
-        <GuessSlider
-          id="losses"
-          accent="bg-danger"
-          onScore={onScore}
-          question="In PESCO's territory, what share of delivered electricity is lost or never billed?"
-          min={0}
-          max={50}
-          unit="%"
-          answer={37.2}
-          format={(v) => v.toFixed(0)}
-          context="In Islamabad next door it's 8.6%. Four and a half times the loss rate, on the same grid, under the same regulator."
-          after={
-            <div className="mt-3 space-y-2">
-              {[
-                { label: "PESCO", w: 100, d: "37.2%" },
-                { label: "IESCO", w: 23, d: "8.6%" },
-              ].map((r) => (
-                <div key={r.label}>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted">{r.label}</span>
-                    <span className="font-bold tabular-nums text-fg">
-                      {r.d}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 h-3 rounded bg-line/25">
-                    <div
-                      className={`h-3 rounded ${
-                        r.label === "PESCO" ? "bg-danger" : "bg-ok/70"
-                      }`}
-                      style={{ width: `${r.w}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          }
-          source="Measured: NEPRA State of Industry Report 2025."
-        />
-        <CompareBars
-          accent="bg-danger"
-          headline="Selling less power to more people"
-          rows={[
-            { label: "Grid sales, FY22", value: 125, display: "125 TWh" },
-            { label: "Grid sales, FY25", value: 111, display: "111 TWh" },
-          ]}
-          colors={["bg-amber", "bg-danger/70"]}
-          context="Grid electricity sales fell 11% in three years while the population grew. The demand didn't vanish. It moved to rooftops and diesel generators."
-          source="Sourced: NEPRA sales data, FY22 to FY25."
-        />
-        <StatCard
-          accent="bg-danger"
-          value={7498}
-          unit="MW"
-          headline="One district, a sixth of the country"
-          context="Lahore district alone accounts for 7,498 MW of station peaks, about 17% of the national total across 160 districts. Load is even more concentrated than people are."
-          source="Derived: this project's district demand layer, FY2024-25 station peaks."
-        />
-        <CompareBars
-          accent="bg-danger"
-          headline="Four minutes down, twenty hours up"
-          rows={[
-            {
-              label: "Restoring the grid, Jan 2023",
-              value: 1200,
-              display: "20+ hours",
-            },
-            { label: "Losing the grid", value: 4, display: "~4 minutes" },
-          ]}
-          colors={["bg-amber", "bg-danger"]}
-          context="The January 2023 blackout took about four minutes from first disturbance to nationwide black, and more than twenty hours to undo. The bars are to scale. That sliver is the collapse."
-          source="Sourced: NEPRA inquiry report, 23 January 2023."
-        />
-        <StatCard
-          accent="bg-danger"
-          value={1}
-          unit="second, roughly"
-          headline="Faster than any dial"
-          context="In the January 2021 event, grid frequency at Guddu went from 50 Hz to zero in under a second. Whatever the response plan was, it needed to have been written earlier."
-          source="Sourced: NEPRA inquiry report, January 2021."
-        />
+        <div className="mt-6">
+          <GuessLine
+            id="losses"
+            accent="danger"
+            icon={Droplets}
+            onScore={onScore}
+            question="In the Peshawar area, how much electricity is lost or never paid for?"
+            min={0}
+            max={50}
+            unit="%"
+            answer={37.2}
+            format={(v) => v.toFixed(0)}
+            reveal="Next door in Islamabad, it's only about 9%. Same country, very different."
+            source="Measured: NEPRA industry report, 2025."
+          />
+          <Compare
+            accent="danger"
+            icon={TrendingDown}
+            headline="The grid sells less power than before"
+            rows={[
+              { label: "Grid sales, 2022", value: 125, display: "125 TWh" },
+              { label: "Grid sales, 2025", value: 111, display: "111 TWh" },
+            ]}
+            line="Even as the population grew. People moved to rooftop solar and generators."
+            source="Source: NEPRA sales data, 2022 to 2025."
+          />
+          <Fact
+            accent="danger"
+            icon={MapPin}
+            value={7498}
+            unit="MW"
+            headline="One city uses a sixth of the country's power"
+            line="Lahore alone uses about 17% of all the power, out of 160 districts."
+            source="Derived: district demand, 2024-25 peaks."
+          />
+          <Compare
+            accent="danger"
+            icon={Clock}
+            headline="4 minutes to break, 20 hours to fix"
+            rows={[
+              { label: "Bringing the grid back", value: 1200, display: "20+ hours" },
+              { label: "The grid going dark", value: 4, display: "~4 minutes" },
+            ]}
+            line="In the 2023 blackout, the whole country went dark in minutes and came back over a day."
+            source="Source: NEPRA report, Jan 2023 blackout."
+          />
+          <Fact
+            accent="danger"
+            icon={PowerOff}
+            value={1}
+            unit="second"
+            headline="The grid can fail in one second"
+            line="In the 2021 blackout, power at Guddu dropped from full to zero in under a second."
+            source="Source: NEPRA report, Jan 2021 blackout."
+          />
+        </div>
 
-        {/* ── score ── */}
+        {/* ── result ── */}
         <ScoreSummary scores={scores} total={TOTAL} />
       </div>
     </div>
@@ -827,39 +1178,38 @@ function ScoreSummary({
   const answered = Object.keys(scores).length;
   const avg =
     answered > 0
-      ? Math.round(
-          Object.values(scores).reduce((a, b) => a + b, 0) / answered
-        )
+      ? Math.round(Object.values(scores).reduce((a, b) => a + b, 0) / answered)
       : 0;
   const verdict =
     VERDICTS.find(([threshold]) => avg >= threshold)?.[1] ?? VERDICTS[3][1];
 
-  const share = `I guessed Pakistan's grid numbers with ${avg}% accuracy (${answered}/${total} answered) on Wattlas. 47 of the year's 50 biggest demand hours come after dark.`;
+  const share = `I guessed Pakistan's grid numbers and got within ${avg}% on average (${answered}/${total}) on Wattlas.`;
 
   return (
     <Rise>
-      <div className="mt-14 rounded-2xl border border-amber/40 bg-ink p-6 text-white shadow-panel">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-light">
+      <div className="mt-20 border-t border-line/60 pt-12">
+        <p className={`text-sm font-bold uppercase tracking-[0.2em] text-amber`}>
           Your result
         </p>
         {answered === 0 ? (
-          <p className="mt-2 font-display text-xl font-extrabold">
-            You scrolled straight past all six guesses. Bold. Scroll back
-            up and commit to a number.
+          <p className="mt-3 max-w-[40ch] font-display text-2xl font-bold text-fg">
+            You haven&apos;t made a guess yet. Scroll up and try one.
           </p>
         ) : (
           <>
-            <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
+            <div className="mt-3 flex flex-wrap items-baseline gap-x-3">
               <CountUp
                 to={avg}
-                className="font-display text-6xl font-extrabold tabular-nums text-amber-light"
+                className="font-display text-6xl font-extrabold tabular-nums text-amber sm:text-7xl"
               />
-              <span className="text-xl font-bold text-amber-light">%</span>
-              <span className="text-sm tabular-nums text-white/70">
-                average accuracy · {answered} of {total} guessed
+              <span className="text-2xl font-bold text-amber">%</span>
+              <span className="text-base tabular-nums text-muted">
+                close, on average · {answered} of {total} guessed
               </span>
             </div>
-            <p className="mt-2 font-display text-lg font-bold">{verdict}</p>
+            <p className="mt-3 font-display text-xl font-bold text-fg">
+              {verdict}
+            </p>
             <button
               onClick={() => {
                 navigator.clipboard?.writeText(share).then(() => {
@@ -867,25 +1217,23 @@ function ScoreSummary({
                   setTimeout(() => setCopied(false), 2000);
                 });
               }}
-              className="mt-4 flex items-center gap-2 rounded-full border border-amber-light/50 bg-amber-light/10 px-4 py-2 text-xs font-bold text-amber-light hover:bg-amber-light/20"
+              className="mt-5 flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-sm font-bold text-white transition-transform hover:scale-[1.03]"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5" /> Copied
+                  <Check className="h-4 w-4" /> Copied
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" /> Copy your result
+                  <Copy className="h-4 w-4" /> Copy your result
                 </>
               )}
             </button>
           </>
         )}
-        <p className="mt-5 text-[10px] leading-relaxed text-white/40">
-          Figures marked measured come from NPCC, NEPRA or NTDC records in
-          the project data; model figures from the zonal balance engine;
-          sourced figures from the documents named on each card. Nothing
-          here is estimated for effect.
+        <p className="mt-8 max-w-[60ch] text-xs leading-relaxed text-faint">
+          All numbers come from Pakistan&apos;s grid data and official reports
+          (NPCC, NEPRA and NTDC). Nothing here is made up.
         </p>
       </div>
     </Rise>
