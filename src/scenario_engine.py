@@ -16,8 +16,8 @@ ACTIONS
 
 TIME CONTEXTS (demand × availability scenarios)
 -----------------------------------------------
-  peak        Aug daytime (30,150 MW)  — solar 35%, hydro 55% monsoon
-  night_peak  Jan evening 20:00 (15,927 MW) — solar 0%, hydro 30% winter low
+  peak        Jun evening ~23:00 (29,201 MW) — solar 0%, hydro 55% monsoon
+  night_peak  Jan evening 20:00 (18,501 MW, KE-incl) — solar 0%, hydro 30% winter low
   average     Annual average (12,557 MW) — solar 20%, hydro 40%
 
 KEY LIMITS (same as Step 8, plus new)
@@ -64,13 +64,13 @@ except ImportError:
 
 DEMAND_SCENARIOS: dict[str, dict] = {
     "peak": {
-        "mw":    30_150,
-        "label": "measured — NEPRA/Renewables First, PER-2025 p.36 (Aug-2024 actual peak, daytime)",
-        "time":  "summer daytime (Aug)",
+        "mw":    29_201,
+        "label": "measured — NPCC hourly computed demand (permissioned, via ISMO), FY2024-25 max, 20-Jun-2025 23:00 (evening peak)",
+        "time":  "summer evening peak ~23:00 (Jun)",
     },
     "night_peak": {
-        "mw":    15_927,
-        "label": "measured — TSEP-2024 p.49 Table 5-8 (NTDC winter evening peak, Jan 2027 base case)",
+        "mw":    18_501,   # KE-inclusive: 15,927 (TSEP NTDC+DISCOs, excl KE) + 2,574 derived KE
+        "label": "planning model + derived estimate — TSEP-2024 p.49 Table 5-8 (15,927 MW NTDC+DISCOs winter evening, excl KE) + derived KE 2,574 MW = 18,501 (KE-inclusive); see regional_balance.py",
         "time":  "winter evening ~20:00 (Jan)",
     },
     "average": {
@@ -90,9 +90,9 @@ AVAIL: dict[str, dict[str, float]] = {
         "diesel":       0.45,
         "nuclear":      0.85,
         "hydro":        0.55,   # monsoon season; IGCEP-2024 Annex B-5
-        "solar":        0.35,   # daytime; ~6-7 peak-sun-h in Aug
+        "solar":        0.00,   # evening ~23:00 binding hour — grid solar 0 MW (measured, NPCC FY25 peak)
         "wind":         0.22,   # Gharo corridor; lower in summer
-        "biomass":      0.00,   # harvest Oct-Mar; zero at Aug peak
+        "biomass":      0.00,   # harvest Oct-Mar; zero at the summer peak
         "oil;gas":      0.52,
         "gas;oil":      0.52,
         "biomass;coal": 0.35,
@@ -422,11 +422,12 @@ def apply_scenario(
                 f"and does NOT reduce the backbone deficit. This is correct topology, not an error."
             )
 
-        if fuel == "solar" and scenario == "night_peak":
+        if fuel == "solar" and scenario in ("night_peak", "peak"):
             warnings.append(
-                f"Solar availability at night_peak = 0%. "
+                f"Solar availability at {scenario} = 0%. "
                 f"The {cap_mw:.0f} MW nameplate contributes 0 MW at {DEMAND_SCENARIOS[scenario]['time']}. "
-                f"Solar only offsets daytime demand."
+                f"Both the summer (evening ~23:00) and winter peaks are after sunset; "
+                f"solar only offsets the daytime/average load."
             )
 
         new_row = pd.DataFrame([{
@@ -719,7 +720,7 @@ def main():
     print(f"  (source: Step 8 — energy balance, not power-flow)")
 
     # ──────────────────────────────────────────────────────────────────────
-    # Scenario A: Add 500 MW solar near Multan (daytime peak then night peak)
+    # Scenario A: Add 500 MW solar near Multan (evening peak then night peak)
     # ──────────────────────────────────────────────────────────────────────
     solar_action = {
         "type":        "ADD_PLANT",
@@ -748,8 +749,9 @@ def main():
     print(f"    System balance before : {night_before_sys:+,.0f} MW")
     print(f"    System balance after  : {night_after_sys:+,.0f} MW  (unchanged)")
     print(f"    Delta                 : +0 MW  (500 MW nameplate = 0 MW at night)")
-    print(f"\n  TAKEAWAY: Solar addresses daytime peak but cannot reduce a night deficit.")
-    print(f"  For night-peak reliability, pair solar with storage or flexible thermal.")
+    print(f"\n  TAKEAWAY: the FY25 summer peak is now ~23:00, so solar = 0 MW at BOTH")
+    print(f"  peaks and cannot reduce either deficit; its effect shows only in the")
+    print(f"  average scenario. For peak reliability, pair solar with storage or flexible thermal.")
 
     # ──────────────────────────────────────────────────────────────────────
     # Scenario B: Retire Bin Qasim Power Plant (gas, 2,355 MW, near Karachi)
@@ -814,8 +816,8 @@ def main():
     print(f"  {'Scenario':<42} {'Sys balance':>12}  {'Δ vs baseline':>14}")
     print(f"  {'-'*70}")
     rows = [
-        ("Baseline (peak, 30,150 MW)",         before_sys,         0.0),
-        ("A1: +500 MW solar Multan (day-peak)", r_day.after_sys,    r_day.delta_system),
+        ("Baseline (peak, 29,201 MW)",         before_sys,         0.0),
+        ("A1: +500 MW solar Multan (peak ~23:00)", r_day.after_sys, r_day.delta_system),
         ("A2: +500 MW solar Multan (night)",    night_after_sys,    0.0),
         ("B:  Retire Bin Qasim 2,355 MW gas",  r_retire.after_sys, r_retire.delta_system),
         ("C1: +1,000 MW wind Jhimpir (peak)",  r_wind_peak.after_sys, r_wind_peak.delta_system),

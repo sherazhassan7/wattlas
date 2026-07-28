@@ -39,8 +39,8 @@ import networkx as nx
 #
 # These are ASSUMPTIONS, not measurements. Sources noted per fuel.
 # "average" scenario = annual-average capacity factor at any hour.
-# "peak"    scenario = conditions at a summer-afternoon peak (Aug in Pakistan):
-#            hydro   : monsoon high → higher;  solar : daytime → higher;
+# "peak"    scenario = conditions at the FY25 summer EVENING peak (~23:00, Jun):
+#            hydro   : monsoon high → higher;  solar : after sunset → 0;
 #            wind    : tends lower in summer;  thermal: assumed same.
 #
 # Key references:
@@ -64,11 +64,11 @@ AVAIL: dict[str, dict[str, float]] = {
         "nuclear":      0.85,
         # assumption: monsoon season; IGCEP 2024 hydro CF peaks July-Sept
         "hydro":        0.55,
-        # assumption: daytime peak hour in Aug; ~6-7 h effective sun
-        "solar":        0.35,
+        # measured: evening ~23:00 binding hour — grid solar 0 MW (NPCC FY25 peak)
+        "solar":        0.00,
         # assumption: Gharo corridor; wind speed lower in summer peak hours
         "wind":         0.22,
-        # assumption: seasonal; harvest season is Oct-Mar, not Aug peak
+        # assumption: seasonal; harvest season is Oct-Mar, not the summer peak
         "biomass":      0.00,
         # compound fuels: split evenly by fuel names listed
         "oil;gas":      0.52,   # (0.45 + 0.60) / 2
@@ -96,8 +96,8 @@ AVAIL: dict[str, dict[str, float]] = {
 # Demand scenarios (national totals, both MEASURED)
 DEMAND_SCENARIOS: dict[str, dict] = {
     "peak": {
-        "mw":    30_150,
-        "label": "measured — NEPRA/Renewables First, PER-2025 p.36 (Aug-2024 actual peak)",
+        "mw":    29_201,
+        "label": "measured — NPCC hourly computed demand (permissioned, via ISMO), FY2024-25 max, 20-Jun-2025 23:00 (evening peak)",
     },
     "average": {
         "mw":    12_557,
@@ -372,9 +372,9 @@ ref = {
     "diesel":       "assumption; similar to oil",
     "nuclear":      "PAEC annual reports; Chashma + KANUPP fleet ~80-85%",
     "hydro":        "IGCEP-2024 Annex B-5; annual avg 35-45%; peak = monsoon",
-    "solar":        "IGCEP-2024 Annex B-5; Pakistan ~1,700 peak-sun-h/yr",
+    "solar":        "measured 0 at the ~23:00 evening peak (NPCC); IGCEP-2024 Annex B-5 ~1,700 sun-h/yr for average",
     "wind":         "NEPRA wind tariff determinations; Gharo-Jhimpir 25-30%",
-    "biomass":      "assumption; seasonal (Oct-Mar crush); zero at Aug peak",
+    "biomass":      "assumption; seasonal (Oct-Mar crush); zero at the summer peak",
     "oil;gas":      "assumption; average of oil and gas factors",
     "gas;oil":      "assumption; average of oil and gas factors",
     "biomass;coal": "assumption; coal portion available",

@@ -83,8 +83,8 @@ MV_DISCLAIMER = (
 )
 
 SCENARIO_LABEL = {
-    "peak":       "Peak (30,150 MW — Aug daytime, measured)",
-    "night_peak": "Night peak (15,927 MW — Jan ~20:00, measured)",
+    "peak":       "Peak (29,201 MW — Jun evening ~23:00, measured)",
+    "night_peak": "Night peak (18,501 MW — Jan ~20:00, incl. derived KE)",
     "average":    "Annual average (12,557 MW, measured)",
 }
 

@@ -1,5 +1,5 @@
 metric,value,unit,fiscal_year,scenario,source_doc,source_location,notes
-national_peak_demand,30150,MW,FY25 (Aug 2024),actual,Pakistan_Electricity_Review_2025,"p.36, body text","Highest ever recorded; historically June was peak, now shifting to August due to rooftop solar"
+national_peak_demand,29201,MW,FY25 (20-Jun-2025 23:00),measured,NPCC_hourly_via_ISMO,"npcc_hourly.csv — FY2024-25 max","FY25 system peak, NPCC computed-demand basis (served + load-management), 20-Jun-2025 23:00. Peak has shifted to the ~23:00 evening (rooftop solar displaces the daytime net peak). FY24 was 30,150 MW (PER-2025 p.36; the measured 30,150.274 hour is 22-Aug-2023 14:00). Corroborated by SIR-2025 p.193 (22-Jul-2024 profile matches series)"
 installed_capacity,46200,MW,FY24,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights",NTDC + K-Electric system; +0.6% YoY; three new 50 MW solar plants added
 electricity_generated,137000,GWh,FY24,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights","-0.1% YoY; hydel led with 40 TWh (29%), RLNG 31 TWh (22%)"
 electricity_transmitted,134000,GWh,FY24,actual,Pakistan_Electricity_Review_2025,"p.4, Key Highlights",+1.4% YoY; T&T losses within permissible limits

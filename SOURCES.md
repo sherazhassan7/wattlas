@@ -142,7 +142,7 @@ Extracted from three PDFs in the project (read-only; not integrated into model y
 **Clean extracted figures:** `data/clean/pk_demand_reference.csv` (49 rows, citable to page/table)
 
 Key figures:
-- **National peak (Aug 2024):** 30,150 MW — *Pakistan Electricity Review 2025, p.36*
+- **National peak (FY25):** 29,201 MW — *NPCC hourly, 20-Jun-2025 ~23:00 (evening peak)*; FY24 was 30,150 MW — *Pakistan Electricity Review 2025, p.36*
 - **FY24 generation:** 137,000 GWh — *PER25, p.4*
 - **FY24 electricity sold:** 110,000 GWh — *PER25, p.4*
 - **FY24 T&D losses:** 18.3% actual vs 11.8% allowed — *PER25, p.19*

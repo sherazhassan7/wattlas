@@ -14,8 +14,8 @@ data/clean/pk_spatial_weights.csv
 
 Data provenance (printed and embedded in outputs)
 -------------------------------------------------
-  NATIONAL SCALE  : measured — NEPRA/NTDC via Pakistan Electricity Review 2025
-                    (peak 30,150 MW Aug-2024; annual sales 110,000 GWh FY24)
+  NATIONAL SCALE  : measured — NPCC hourly (FY25 peak) + PER-2025 (annual sales)
+                    (peak 29,201 MW, 20-Jun-2025 ~23:00; annual sales 110,000 GWh FY24)
   TEMPORAL SHAPE  : proxy — Bangladesh national grid (NTDC hourly load 2015-2025)
                     Shape is approximate; absolute MW derived from PK anchors only
   SPATIAL SPLIT   : estimated — PTGM 2015 city-population proximity to substations
@@ -31,9 +31,9 @@ from scipy.spatial import cKDTree
 # ── Pakistani demand anchors (all measured, cited) ─────────────────────────
 
 PK_ANCHORS = {
-    # Source: Pakistan Electricity Review 2025, p.36
-    "peak_mw": 30_150,
-    "peak_source": "PER-2025 p.36 — NEPRA/Renewables First; actual Aug-2024 system peak",
+    # Source: NPCC hourly computed demand (permissioned, via ISMO), FY2024-25 max
+    "peak_mw": 29_201,
+    "peak_source": "NPCC hourly FY2024-25 max, 20-Jun-2025 23:00 (evening peak); FY24 was 30,150 MW (PER-2025 p.36)",
 
     # Source: Pakistan Electricity Review 2025, p.4 (110,000 GWh sold ÷ 8,760 h)
     "annual_gwh_sold": 110_000,
