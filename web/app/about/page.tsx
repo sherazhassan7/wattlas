@@ -46,11 +46,11 @@ const AUDIENCE = [
 ];
 
 // A two-person team — broad roles, lots of overlap.
-// To add a real photo: drop the file in web/public/team/ and set `photo`,
-// e.g. photo: "/team/sami.jpg". Until then a clean initials placeholder shows.
-const TEAM: { name: string; role: string; photo?: string }[] = [
-  { name: "Sami Shahid", role: "Front-end, product & design" },
-  { name: "Sheraz Hassan", role: "Back-end, data & modelling" },
+// Photos live in web/public/team/ (sami.jpg / sheraz.jpg). If a file is missing
+// the circle falls back to a clean initials placeholder.
+const TEAM: { name: string; photo?: string }[] = [
+  { name: "Sami Shahid", photo: "/team/sami.jpg" },
+  { name: "Sheraz Hassan", photo: "/team/sheraz.jpg" },
 ];
 
 const initials = (name: string) =>
