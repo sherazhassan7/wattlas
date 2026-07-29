@@ -39,3 +39,20 @@ data/external/naturalearth/
 # Editor
 .vscode/
 .idea/
+
+# Permissioned source data (ISMO/NTDC/NPCC) — never commit.
+# Raw sources and any bus/station-level extracts stay local only;
+# published outputs are the aggregated payloads in web/public/data.
+data/external/npcc/
+data/external/ntdc/
+data/clean/npcc_hourly.csv
+data/clean/npcc_rewdp_merged.csv
+data/clean/forecast_training_table.csv
+analysis/psse_bus_province.csv
+analysis/psse_cutset_branches.csv
+analysis/psse_cutset_report.txt
+analysis/psse_cutset_notes.md
+analysis/psse_unresolved_buses.csv
+analysis/kmz_psse_match.csv
+analysis/kmz_station_attributes.csv
+analysis/kmz_line_branch_match.csv
