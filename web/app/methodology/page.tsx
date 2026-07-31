@@ -274,11 +274,10 @@ export default function MethodologyPage() {
               Grid-scale storage exists so far only as plans. The
               government is planning large battery systems to stabilise
               the grid, including an ADB-backed ~1,000 MW / 2,000 MWh
-              project in the IGCEP 2025-2035 pipeline. That is the same
-              conclusion this tool reaches from the data: solar cannot
-              move the 23:00 number, and grid-scale storage or firm
-              capacity is what closes it. The add-battery scenario in the
-              console demonstrates exactly that missing piece.
+              project in the IGCEP 2025-2035 pipeline. The tool reaches
+              the same conclusion from the data: solar cannot move the
+              23:00 number, and storage or firm capacity can. The
+              add-battery scenario in the console shows the effect.
             </p>
           </div>
         </Reveal>

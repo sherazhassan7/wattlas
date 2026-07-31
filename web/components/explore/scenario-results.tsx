@@ -390,18 +390,16 @@ function BatteryPanel({ b }: { b: BatteryBlock }) {
   const maxShort = Math.max(...b.shortfall_before_mw, 1);
   return (
     <div className="space-y-3">
-      {/* the missing piece, named */}
+      {/* context: grid-scale storage does not exist yet */}
       <div className="rounded-xl border border-ok/40 bg-ok/[0.06] px-4 py-3">
         <p className="text-xs font-semibold text-ok">
-          You just added the piece Pakistan&apos;s grid is missing.
+          Pakistan currently has no utility-scale grid storage
         </p>
         <p className="mt-1 text-[11px] leading-snug text-muted">
-          Operational utility-scale storage on the grid is essentially
-          zero today; the country&apos;s battery boom is behind the meter,
-          invisible to the operator. Grid batteries like this one are now
-          in the national plan (a ~1,000 MW project sits in the IGCEP
-          pipeline), and this result shows why: firm evening capacity
-          moves the shortfall directly.
+          The country&apos;s battery boom is behind the meter and
+          invisible to the grid operator. Grid batteries of this kind are
+          planned (a ~1,000 MW project is in the IGCEP pipeline); this
+          scenario models one in operation.
         </p>
       </div>
       {/* solar contrast — the thesis in one row */}
@@ -645,15 +643,14 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
       {isSolar && batteryWouldCut != null && (
         <div className="mt-3 rounded-lg border border-amber/40 bg-amber/[0.06] px-3 py-2.5">
           <p className="text-xs font-semibold text-amber">
-            The evening number barely moved. That is the point.
+            Why solar barely changes the evening shortfall
           </p>
           <p className="mt-1 text-[11px] leading-snug text-muted">
-            Panels are dark at 23:00 and, unlike a battery, cannot shift
-            their daytime energy into the evening. So {fmt(cap)} MW of
-            solar cuts the evening shortfall by {fmt(Math.abs(delta))} MW,
-            while a battery of the same size would cut it by up to{" "}
-            {fmt(batteryWouldCut)} MW. Try the battery tool and watch the
-            difference.
+            Panels are dark at 23:00 and cannot shift daytime energy into
+            the evening. {fmt(cap)} MW of solar cuts the evening
+            shortfall by {fmt(Math.abs(delta))} MW; a battery of the same
+            size would cut it by up to {fmt(batteryWouldCut)} MW. The
+            battery tool runs that comparison.
           </p>
         </div>
       )}
