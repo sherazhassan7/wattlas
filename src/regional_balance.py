@@ -194,6 +194,38 @@ def nearest_solar_site(lat: float, lon: float):
     return row, float(row.dist_km)
 
 
+# ── Per-location wind resource (Global Wind Atlas) ───────────────────────────
+# data/clean/wind_resource.csv currently characterises ONE site, the
+# Gharo/Jhimpir corridor (est. CF 0.30, itself a derived estimate from
+# GWA wind speed and power density). Additions far from a characterised
+# site fall back to the nearest one with a low-confidence warning; real
+# inter-location variation appears as more sites are added. Unlike
+# solar, wind is NOT zeroed at the evening peak: the location CF scales
+# the scenario factors (peak/night/average) by cf / WIND_REF, keeping
+# the diurnal structure while making the level location-true.
+_WIND_SITES: Optional[pd.DataFrame] = None
+WIND_REF_CF = 0.28   # the fleet AVAIL["average"]["wind"] slot
+
+
+def nearest_wind_site(lat: float, lon: float):
+    """(site_row, distance_km) for the nearest GWA wind point, or
+    (None, None) if the resource file is unavailable."""
+    global _WIND_SITES
+    if _WIND_SITES is None:
+        try:
+            _WIND_SITES = pd.read_csv("data/clean/wind_resource.csv")
+        except OSError:
+            _WIND_SITES = pd.DataFrame()
+    if _WIND_SITES.empty:
+        return None, None
+    d = _WIND_SITES.copy()
+    dx = (d.longitude - lon) * np.cos(np.radians(lat)) * 111.32
+    dy = (d.latitude - lat) * 110.57
+    d["dist_km"] = np.sqrt(dx * dx + dy * dy)
+    row = d.loc[d.dist_km.idxmin()]
+    return row, float(row.dist_km)
+
+
 # ── Temperature-demand sensitivity ────────────────────────────────────────────
 # Source: REAL PAKISTANI DATA — NPCC Computed Demand + REWDP weather, Jul 2023–Nov 2024.
 # Method: NPCC hourly demand merged with demand-weighted national temperature (6 REWDP cities:
@@ -423,6 +455,10 @@ def compute_regional_balance(
             cf = getattr(r, "solar_cf", None)
             if f == "solar" and cf is not None and pd.notna(cf):
                 return 0.0 if scenario in ("peak", "night_peak") else float(cf)
+            wcf = getattr(r, "wind_cf", None)
+            if f == "wind" and wcf is not None and pd.notna(wcf):
+                # location-scaled, nonzero at the peak: wind blows at night
+                return avail_d["wind"] * (float(wcf) / WIND_REF_CF)
             return avail_d.get(f, avail_d["unknown"])
 
         valid["_avail_mw"] = [
@@ -584,7 +620,29 @@ def apply_regional_scenario(
         prov   = province_label(lat, lon)
         af     = AVAIL[scenario].get(fuel, AVAIL[scenario]["unknown"])
         solar_cf = None
+        wind_cf = None
         cf_note = ""
+        if fuel == "wind":
+            site, dist_km = nearest_wind_site(lat, lon)
+            if site is not None:
+                wind_cf = float(site.est_capacity_factor)
+                # scale the scenario factor, do NOT zero at peak: wind
+                # blows at night, so the location effect shows at 23:00
+                af = AVAIL[scenario]["wind"] * (wind_cf / WIND_REF_CF)
+                cf_note = (f" | wind CF {wind_cf:.1%} est. "
+                           f"({site.site}, {dist_km:.0f} km)")
+                if dist_km > 150:
+                    warnings.append(
+                        f"Only the {site.site} is wind-characterised in the "
+                        f"data; this location is {dist_km:.0f} km away, so "
+                        f"its {wind_cf:.1%} capacity factor is a "
+                        f"low-confidence fallback here."
+                    )
+            else:
+                warnings.append(
+                    "Wind resource file unavailable; fleet-average wind "
+                    "factor used for this addition."
+                )
         if fuel == "solar":
             site, dist_km = nearest_solar_site(lat, lon)
             if site is not None:
@@ -629,6 +687,7 @@ def apply_regional_scenario(
             "lat": lat, "lon": lon, "province": prov,
             "source": "scenario (hypothetical)",
             "solar_cf": solar_cf,
+            "wind_cf": wind_cf,
         }])
         plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
 
