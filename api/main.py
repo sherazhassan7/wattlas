@@ -113,6 +113,24 @@ def _clean(v: Any) -> Any:
     return v
 
 
+def _json_safe(obj: Any) -> Any:
+    """Recursively sanitise dataframe-derived output for JSON: NaN and
+    +/-inf become None (missing stays missing, never a fabricated 0),
+    numpy scalars become plain Python. Applied to every endpoint that
+    returns dataframe data, so no path can hand FastAPI's strict
+    encoder an out-of-range float."""
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    if hasattr(obj, "item") and not isinstance(obj, (str, bytes)):
+        try:
+            obj = obj.item()   # numpy scalar -> python
+        except (AttributeError, ValueError):
+            pass
+    return _clean(obj)
+
+
 def _df_to_rows(df: pd.DataFrame) -> list[dict]:
     """Convert a province balance DataFrame to a list of JSON-safe dicts."""
     rows = []
@@ -203,7 +221,7 @@ def baseline(
 
     df = compute_regional_balance(_state, scenario, nat_mw_override=baseline_nat_mw)
 
-    return {
+    return _json_safe({
         "scenario": scenario,
         "scenario_label": DEMAND_SCENARIOS[scenario]["label"],
         "scenario_time": DEMAND_SCENARIOS[scenario]["time"],
@@ -222,7 +240,7 @@ def baseline(
         "corridors": corridor_stress_from_balance(df, _corridors),
         "zones": zone_balances(df),
         "corridor_model": CORRIDOR_MODEL_LABEL,
-    }
+    })
 
 
 @app.post("/scenario")
@@ -285,7 +303,7 @@ def scenario(req: ScenarioRequest):
                      "shortfall"),
         }
 
-    return {
+    return _json_safe({
         "battery": battery_block,
         "scenario": result.scenario,
         "scenario_label": DEMAND_SCENARIOS[result.scenario]["label"],
@@ -314,7 +332,7 @@ def scenario(req: ScenarioRequest):
         "zones_before": zone_balances(result.before_prov),
         "zones_after": zone_balances(result.after_prov),
         "corridor_model": CORRIDOR_MODEL_LABEL,
-    }
+    })
 
 
 @app.get("/plants")
@@ -333,8 +351,6 @@ def plants(
         col = "fuel_category" if "fuel_category" in df.columns else "fuel"
         df = df[df[col].str.lower() == fuel.lower()]
 
-    df = df.where(df.notna(), other=None)
-
     records = df[[
         c for c in [
             "name", "fuel", "fuel_category", "dual_fuel",
@@ -344,4 +360,4 @@ def plants(
         if c in df.columns
     ]].to_dict(orient="records")
 
-    return {"count": len(records), "plants": records}
+    return _json_safe({"count": len(records), "plants": records})
