@@ -26,7 +26,7 @@ the window). Zonal energy balance, NOT power flow. Everything derived.
 """
 from __future__ import annotations
 
-import csv
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -34,9 +34,11 @@ import pandas as pd
 from regional_balance import DEMAND_SCENARIOS, compute_regional_balance
 
 REPO = Path(__file__).resolve().parents[1]
-DISCO_CSV = REPO / "data/interim/disco_demand_measured.csv"
-SHAPE_CSV = REPO / "data/interim/disco_hourly_shape.csv"
-BALANCE_CSV = REPO / "data/interim/disco_balance_evening.csv"
+# Hourly DISCO weights come from the published day_sim payload
+# (discos[].w = DISCO peak x hourly shape, the exact product this
+# module needs). The payload is git-tracked, so a deployed backend has
+# it; the permissioned interim CSVs stay local-only.
+DAY_SIM_JSON = REPO / "web/public/data/day_sim.json"
 
 EVENING_HOURS = [21, 22, 23, 0, 1, 2]
 CHARGE_WINDOW_H = 6          # midday charging window (assumption)
@@ -45,25 +47,13 @@ ROUND_TRIP_EFF = 0.90        # assumption, labelled
 
 def _national_curve() -> dict[int, float]:
     """National demand by evening hour, scaled to the NPCC 23:00 anchor.
-    Uses the same measured-peaks x derived-shapes basis as disco_balance."""
-    with DISCO_CSV.open() as fh:
-        fh.readline()
-        peaks = {r["disco"]: float(r["peak_mw"]) for r in csv.DictReader(fh)}
-    with SHAPE_CSV.open() as fh:
-        fh.readline()
-        shapes = {r["disco"]: r for r in csv.DictReader(fh)}
-    nat_anchor = DEMAND_SCENARIOS["peak"]["mw"]
-    raw23 = sum(peaks[d] * float(shapes[d][f"h23_norm"]) if d in shapes
-                else peaks[d] for d in peaks)
-    scale = nat_anchor / raw23
-    curve = {}
-    for h in EVENING_HOURS:
-        tot = 0.0
-        for d, pk in peaks.items():
-            norm = float(shapes[d][f"h{h:02d}_norm"]) if d in shapes else 1.0
-            tot += pk * norm
-        curve[h] = tot * scale
-    return curve
+    Same measured-peaks x derived-shapes basis as disco_balance, read
+    from the published day_sim payload (w[h] = peak x hourly shape)."""
+    payload = json.loads(DAY_SIM_JSON.read_text())
+    weights = [d["w"] for d in payload["discos"]]
+    raw = {h: sum(w[h] for w in weights) for h in range(24)}
+    scale = DEMAND_SCENARIOS["peak"]["mw"] / raw[23]
+    return {h: raw[h] * scale for h in EVENING_HOURS}
 
 
 def evening_battery_analysis(

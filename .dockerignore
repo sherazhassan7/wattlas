@@ -1,0 +1,15 @@
+web/node_modules
+web/.next
+venv
+.venv
+.git
+data/external
+data/interim
+data/clean/npcc_hourly.csv
+data/clean/npcc_rewdp_merged.csv
+data/clean/forecast_training_table.csv
+models
+PRECON
+*.xlsx
+*.raw
+*.kmz

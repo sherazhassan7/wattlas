@@ -1,10 +1,19 @@
 /**
- * Typed client for the Wattlas FastAPI backend (localhost:8000).
- * The backend must be running (from the project root):
- *   .venv/bin/uvicorn api.main:app --port 8000     (or: ./run-backend.sh)
+ * Typed client for the Wattlas FastAPI backend.
+ * Locally: ./run-backend.sh serves it on http://localhost:8000.
+ * In production: set NEXT_PUBLIC_API_BASE to the deployed backend URL
+ * (e.g. https://wattlas-api.onrender.com) at build time.
  */
 
-export const API_BASE = "http://localhost:8000";
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+
+const BACKEND_HELP =
+  process.env.NEXT_PUBLIC_API_BASE
+    ? "The scenario engine is starting up or briefly unreachable. " +
+      "Wait a few seconds and run it again."
+    : "Cannot reach the backend. Start it from the project root:\n" +
+      "  ./run-backend.sh   (starts the engine API on localhost:8000)";
 
 // ── Domain constants (mirror of regional_balance.py) ─────────────────────────
 
@@ -229,10 +238,7 @@ export async function postScenario(req: ScenarioRequest): Promise<ScenarioRespon
       body:    JSON.stringify(req),
     });
   } catch {
-    throw new Error(
-      "Cannot reach the backend. Start it from the project root:\n" +
-      "  ./run-backend.sh   (starts the engine API on localhost:8000)"
-    );
+    throw new Error(BACKEND_HELP);
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
@@ -249,10 +255,7 @@ export async function fetchPlants(): Promise<Plant[]> {
   try {
     res = await fetch(`${API_BASE}/plants?has_capacity=true`);
   } catch {
-    throw new Error(
-      "Cannot reach the backend (GET /plants). Start it from the project root:\n" +
-      "  ./run-backend.sh   (starts the engine API on localhost:8000)"
-    );
+    throw new Error(BACKEND_HELP);
   }
   if (!res.ok) throw new Error(`/plants returned HTTP ${res.status}`);
   const data = await res.json();

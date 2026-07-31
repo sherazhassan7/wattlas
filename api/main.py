@@ -20,6 +20,7 @@ GET  /plants
 from __future__ import annotations
 
 import math
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -87,9 +88,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# CORS: local dev origins by default; in production set ALLOWED_ORIGINS
+# to a comma-separated list (e.g. "https://wattlas.vercel.app").
+_origins = [
+    o.strip()
+    for o in os.environ.get(
+        "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=_origins,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
