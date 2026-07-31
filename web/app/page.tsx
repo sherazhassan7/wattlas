@@ -84,7 +84,7 @@ export default function HomePage() {
   return (
     <>
       {/* ───────────────────────── Hero ───────────────────────── */}
-      <section className="relative isolate overflow-hidden bg-ink">
+      <section className="relative isolate -mt-20 overflow-hidden bg-ink sm:-mt-[88px]">
         {/* Photo + scrim + subtle mouse-glide parallax */}
         <HeroBackdrop />
         <div className="container-wide py-28 lg:py-40">

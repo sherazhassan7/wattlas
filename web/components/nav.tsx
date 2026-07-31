@@ -14,8 +14,8 @@ import { NAV_LINKS } from "@/lib/site";
 // NAV_LINKS (footer + mobile sheet use it), so nothing becomes unreachable.
 const CORE = [
   { href: "/explore", label: "Explore" },
-  { href: "/failures", label: "Grid failures" },
-  { href: "/facts", label: "Fun facts" },
+  { href: "/failures", label: "Grid Failures" },
+  { href: "/facts", label: "Fun Facts" },
 ];
 const MORE = [
   { href: "/methodology", label: "Methodology" },
@@ -63,7 +63,7 @@ export function Nav() {
 
   return (
     // Floating "plateau": a sleek rounded dark bar hovering over the page.
-    <header className="pointer-events-none sticky top-0 z-50 px-3 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4">
       <div className="container-wide">
         <nav
           className="pointer-events-auto relative flex h-14 items-center justify-between gap-3 rounded-xl border border-white/10 bg-ink/90 px-3 shadow-[0_14px_34px_-16px_rgba(26,24,18,0.7)] backdrop-blur-md sm:px-4"
