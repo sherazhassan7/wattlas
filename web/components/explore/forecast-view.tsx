@@ -21,7 +21,7 @@ import { Loader2, Pause, Play } from "lucide-react";
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const PK_BOUNDS: [[number, number], [number, number]] = [
   [60.5, 23.4],
-  [80.0, 37.2],
+  [78.0, 37.2],
 ];
 
 /* Shortfall ramp (shared hues with the Demand view); district-level

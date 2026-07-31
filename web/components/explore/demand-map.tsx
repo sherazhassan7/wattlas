@@ -18,7 +18,7 @@ const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
    never shrinks to a continental patch. */
 const PK_BOUNDS: [[number, number], [number, number]] = [
   [60.5, 23.4],
-  [80.0, 37.2],
+  [78.0, 37.2],
 ];
 
 /* Single-hue ember ramp, 8 steps (class 0 = lightest, never white). */
