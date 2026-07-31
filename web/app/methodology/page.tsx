@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import {
   Database,
+  Moon,
   GitBranch,
   Brain,
   AlertTriangle,
@@ -240,6 +241,47 @@ export default function MethodologyPage() {
             </div>
           </Reveal>
         </div>
+      </section>
+
+      {/* The evening peak — the project's central finding, stated once */}
+      <section className="mt-16">
+        <Reveal>
+          <h2 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-fg">
+            <Moon className="h-5 w-5 text-amber" strokeWidth={1.75} />
+            The evening peak, and why nothing offsets it
+          </h2>
+          <div className="mt-4 max-w-2xl space-y-4 text-muted">
+            <p>
+              Pakistan&apos;s demand now peaks at 23:00, when solar output is
+              zero. That zero is measured: grid solar produced 0 MW in every
+              one of FY25&apos;s ten highest-demand hours. The 1,673 MW
+              evening gap the engine computes is therefore real and
+              unoffset, because nothing on the grid stores daytime energy
+              for the evening.
+            </p>
+            <p>
+              Batteries are booming, but behind the meter. Cumulative
+              lithium-ion battery imports reached roughly 7.6 GWh by
+              end-2025, 4.6 GWh of that in 2025 alone, driven by net
+              billing. Those batteries sit in homes and businesses, serve
+              their owners&apos; own loads, and are invisible to the grid
+              operator. Operational utility-scale grid storage is
+              essentially zero; the largest battery in the country is a
+              ~20.7 MW captive unit at Lucky Cement&apos;s solar plant,
+              serving the factory rather than the grid.
+            </p>
+            <p>
+              Grid-scale storage exists so far only as plans. The
+              government is planning large battery systems to stabilise
+              the grid, including an ADB-backed ~1,000 MW / 2,000 MWh
+              project in the IGCEP 2025-2035 pipeline. That is the same
+              conclusion this tool reaches from the data: solar cannot
+              move the 23:00 number, and grid-scale storage or firm
+              capacity is what closes it. The add-battery scenario in the
+              console demonstrates exactly that missing piece.
+            </p>
+          </div>
+        </Reveal>
       </section>
 
       {/* Limitations — the two that matter, stated here and only here */}
