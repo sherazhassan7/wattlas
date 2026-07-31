@@ -300,9 +300,16 @@ export function ScenarioResults({
             </div>
           )}
 
-          {/* National balance */}
+          {/* Headline: the evening shortfall, before and after */}
+          <HeadlineBlock res={result} />
+
+          {/* DISCO breakdown + district impact (derived allocation) */}
+          <DiscoBreakdown res={result} />
+          <DistrictImpact res={result} />
+
+          {/* System balance strip */}
           <div>
-            <p className="mb-2 text-xs font-semibold text-fg">National supply vs demand</p>
+            <p className="mb-2 text-xs font-semibold text-fg">System balance</p>
             <KpiStrip res={result} />
           </div>
 
@@ -316,18 +323,13 @@ export function ScenarioResults({
           </div>
 
           {/* Battery evening-window analysis — ADD_BATTERY only */}
-          {result.battery && (
-            <BatteryPanel
-              b={result.battery}
-              provincesAfter={result.provinces_after}
-            />
-          )}
+          {result.battery && <BatteryPanel b={result.battery} />}
 
           {/* Temperature label — verbatim, only if present */}
           {result.temp_label && (
             <div className="rounded-xl border border-warn/25 bg-warn/5 px-4 py-3">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-warn">
-                Temperature effect (estimate)
+                Temperature effect
               </p>
               <p className="mt-1.5 text-xs italic leading-relaxed text-warn/80">
                 {result.temp_label}
@@ -383,16 +385,9 @@ export function ScenarioResults({
 // The two things a 23:00 snapshot can't show: the solar contrast (the
 // tool's thesis) and the duration effect across 21:00-02:00. All derived.
 
-function BatteryPanel({
-  b,
-  provincesAfter,
-}: {
-  b: BatteryBlock;
-  provincesAfter: ProvinceRow[];
-}) {
+function BatteryPanel({ b }: { b: BatteryBlock }) {
   const c = b.solar_contrast;
   const maxShort = Math.max(...b.shortfall_before_mw, 1);
-  const topDistricts = useTopDistricts(provincesAfter);
   return (
     <div className="space-y-3">
       {/* solar contrast — the thesis in one row */}
@@ -469,17 +464,312 @@ function BatteryPanel({
           of daytime surplus ({fmt(b.charging.daytime_surplus_mw)} MW available
           {b.charging.sufficient ? ", sufficient" : ", INSUFFICIENT"}).
         </p>
-        <p className="mt-1.5 text-[10px] italic leading-snug text-faint">{b.label}</p>
       </div>
 
-      {/* which districts carry what remains */}
-      {topDistricts.length > 0 && (
-        <div className="rounded-xl border border-line bg-elevated/60 px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
-            Districts carrying the remaining shortfall
+    </div>
+  );
+}
+
+/* ── DISCO and district impact (derived allocation) ──────────────────
+   Chain: province unserved (engine result) -> deficit DISCOs pro-rata
+   to their base residual deficit (disco_balance.json) -> districts by
+   base-year demand share (district_demand.json). Derived. */
+
+interface BalanceBase {
+  discos: {
+    disco: string;
+    zone: string;
+    demand_2300_mw: number;
+    avail_supply_mw: number;
+  }[];
+  districts: Record<
+    string,
+    { name: string; disco: string | null; mw: number[] }
+  >;
+}
+
+let baseCache: BalanceBase | null = null;
+
+function useBalanceBase(): BalanceBase | null {
+  const [base, setBase] = useState<BalanceBase | null>(baseCache);
+  useEffect(() => {
+    if (baseCache) return;
+    let live = true;
+    Promise.all([
+      fetch("/data/disco_balance.json").then((r) => r.json()),
+      fetch("/data/district_demand.json").then((r) => r.json()),
+    ])
+      .then(([bal, dd]) => {
+        if (!live) return;
+        baseCache = { discos: bal.discos, districts: dd.districts };
+        setBase(baseCache);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return base;
+}
+
+function provinceUnserved(rows: ProvinceRow[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    if (r.province === "SYSTEM") continue;
+    out[r.province] = Math.max(0, -(r.delivered_balance_mw ?? 0));
+  }
+  return out;
+}
+
+function nationalUnserved(rows: ProvinceRow[]): number {
+  return Object.values(provinceUnserved(rows)).reduce((a, b) => a + b, 0);
+}
+
+function discoUnservedFrom(
+  base: BalanceBase,
+  rows: ProvinceRow[]
+): Record<string, number> {
+  const pu = provinceUnserved(rows);
+  const deficit: Record<string, number> = {};
+  const zoneDef: Record<string, number> = {};
+  for (const d of base.discos) {
+    deficit[d.disco] = Math.max(0, d.demand_2300_mw - d.avail_supply_mw);
+    zoneDef[d.zone] = (zoneDef[d.zone] ?? 0) + deficit[d.disco];
+  }
+  const out: Record<string, number> = {};
+  for (const d of base.discos) {
+    out[d.disco] =
+      zoneDef[d.zone] > 0
+        ? ((pu[d.zone] ?? 0) * deficit[d.disco]) / zoneDef[d.zone]
+        : 0;
+  }
+  return out;
+}
+
+function districtAlloc(
+  base: BalanceBase,
+  discoU: Record<string, number>
+): { pcode: string; name: string; disco: string; mw: number }[] {
+  const discoBase: Record<string, number> = {};
+  for (const d of Object.values(base.districts)) {
+    if (d.disco && d.mw[0] > 0)
+      discoBase[d.disco] = (discoBase[d.disco] ?? 0) + d.mw[0];
+  }
+  const out: { pcode: string; name: string; disco: string; mw: number }[] = [];
+  for (const [pcode, d] of Object.entries(base.districts)) {
+    if (!d.disco || d.mw[0] <= 0) continue;
+    out.push({
+      pcode,
+      name: d.name,
+      disco: d.disco,
+      mw: (discoU[d.disco] ?? 0) * (d.mw[0] / discoBase[d.disco]),
+    });
+  }
+  return out;
+}
+
+/* ── Headline: the evening shortfall, before and after ──────────────── */
+
+function HeadlineBlock({ res }: { res: ScenarioResponse }) {
+  const uB = nationalUnserved(res.provinces_before);
+  const uA = nationalUnserved(res.provinces_after);
+  const delta = uA - uB;
+  const pct = uB > 0 ? (delta / uB) * 100 : 0;
+  const scale = Math.max(uB, uA, 1);
+  const isSolar = /fuel=solar/.test(res.action_desc);
+  const capMatch = res.action_desc.match(/nameplate=([\d,\.]+)/);
+  const cap = capMatch ? Number(capMatch[1].replace(/,/g, "")) : null;
+  const batteryWouldCut = cap != null ? Math.min(cap, uB) : null;
+
+  return (
+    <div className="rounded-xl border border-line bg-panel p-4">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+        Evening shortfall at the 23:00 peak
+      </p>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-display text-2xl font-extrabold tabular-nums text-fg">
+          {fmt(uB)} <span className="text-base text-faint">→</span> {fmt(uA)}
+        </span>
+        <span className="text-sm font-semibold text-muted">MW unserved</span>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+            delta < -0.5
+              ? "bg-ok/10 text-ok"
+              : delta > 0.5
+              ? "bg-danger/10 text-danger"
+              : "bg-elevated text-faint"
+          }`}
+        >
+          {Math.abs(delta) < 0.5
+            ? "no change"
+            : `${fmt(delta, { sign: true })} MW (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`}
+        </span>
+      </div>
+      <div className="mt-3 space-y-2">
+        {(
+          [
+            ["before", uB, "bg-line"],
+            ["after", uA, delta < -0.5 ? "bg-ok/70" : "bg-danger/70"],
+          ] as const
+        ).map(([label, v, color]) => (
+          <div key={label} className="flex items-center gap-2">
+            <span className="w-12 shrink-0 text-[10px] uppercase tracking-wider text-faint">
+              {label}
+            </span>
+            <div className="h-3.5 flex-1 rounded bg-line/25">
+              <div
+                className={`h-3.5 rounded ${color} transition-all duration-500`}
+                style={{ width: `${(v / scale) * 100}%`, minWidth: v > 0 ? 4 : 0 }}
+              />
+            </div>
+            <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted">
+              {fmt(v)}
+            </span>
+          </div>
+        ))}
+      </div>
+      {isSolar && batteryWouldCut != null && (
+        <div className="mt-3 rounded-lg border border-amber/40 bg-amber/[0.06] px-3 py-2.5">
+          <p className="text-xs font-semibold text-amber">
+            The evening number barely moved. That is the point.
           </p>
-          <ul className="mt-1.5 space-y-0.5">
-            {topDistricts.map((d, i) => (
+          <p className="mt-1 text-[11px] leading-snug text-muted">
+            Solar produces nothing at 23:00, so {fmt(cap)} MW of panels cuts
+            the evening shortfall by {fmt(Math.abs(delta))} MW. A battery of
+            the same size would cut it by up to {fmt(batteryWouldCut)} MW.
+            Try the battery tool and watch the difference.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── DISCO breakdown ─────────────────────────────────────────────────── */
+
+function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
+  const base = useBalanceBase();
+  if (!base) return null;
+  const before = discoUnservedFrom(base, res.provinces_before);
+  const after = discoUnservedFrom(base, res.provinces_after);
+  const rows = base.discos
+    .map((d) => ({
+      disco: d.disco,
+      before: before[d.disco] ?? 0,
+      after: after[d.disco] ?? 0,
+    }))
+    .filter((r) => r.before > 0.5 || r.after > 0.5)
+    .sort((a, b) => b.before - a.before);
+  if (rows.length === 0) return null;
+  const scale = Math.max(...rows.map((r) => Math.max(r.before, r.after)), 1);
+  return (
+    <div className="rounded-xl border border-line bg-panel p-4">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+        By distribution company · unserved MW
+      </p>
+      <div className="mt-2.5 space-y-2">
+        {rows.map((r) => {
+          const d = r.after - r.before;
+          return (
+            <div key={r.disco} className="flex items-center gap-2">
+              <span className="w-14 shrink-0 text-[11px] font-semibold text-fg">
+                {r.disco}
+              </span>
+              <div className="relative h-3.5 flex-1 rounded bg-line/25">
+                <div
+                  className="absolute h-3.5 rounded bg-line/70"
+                  style={{ width: `${(r.before / scale) * 100}%` }}
+                />
+                <div
+                  className={`absolute h-3.5 rounded ${
+                    d < -0.5 ? "bg-ok/80" : d > 0.5 ? "bg-danger/80" : "bg-amber/70"
+                  }`}
+                  style={{ width: `${(r.after / scale) * 100}%` }}
+                />
+              </div>
+              <span className="w-24 shrink-0 text-right text-[11px] tabular-nums text-muted">
+                {fmt(r.before)} → {fmt(r.after)}
+              </span>
+              <span
+                className={`w-14 shrink-0 text-right text-[11px] tabular-nums ${deltaClass(-d)}`}
+              >
+                {Math.abs(d) < 0.5 ? "·" : fmt(d, { sign: true })}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-[10px] text-faint">
+        Grey bar: before. Coloured bar: after. Derived allocation.
+      </p>
+    </div>
+  );
+}
+
+/* ── District impact lists ───────────────────────────────────────────── */
+
+function DistrictImpact({ res }: { res: ScenarioResponse }) {
+  const base = useBalanceBase();
+  if (!base) return null;
+  const before = districtAlloc(
+    base,
+    discoUnservedFrom(base, res.provinces_before)
+  );
+  const afterMap = Object.fromEntries(
+    districtAlloc(base, discoUnservedFrom(base, res.provinces_after)).map(
+      (d) => [d.pcode, d]
+    )
+  );
+  const joined = before.map((b) => ({
+    ...b,
+    after: afterMap[b.pcode]?.mw ?? 0,
+    delta: b.mw - (afterMap[b.pcode]?.mw ?? 0),
+  }));
+  const benefit = joined
+    .filter((d) => d.delta > 0.5)
+    .sort((a, b) => b.delta - a.delta)
+    .slice(0, 8);
+  const still = joined
+    .filter((d) => d.after > 0.5)
+    .sort((a, b) => b.after - a.after)
+    .slice(0, 8);
+  if (benefit.length === 0 && still.length === 0) return null;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="rounded-xl border border-line bg-panel p-4">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-ok">
+          Districts that benefit most
+        </p>
+        {benefit.length ? (
+          <ul className="mt-2 space-y-1">
+            {benefit.map((d, i) => (
+              <li
+                key={d.pcode}
+                className="flex justify-between gap-2 text-[11px] tabular-nums"
+              >
+                <span className="truncate text-fg">
+                  {i + 1}. {d.name}
+                  <span className="text-faint"> · {d.disco}</span>
+                </span>
+                <span className="whitespace-nowrap font-semibold text-ok">
+                  −{fmt(d.delta)} MW
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-[11px] text-muted">
+            No district sees a shortfall reduction from this change.
+          </p>
+        )}
+      </div>
+      <div className="rounded-xl border border-line bg-panel p-4">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-danger">
+          Still in shortfall after this change
+        </p>
+        {still.length ? (
+          <ul className="mt-2 space-y-1">
+            {still.map((d, i) => (
               <li
                 key={d.pcode}
                 className="flex justify-between gap-2 text-[11px] tabular-nums"
@@ -489,99 +779,17 @@ function BatteryPanel({
                   <span className="text-faint"> · {d.disco}</span>
                 </span>
                 <span className="whitespace-nowrap text-muted">
-                  {fmt(d.mw)} MW
+                  {fmt(d.after)} MW
                 </span>
               </li>
             ))}
           </ul>
-          <p className="mt-1.5 text-[10px] leading-snug text-faint">
-            Modelled allocation: province unserved shared across deficit
-            DISCOs, then split by district demand share.
+        ) : (
+          <p className="mt-2 text-[11px] text-muted">
+            No district remains in shortfall. The evening gap is closed.
           </p>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
-}
-
-/* ── Which districts carry the remaining shortfall ────────────────────
-   MODELLED allocation chain: province unserved (after the action) ->
-   deficit DISCOs pro-rata to their base residual deficit (from the
-   DISCO balance) -> districts by base-year demand share. */
-
-interface TopDistrict {
-  pcode: string;
-  name: string;
-  disco: string;
-  mw: number;
-}
-
-function useTopDistricts(provincesAfter: ProvinceRow[]): TopDistrict[] {
-  const [rows, setRows] = useState<TopDistrict[]>([]);
-  useEffect(() => {
-    let live = true;
-    Promise.all([
-      fetch("/data/disco_balance.json").then((r) => r.json()),
-      fetch("/data/district_demand.json").then((r) => r.json()),
-    ])
-      .then(([bal, dd]) => {
-        if (!live) return;
-        const provUnserved: Record<string, number> = {};
-        for (const p of provincesAfter) {
-          if (p.province === "SYSTEM") continue;
-          provUnserved[p.province] = Math.max(
-            0,
-            -(p.delivered_balance_mw ?? 0)
-          );
-        }
-        // deficit shares within each zone, from the base DISCO balance
-        const discos = bal.discos as {
-          disco: string;
-          zone: string;
-          demand_2300_mw: number;
-          avail_supply_mw: number;
-        }[];
-        const zoneDeficit: Record<string, number> = {};
-        const deficit: Record<string, number> = {};
-        for (const d of discos) {
-          deficit[d.disco] = Math.max(
-            0,
-            d.demand_2300_mw - d.avail_supply_mw
-          );
-          zoneDeficit[d.zone] = (zoneDeficit[d.zone] ?? 0) + deficit[d.disco];
-        }
-        const discoUnserved: Record<string, number> = {};
-        for (const d of discos) {
-          const zu = provUnserved[d.zone] ?? 0;
-          discoUnserved[d.disco] =
-            zoneDeficit[d.zone] > 0
-              ? (zu * deficit[d.disco]) / zoneDeficit[d.zone]
-              : 0;
-        }
-        // districts by base-year demand share
-        const districts = dd.districts as Record<
-          string,
-          { name: string; disco: string | null; mw: number[] }
-        >;
-        const discoBase: Record<string, number> = {};
-        for (const d of Object.values(districts)) {
-          if (d.disco && d.mw[0] > 0)
-            discoBase[d.disco] = (discoBase[d.disco] ?? 0) + d.mw[0];
-        }
-        const out: TopDistrict[] = [];
-        for (const [pcode, d] of Object.entries(districts)) {
-          if (!d.disco || d.mw[0] <= 0) continue;
-          const mw =
-            (discoUnserved[d.disco] ?? 0) * (d.mw[0] / discoBase[d.disco]);
-          if (mw > 0.5) out.push({ pcode, name: d.name, disco: d.disco, mw });
-        }
-        out.sort((a, b) => b.mw - a.mw);
-        setRows(out.slice(0, 10));
-      })
-      .catch(() => setRows([]));
-    return () => {
-      live = false;
-    };
-  }, [provincesAfter]);
-  return rows;
 }

@@ -304,8 +304,7 @@ export function DemandMap() {
                       `here at ${cur.tempC.toFixed(1)}°C (FY25 evening peak)` +
                       `<br/>${d.disco} total: ${Math.round(
                         uDisco ?? 0
-                      ).toLocaleString()} MW` +
-                      `<br/><em>modelled allocation by district demand share</em>`
+                      ).toLocaleString()} MW`
                     : "no DISCO mapping, outside the balance")
               )
               .addTo(map);
@@ -603,12 +602,8 @@ export function DemandMap() {
                 </>
               )}
               <p className="mt-2 text-[9px] leading-snug text-faint">
-                Zonal energy balance at DISCO resolution. The national
-                temperature response is applied uniformly across DISCOs
-                (assumption) against each DISCO&apos;s base-case delivered
-                capability; the province engine shares unserved across
-                deficit DISCOs; intra-province transfer is unconstrained
-                (assumption). Not power flow.
+                National temperature response applied against each
+                DISCO&apos;s base delivered capability.
               </p>
             </div>
           )}

@@ -242,6 +242,43 @@ export default function MethodologyPage() {
         </div>
       </section>
 
+      {/* Limitations — the two that matter, stated here and only here */}
+      <section className="mt-16">
+        <Reveal>
+          <h2 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-fg">
+            <AlertTriangle className="h-5 w-5 text-amber" strokeWidth={1.75} />
+            Limitations
+          </h2>
+        </Reveal>
+        <Reveal>
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <div className="rounded-xl border border-line bg-panel p-5">
+              <p className="font-display text-base font-semibold text-fg">
+                Sub-national demand is split by population
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                The national demand total is measured, but its split across
+                provinces and DISCOs rests on population-based weights
+                (PTGM 2015) reconciled against DISCO planning peaks.
+                Provincial, DISCO and district figures are therefore
+                indicative rather than metered values.
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-panel p-5">
+              <p className="font-display text-base font-semibold text-fg">
+                Energy balance, not power flow
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                The engine is a zonal energy balance: it asks whether enough
+                power exists and can reach each zone within measured corridor
+                capacities. It does not solve AC power flow, so line-level
+                loading, voltage and stability are outside what it can say.
+              </p>
+            </div>
+          </div>
+        </Reveal>
+      </section>
+
       </div>
 
       <PageCaveat>

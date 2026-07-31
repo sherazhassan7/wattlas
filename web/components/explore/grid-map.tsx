@@ -599,9 +599,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           `${head}<br/>` +
           `required ${Math.round(c.required_mw).toLocaleString()} MW / ` +
           `capacity ${Math.round(c.capacity).toLocaleString()} ${unit}` +
-          `<br/><strong>${pct}% utilised</strong>` +
-          `<br/><em>required transfer (balance model) vs rated capacity ` +
-          `(PSS/E), a zonal estimate, not solved line flow</em>`
+          `<br/><strong>${pct}% utilised</strong>`
         );
       };
       for (const id of ["corridor-ac", "corridor-hvdc"]) {

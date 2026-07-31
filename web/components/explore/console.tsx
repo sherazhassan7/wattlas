@@ -665,12 +665,9 @@ export function ExploreConsole() {
     </div>
 
       <PageCaveat prominent>
-        This is a model of the grid, not the grid itself. The province
-        supply-and-demand figures use estimated demand and a simplified way of
-        moving power between regions, and the &quot;estimated local wiring&quot;
-        layer is only for context and never affects the numbers. Substations and
-        main lines come from official grid data; the lighter background lines are
-        from open maps and can be patchy in places.
+        Substations and main lines come from official grid data; the lighter
+        background lines are from open maps and can be patchy in places. The
+        estimated local wiring layer is visual context only.
       </PageCaveat>
     </>
   );
@@ -811,11 +808,11 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   />
                   <Row
                     k="Demand data"
-                    v="National total measured (NEPRA/NPCC); provincial split estimated (PTGM 2015 population proxy)"
+                    v="National total measured (NPCC); provincial split from PTGM population weights"
                   />
                   <Row
                     k="Transfer model"
-                    v="Simplified proportional zonal pool, not power-flow. ICT folded into Punjab."
+                    v="Proportional zonal pool; ICT folded into Punjab."
                   />
                   <Row k="Boundaries" v="Natural Earth (cartographic context only)" />
                 </Sources>
@@ -905,7 +902,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                         )}
                       <Row
                         k="Method"
-                        v="Zonal energy-balance adequacy under single-corridor loss: max-flow deliverability on the reduced corridor graph with pool-rule rationing. Not stability or power-flow analysis."
+                        v="Max-flow deliverability on the reduced corridor graph with pool-rule rationing."
                       />
                     </dl>
                   </div>
@@ -915,7 +912,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   <Row k="Capacity source" v="Rated capacity from PSS/E (measured)" />
                   <Row
                     k="Method"
-                    v="Zonal estimate: required inter-provincial transfer routed capacity-proportionally. Not power-flow-solved line flow."
+                    v="Required inter-provincial transfer, routed capacity-proportionally."
                   />
                 </Sources>
               </div>

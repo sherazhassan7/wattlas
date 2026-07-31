@@ -731,9 +731,7 @@ function DaySimPanel() {
           {sim && day && (
             <>
               <DayCurves day={day} hour={hour} onPick={setHour} />
-              <p className="text-[9px] leading-snug text-faint">
-                {sim.band_note}. {sim.supply_note} {sim.alloc_note}.
-              </p>
+
             </>
           )}
         </div>
