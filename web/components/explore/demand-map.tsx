@@ -18,7 +18,7 @@ const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
    never shrinks to a continental patch. */
 const PK_BOUNDS: [[number, number], [number, number]] = [
   [60.5, 23.4],
-  [77.6, 37.2],
+  [80.0, 37.2],
 ];
 
 /* Single-hue ember ramp, 8 steps (class 0 = lightest, never white). */
@@ -189,7 +189,7 @@ export function DemandMap() {
 
     map.on("load", async () => {
       try {
-        const [districts, dem, provinces, mask, corridors, bal, sw] =
+        const [districts, dem, provinces, mask, corridors, bal, sw, kashmir] =
           await Promise.all([
             fetch("/data/pk_districts_simplified.geojson").then((r) =>
               r.json()
@@ -206,6 +206,9 @@ export function DemandMap() {
             fetch("/data/slider_sweep.json")
               .then((r) => r.json() as Promise<Sweep>)
               .catch(() => null),
+            fetch("/data/kashmir_region.geojson")
+              .then((r) => r.json())
+              .catch(() => null),
           ]);
         setDemand(dem);
         setBalance(bal);
@@ -213,6 +216,17 @@ export function DemandMap() {
         setSweep(sw);
 
         map.addSource("districts", { type: "geojson", data: districts });
+        // Jammu & Kashmir depiction: shaded like a no-data district so
+        // the region reads as part of the map (drawn under the districts)
+        if (kashmir) {
+          map.addSource("kashmir-ext", { type: "geojson", data: kashmir });
+          map.addLayer({
+            id: "kashmir-ext",
+            type: "fill",
+            source: "kashmir-ext",
+            paint: { "fill-color": RAMP[0], "fill-opacity": 0.72 },
+          });
+        }
         map.addSource("provinces", { type: "geojson", data: provinces });
         map.addSource("pk-mask", { type: "geojson", data: mask });
         map.addSource("corridors", { type: "geojson", data: corridors });
@@ -427,6 +441,12 @@ export function DemandMap() {
       };
     const map = mapRef.current;
     if (!map || !demand || !map.getLayer("district-fill")) return;
+    if (map.getLayer("kashmir-ext"))
+      map.setPaintProperty(
+        "kashmir-ext",
+        "fill-color",
+        mode === "shortfall" ? SHORT_RAMP[0] : RAMP[0]
+      );
     if (mode === "shortfall") {
       map.setPaintProperty(
         "district-fill",

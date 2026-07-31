@@ -21,7 +21,7 @@ import { Loader2, Pause, Play } from "lucide-react";
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const PK_BOUNDS: [[number, number], [number, number]] = [
   [60.5, 23.4],
-  [77.6, 37.2],
+  [80.0, 37.2],
 ];
 
 /* Shortfall ramp (shared hues with the Demand view); district-level
@@ -319,12 +319,24 @@ function DaySimPanel() {
     map.on("load", async () => {
       map.resize(); // guard against a hidden/0-size container at init
       requestAnimationFrame(() => map.resize());
-      const [geo, provinces, mask] = await Promise.all([
+      const [geo, provinces, mask, kashmir] = await Promise.all([
         fetch("/data/pk_districts_simplified.geojson").then((r) => r.json()),
         fetch("/data/provinces.geojson").then((r) => r.json()),
         fetch("/data/pk_mask.geojson").then((r) => r.json()),
+        fetch("/data/kashmir_region.geojson")
+          .then((r) => r.json())
+          .catch(() => null),
       ]);
       map.addSource("districts", { type: "geojson", data: geo });
+      if (kashmir) {
+        map.addSource("kashmir-ext", { type: "geojson", data: kashmir });
+        map.addLayer({
+          id: "kashmir-ext",
+          type: "fill",
+          source: "kashmir-ext",
+          paint: { "fill-color": SHORT_RAMP[0], "fill-opacity": 0.75 },
+        });
+      }
       map.addSource("provinces", { type: "geojson", data: provinces });
       map.addSource("pk-mask", { type: "geojson", data: mask });
       map.addLayer({

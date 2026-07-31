@@ -567,7 +567,7 @@ function WrongPlace() {
   useEffect(() => {
     const W = 560;
     const H = 520;
-    const LON = [60.5, 77.6];
+    const LON = [60.5, 80.0];
     const LAT = [23.4, 37.2];
     const px = (lon: number) => ((lon - LON[0]) / (LON[1] - LON[0])) * W;
     const py = (lat: number) => (1 - (lat - LAT[0]) / (LAT[1] - LAT[0])) * H;
