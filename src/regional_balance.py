@@ -205,6 +205,12 @@ def nearest_solar_site(lat: float, lon: float):
 # the diurnal structure while making the level location-true.
 _WIND_SITES: Optional[pd.DataFrame] = None
 WIND_REF_CF = 0.28   # the fleet AVAIL["average"]["wind"] slot
+# Fallback CF for locations with no characterised site within range.
+# LOW on purpose: the national wind atlases (NREL 2007, World Bank/
+# ESMAP mesoscale maps) class most non-corridor Pakistani terrain as
+# poor resource, and the measured inland anchor (Islamabad, 1.33 m/s
+# at 10 m) is far weaker still. Low-confidence regional ESTIMATE.
+WIND_INLAND_FALLBACK_CF = 0.12
 
 
 def nearest_wind_site(lat: float, lon: float):
@@ -625,19 +631,28 @@ def apply_regional_scenario(
         if fuel == "wind":
             site, dist_km = nearest_wind_site(lat, lon)
             if site is not None:
-                wind_cf = float(site.est_capacity_factor)
+                if dist_km > 150:
+                    # No characterised site nearby: use the LOW inland
+                    # estimate, never the corridor's strength. Inland
+                    # Pakistani wind is genuinely poor.
+                    wind_cf = WIND_INLAND_FALLBACK_CF
+                    cf_note = (f" | wind CF {wind_cf:.1%} "
+                               f"(inland regional estimate)")
+                    warnings.append(
+                        f"No wind-characterised site within 150 km "
+                        f"(nearest: {site.site}, {dist_km:.0f} km). Using "
+                        f"the low-confidence inland estimate "
+                        f"({wind_cf:.0%}), consistent with the poor "
+                        f"non-corridor resource in the national wind "
+                        f"atlases."
+                    )
+                else:
+                    wind_cf = float(site.est_capacity_factor)
+                    cf_note = (f" | wind CF {wind_cf:.1%} est. "
+                               f"({site.site}, {dist_km:.0f} km)")
                 # scale the scenario factor, do NOT zero at peak: wind
                 # blows at night, so the location effect shows at 23:00
                 af = AVAIL[scenario]["wind"] * (wind_cf / WIND_REF_CF)
-                cf_note = (f" | wind CF {wind_cf:.1%} est. "
-                           f"({site.site}, {dist_km:.0f} km)")
-                if dist_km > 150:
-                    warnings.append(
-                        f"Only the {site.site} is wind-characterised in the "
-                        f"data; this location is {dist_km:.0f} km away, so "
-                        f"its {wind_cf:.1%} capacity factor is a "
-                        f"low-confidence fallback here."
-                    )
             else:
                 warnings.append(
                     "Wind resource file unavailable; fleet-average wind "

@@ -1,2 +1,4 @@
 site,latitude,longitude,height_m,mean_wind_speed_ms,power_density_wm2,est_capacity_factor,note
 Gharo/Jhimpir corridor,24.7967,67.5055,100,6.67,259,0.3,GWA mean wind speed & power density; capacity factor is derived estimate
+Kati Bandar (coastal Sindh),24.144,67.451,10,4.04,,0.20,"measured 4.04 m/s annual mean at 10 m (PMD 2005-2016, via Hulio et al. 2019, Model. Earth Syst. Environ., doi 10.1007/s40808-018-0546-6); hub-height CF is a derived estimate (power-law to ~100 m, generic IEC-III curve); coords approximate"
+Islamabad (ICT),33.694,73.065,10,1.33,,0.05,"measured 1.33 m/s annual mean at 10 m (PMD 2005-2016, via Hulio et al. 2019, doi 10.1007/s40808-018-0546-6); below cut-in most hours; CF derived estimate, practically unusable resource"
