@@ -231,7 +231,7 @@ export async function postScenario(req: ScenarioRequest): Promise<ScenarioRespon
   } catch {
     throw new Error(
       "Cannot reach the backend. Start it from the project root:\n" +
-      "  .venv/bin/uvicorn api.main:app --port 8000   (or: ./run-backend.sh)"
+      "  ./run-backend.sh   (starts the engine API on localhost:8000)"
     );
   }
   if (!res.ok) {
@@ -251,7 +251,7 @@ export async function fetchPlants(): Promise<Plant[]> {
   } catch {
     throw new Error(
       "Cannot reach the backend (GET /plants). Start it from the project root:\n" +
-      "  .venv/bin/uvicorn api.main:app --port 8000   (or: ./run-backend.sh)"
+      "  ./run-backend.sh   (starts the engine API on localhost:8000)"
     );
   }
   if (!res.ok) throw new Error(`/plants returned HTTP ${res.status}`);

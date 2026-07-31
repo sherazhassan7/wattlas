@@ -165,6 +165,35 @@ AVAIL: dict[str, dict[str, float]] = {
 for _scn, _af in (("peak", 1.0), ("night_peak", 1.0), ("average", 0.0)):
     AVAIL[_scn]["battery"] = _af
 
+# ── Per-location solar resource (Global Solar Atlas, measured) ───────────────
+# data/clean/solar_resource.csv: city, province, lat, lon, PVOUT, capacity
+# factor. Used by ADD_PLANT solar so a scenario addition yields the
+# LOCATION'S capacity factor at the "average" scenario instead of the
+# fleet blanket. At peak/night_peak solar remains 0.00 everywhere:
+# panels are dark at the binding hours regardless of location.
+_SOLAR_SITES: Optional[pd.DataFrame] = None
+
+
+def nearest_solar_site(lat: float, lon: float):
+    """(site_row, distance_km) for the nearest GSA resource point, or
+    (None, None) if the resource file is unavailable."""
+    global _SOLAR_SITES
+    if _SOLAR_SITES is None:
+        try:
+            _SOLAR_SITES = pd.read_csv("data/clean/solar_resource.csv")
+        except OSError:
+            _SOLAR_SITES = pd.DataFrame()
+    if _SOLAR_SITES.empty:
+        return None, None
+    d = _SOLAR_SITES.copy()
+    # equirectangular approximation, plenty at city scale
+    dx = (d.longitude - lon) * np.cos(np.radians(lat)) * 111.32
+    dy = (d.latitude - lat) * 110.57
+    d["dist_km"] = np.sqrt(dx * dx + dy * dy)
+    row = d.loc[d.dist_km.idxmin()]
+    return row, float(row.dist_km)
+
+
 # ── Temperature-demand sensitivity ────────────────────────────────────────────
 # Source: REAL PAKISTANI DATA — NPCC Computed Demand + REWDP weather, Jul 2023–Nov 2024.
 # Method: NPCC hourly demand merged with demand-weighted national temperature (6 REWDP cities:
@@ -376,6 +405,7 @@ def compute_regional_balance(
                 else state.province_dem_share
 
     # Available gen per province
+    avail_by_prov = None
     if plants_override is not None:
         valid = plants_override[plants_override["capacity_mw"].notna()].copy()
         pgen = (
@@ -383,6 +413,22 @@ def compute_regional_balance(
             .sum()
             .unstack(fill_value=0.0)
         )
+        # Per-row availability so scenario solar can carry its LOCATION'S
+        # capacity factor (solar_cf column). Semantics: solar is 0.00 at
+        # peak/night_peak everywhere (dark at the binding hours); the
+        # location CF applies at the "average" scenario only. Rows
+        # without solar_cf use the fleet AVAIL table as before.
+        def _row_af(r) -> float:
+            f = str(r.fuel).lower().strip()
+            cf = getattr(r, "solar_cf", None)
+            if f == "solar" and cf is not None and pd.notna(cf):
+                return 0.0 if scenario in ("peak", "night_peak") else float(cf)
+            return avail_d.get(f, avail_d["unknown"])
+
+        valid["_avail_mw"] = [
+            float(r.capacity_mw) * _row_af(r) for r in valid.itertuples()
+        ]
+        avail_by_prov = valid.groupby("province")["_avail_mw"].sum()
     else:
         pgen = state.province_gen.copy()
 
@@ -394,11 +440,14 @@ def compute_regional_balance(
             prow = pd.Series(dtype=float)
 
         nameplate = prow.sum() if len(prow) else 0.0
-        avail = sum(
-            cap * avail_d.get(str(fuel).lower().strip(), avail_d["unknown"])
-            for fuel, cap in prow.items()
-            if cap > 0
-        )
+        if avail_by_prov is not None:
+            avail = float(avail_by_prov.get(prov, 0.0))
+        else:
+            avail = sum(
+                cap * avail_d.get(str(fuel).lower().strip(), avail_d["unknown"])
+                for fuel, cap in prow.items()
+                if cap > 0
+            )
         dem = nat_mw * dem_share.get(prov, 0.0)
         bal = avail - dem
         rows.append({
@@ -534,11 +583,33 @@ def apply_regional_scenario(
         name   = action.get("name", f"Proposed {cap_mw:.0f} MW {fuel}")
         prov   = province_label(lat, lon)
         af     = AVAIL[scenario].get(fuel, AVAIL[scenario]["unknown"])
+        solar_cf = None
+        cf_note = ""
+        if fuel == "solar":
+            site, dist_km = nearest_solar_site(lat, lon)
+            if site is not None:
+                solar_cf = float(site.capacity_factor)
+                cf_note = (f" | solar CF {solar_cf:.1%} "
+                           f"({site.city}, {dist_km:.0f} km)")
+                if scenario == "average":
+                    af = solar_cf
+                if dist_km > 150:
+                    warnings.append(
+                        f"Nearest solar-resource site is {site.city}, "
+                        f"{dist_km:.0f} km away; its capacity factor "
+                        f"({solar_cf:.1%}) is used as a fallback for this "
+                        f"location."
+                    )
+            else:
+                warnings.append(
+                    "Solar resource file unavailable; fleet-average solar "
+                    "factor used for this addition."
+                )
         avail  = cap_mw * af
 
         action_desc = (
             f"ADD_PLANT: {name} | fuel={fuel} | nameplate={cap_mw:.0f} MW "
-            f"| lat={lat}, lon={lon} → province={prov}"
+            f"| lat={lat}, lon={lon} → province={prov}{cf_note}"
         )
 
         if fuel == "solar" and scenario == "night_peak":
@@ -557,6 +628,7 @@ def apply_regional_scenario(
             "name": name, "capacity_mw": cap_mw, "fuel": fuel,
             "lat": lat, "lon": lon, "province": prov,
             "source": "scenario (hypothetical)",
+            "solar_cf": solar_cf,
         }])
         plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
 
