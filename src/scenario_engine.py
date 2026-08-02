@@ -170,6 +170,12 @@ class ScenarioResult:
 # ══════════════════════════════════════════════════════════════════════════
 
 def load_baseline(
+    # NOTE: nodes/edges are the OSM-derived GEOGRAPHIC line-route network
+    # (one edge per tower line, parallels collapsed, 360 components) — fine
+    # for mapping and component-level energy balance, NOT valid for
+    # electrical connectivity, N-1, or fragility claims. Anything electrical
+    # must come from the PSS/E case (analysis/psse_corridor_cutsets.py).
+    # See analysis/topology_gate_check.md.
     nodes_path   = "data/clean/nodes.csv",
     edges_path   = "data/clean/edges.csv",
     plants_path  = "data/clean/plants_master.csv",

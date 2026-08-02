@@ -69,6 +69,9 @@ def build_plants() -> list[dict]:
 
 
 def build_lines() -> dict:
+    # NOTE: OSM-derived geographic line routes — map display is exactly the
+    # use this network is valid for. It is NOT electrical topology (one edge
+    # per tower line, parallels collapsed); see analysis/topology_gate_check.md.
     nodes = pd.read_csv(CLEAN / "nodes.csv")
     edges = pd.read_csv(CLEAN / "edges.csv")
     coords = nodes.set_index("node_id")[["longitude", "latitude"]]

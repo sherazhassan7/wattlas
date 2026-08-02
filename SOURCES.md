@@ -19,6 +19,29 @@ same sources in the future.
 | NTDC DISCO MTLF 2026-35 (permissioned, ISMO) | `data/external/ntdc/Consolidated_DISCO_MTLF_2026-35.xlsx` | Real DISCO-wise peak MW (FY24-25 base + 10-yr forecast) and per-grid-station max demand — replaces PTGM proxy at integration |
 | NTDC network KMZ 12-09-2024 (permissioned, ISMO) | `data/external/ntdc/NTDC_as_on_12-09-2024.kmz` | Real coordinates: 100 existing 220/500kV grid stations, ~15,700 km line routes (tower-level), ongoing/future incl. 765kV |
 | NTDC DISCO & NGC planning maps (permissioned, ISMO) | `data/external/disco_maps/` (13 PDFs) | Visual validation/citation only |
+| NEPRA monthly FCA determinations (public) | `data/external/nepra_fca/` | Cross-check only: monthly ex-WAPDA fuel-mix GWh + fuel cost PKR/kWh (merit order) |
+
+### NEPRA monthly FCA determinations — PUBLIC, cross-check only
+- **Files:** `data/external/nepra_fca/` — `fca_clean.csv` (83 validated months, 2013–2026,
+  per-fuel GWh / share / cost PKR mln / cost PKR-per-kWh, with per-row source PDF URL),
+  `month_grades.csv` (all 129 scraped months with keep/drop reason), `DATA_NOTES.md`.
+- **Provenance:** NEPRA's monthly Fuel Charges Adjustment determinations for the
+  ex-WAPDA DISCOs, scraped from nepra.org.pk (public regulatory filings, Aug 2026).
+  No permission constraints; safe to track and publish.
+- **Used for:** cross-checks only — independent validation of monthly fuel-mix
+  aggregates, wind seasonality, and a sourced fuel-cost merit order
+  (`analysis/fca_validation.md`). **Not wired into the engine**: it is ex-WAPDA
+  only (K-Electric excluded), CPPA-G *purchased* energy rather than total
+  generation, and monthly against the engine's hourly national basis — using it
+  as a model input would break that basis.
+- **Known traps (see DATA_NOTES.md):** coal is a single line before 2023 and
+  splits into "Coal - Local"/"Coal - Imported" from 2023 on (merge before any
+  coal series); an undocumented "Mixed" fuel row appears in all 83 months
+  (identify or explicitly exclude before totalling); coverage is uneven and
+  non-random (2024 has 4 months, 2025 has 8; summer parses better than winter),
+  so seasonal shape is usable but **no annual series or year-on-year trend
+  claims** from this dataset. LABEL: measured — as filed by CPPA-G (NEPRA may
+  adjust in the notified FCA).
 
 ### NTDC DISCO & NGC network planning maps — PERMISSIONED, visual reference only
 - **Files:** `data/external/disco_maps/` — 13 single-page PDFs (NGC Existing 2025;

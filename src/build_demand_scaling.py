@@ -121,6 +121,10 @@ def print_scaling_stats(bd_clean: np.ndarray, pk: np.ndarray) -> None:
 # ═══════════════════════════════════════════════════════════════════════════
 
 def build_spatial_weights(
+    # NOTE: nodes.csv is the OSM-derived geographic network — used here only
+    # as spatial anchor points for demand allocation, which is a valid use.
+    # It is NOT electrical topology (see analysis/topology_gate_check.md and
+    # src/build_network.py header); do not use it for connectivity claims.
     nodes_path:  str = "data/clean/nodes.csv",
     cities_path: str = "data/external/ptgm/ptgm_cities.csv",
     ptgm_path:   str = "data/external/ptgm/ptgm_nodes.csv",

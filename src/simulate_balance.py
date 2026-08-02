@@ -136,6 +136,12 @@ print("STEP 8 — SUPPLY–DEMAND BALANCE PER CONNECTED COMPONENT")
 print("(Energy-balance model — NOT power-flow; see module docstring)")
 print("=" * 65)
 
+# NOTE: nodes/edges are the OSM-derived GEOGRAPHIC line-route network (360
+# components, one edge per tower line, parallels collapsed) — suitable for
+# mapping, NOT valid for electrical connectivity, N-1, or fragility analysis.
+# "Connected component" below means geographic route-connectivity only. For
+# anything electrical use the PSS/E case (analysis/psse_corridor_cutsets.py).
+# See analysis/topology_gate_check.md and src/build_network.py header.
 nodes_df   = pd.read_csv("data/clean/nodes.csv")
 edges_df   = pd.read_csv("data/clean/edges.csv")
 plants_df  = pd.read_csv("data/clean/plants_master.csv")

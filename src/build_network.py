@@ -1,6 +1,27 @@
 """
 build_network.py
 
+╔══════════════════════════════════════════════════════════════════════════╗
+║ TOPOLOGY WARNING — read before using this graph for anything electrical   ║
+║ (established by analysis/topology_gate_check.md, Aug 2026)                 ║
+║                                                                            ║
+║ The graph built here is a GEOGRAPHIC line-route network, not electrical    ║
+║ topology:                                                                  ║
+║   • Source is OSM ways: one way per TOWER LINE, not per circuit. Double-   ║
+║     circuit lines (175 ways tagged circuits=2, 433 tagged cables=6) become ║
+║     single edges; the circuits/cables tags are never read.                 ║
+║   • The result is fragmented: 360 connected components as shipped.         ║
+║   • The in-memory graph below is nx.Graph(), which silently discards       ║
+║     parallel edges. edges.csv is written from the pre-graph list and DOES  ║
+║     carry 227 duplicate from/to pairs — any downstream nx.Graph load       ║
+║     drops them.                                                            ║
+║                                                                            ║
+║ Valid uses: mapping, line-route display, geographic joins.                 ║
+║ NOT valid for: electrical connectivity, circuit rank / redundancy claims,  ║
+║ N-1, or fragility analysis. For anything electrical use the PSS/E case     ║
+║ (analysis/psse_corridor_cutsets.py and its outputs).                       ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
 Reads data/raw/export.geojson and builds a NetworkX graph of Pakistan's
 high-voltage transmission network.
 

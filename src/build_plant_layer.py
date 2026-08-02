@@ -175,6 +175,10 @@ print(f"{'='*65}")
 
 # ── Load final nodes and edges ────────────────────────────────────────────────
 
+# NOTE: OSM-derived geographic network — used here to attach plants to their
+# nearest mapped node, a valid spatial use. NOT electrical topology (parallels
+# collapsed, 360 components); no connectivity/N-1/fragility conclusions should
+# be drawn from it. See analysis/topology_gate_check.md.
 nodes_df = pd.read_csv("data/clean/nodes.csv")
 edges_df  = pd.read_csv("data/clean/edges.csv")
 
