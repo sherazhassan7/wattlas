@@ -246,7 +246,9 @@ export function ExploreConsole() {
     <>
     <div className="mx-auto w-full max-w-[1760px] px-4 py-6 sm:px-6 lg:px-8">
       {/* ── Console header ──────────────────────────────────────────────── */}
-      <div className="relative isolate mb-5 overflow-hidden rounded-2xl border border-white/10 bg-ink px-5 py-5 sm:px-7">
+      {/* Kept short on phones: every pixel here pushes the map further down the
+          screen, and the map is what the page is for. */}
+      <div className="relative isolate mb-3 overflow-hidden rounded-2xl border border-white/10 bg-ink px-4 py-3.5 sm:mb-5 sm:px-7 sm:py-5">
         <div aria-hidden="true" className="bg-contour-light pointer-events-none absolute inset-0 opacity-[0.05]" />
         <div
           aria-hidden="true"
@@ -258,15 +260,15 @@ export function ExploreConsole() {
             <span className="font-sans text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
               Interactive map
             </span>
-            <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            <h1 className="mt-0.5 font-display text-xl font-bold tracking-tight text-white sm:mt-1 sm:text-3xl">
               Grid explorer
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/70">
+            <p className="mt-2 hidden max-w-xl text-sm leading-relaxed text-white/70 sm:block">
               See what powers Pakistan on one map, then try a change and watch
               what it does to supply from the provinces down to the districts.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-sans text-[10px] font-semibold uppercase tracking-wider text-white/75">
+          <span className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-sans text-[10px] font-semibold uppercase tracking-wider text-white/75 sm:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-ok" />
             Built from open + permissioned NTDC grid data
           </span>
@@ -563,9 +565,14 @@ export function ExploreConsole() {
         </aside>
 
         {/* ── Center: map + KPIs + results ────────────────────────────── */}
-        <section className="flex flex-col gap-4">
+        {/* On a phone the map comes first. Otherwise you scroll two screens of
+            controls before the thing you came for appears. */}
+        <section className="order-first flex flex-col gap-4 lg:order-none">
           {/* Map */}
-          <div className="panel relative h-[460px] overflow-hidden sm:h-[560px] lg:h-[660px] xl:h-[720px]">
+          {/* On a phone the card is sized to what is left of the screen, so the
+              slider and sheets pinned to its bottom edge stay above the fold.
+              dvh so the iOS URL bar collapsing does not cut them off. */}
+          <div className="panel relative h-[calc(100dvh-14rem)] min-h-[440px] overflow-hidden sm:h-[560px] lg:h-[660px] xl:h-[720px]">
             {view === "grid" ? (
               <GridMap
                 layers={layers}
@@ -589,7 +596,7 @@ export function ExploreConsole() {
                     if (v !== "grid") setSelected(null);
                   }}
                   aria-pressed={view === v}
-                  className={`rounded-full px-3 py-1 text-[11px] font-semibold capitalize transition-colors ${
+                  className={`rounded-full px-2.5 py-1.5 text-[11px] font-semibold capitalize transition-colors sm:px-3 sm:py-1 ${
                     view === v
                       ? "bg-amber/15 text-amber"
                       : "text-muted hover:text-fg"
@@ -599,13 +606,15 @@ export function ExploreConsole() {
                 </button>
               ))}
             </div>
+            {/* Clean hairline edge on the map — no tinted vignette. */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[6] rounded-xl"
-              style={{ boxShadow: "inset 0 0 0 1px rgba(194,65,12,0.14), inset 0 0 70px -30px rgba(194,65,12,0.55)" }}
+              className="pointer-events-none absolute inset-0 z-[6] rounded-xl ring-1 ring-inset ring-line"
             />
+            {/* Decorative coordinate readout. Hidden on phones, where it would
+                sit under the view switcher. */}
             {view === "grid" && (
-              <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm">
+              <div className="pointer-events-none absolute left-3 top-3 z-10 hidden rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm sm:block">
                 30.40° N · 69.30° E
               </div>
             )}

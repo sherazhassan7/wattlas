@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
+import { useIsNarrow } from "./use-narrow";
 
 /* Demand view — district choropleth of MTLF station peak MW across the
    full forecast horizon (FY2024-25 .. FY2034-35). Year slider drives the
@@ -147,6 +148,10 @@ export function DemandMap() {
   const [demand, setDemand] = useState<DistrictDemand | null>(null);
   const [yearIdx, setYearIdx] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  // Phone layout: the read-only panels stop floating over the map and become
+  // sheets you pull up, so the map itself stays visible while you pan it.
+  const narrow = useIsNarrow();
+  const [sheet, setSheet] = useState<"numbers" | "legend" | null>(null);
   // "demand" = 11-year MTLF choropleth; "shortfall" = FY25 evening
   // unserved MW by DISCO (disco_balance.json), painted on districts.
   const [mode, setMode] = useState<"demand" | "shortfall">("demand");
@@ -355,7 +360,12 @@ export function DemandMap() {
           const f = e.features?.[0];
           if (!f) return;
           const pcode = String(f.properties?.adm2_pcode);
-          setSelected(dem.districts[pcode] ? pcode : null);
+          const hit = dem.districts[pcode] ? pcode : null;
+          setSelected(hit);
+          // On a phone the district panel lives inside the Numbers sheet, so
+          // tapping a district has to open it or the tap looks like a no-op.
+          if (hit && window.matchMedia("(max-width: 639px)").matches)
+            setSheet("numbers");
         });
 
         setStatus("ready");
@@ -506,27 +516,58 @@ export function DemandMap() {
         </div>
       )}
 
-      {/* left column: national numbers that move with the slider, then the
-          clicked-district panel */}
-      {demand && (
-        <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-88px)] w-[276px] flex-col gap-2 overflow-y-auto">
-          {/* map mode: forecast demand vs FY25 shortfall */}
-          {balance && (
-            <div className="flex rounded-lg border border-line bg-panel/90 p-0.5 backdrop-blur-sm">
-              {(["demand", "shortfall"] as const).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMode(m)}
-                  className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium ${
-                    mode === m
-                      ? "bg-amber-600/15 text-ink"
-                      : "text-muted hover:text-ink"
-                  }`}
-                >
-                  {m === "demand" ? "Demand by year" : "FY25 shortfall"}
-                </button>
-              ))}
-            </div>
+      {/* Map mode switch. On a phone it is lifted out of the numbers panel and
+          pinned under the console's view tabs, so switching between demand and
+          shortfall never requires opening a sheet first. */}
+      {demand && balance && (
+        <div
+          className={
+            narrow
+              // right-14 keeps it clear of MapLibre's top-right zoom control
+              ? "absolute left-3 right-14 top-[3.25rem] z-20 flex rounded-lg border border-line bg-panel/95 p-0.5 backdrop-blur-sm"
+              : "absolute left-3 top-3 z-20 flex w-[276px] rounded-lg border border-line bg-panel/90 p-0.5 backdrop-blur-sm"
+          }
+        >
+          {(["demand", "shortfall"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              aria-pressed={mode === m}
+              className={`flex-1 rounded-md px-2 text-[11px] font-medium ${
+                narrow ? "min-h-[38px]" : "py-1"
+              } ${
+                mode === m
+                  ? "bg-amber-600/15 text-ink"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              {m === "demand" ? "Demand by year" : "FY25 shortfall"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Numbers: national totals that move with the slider, then the panel for
+          whichever district was tapped. Floats top-left on a desktop map; on a
+          phone it is a sheet that slides up from the bottom edge. */}
+      {demand && (!narrow || sheet === "numbers") && (
+        <div
+          className={
+            narrow
+              ? "absolute inset-x-0 bottom-0 z-30 flex max-h-[62%] flex-col gap-2 overflow-y-auto rounded-t-xl border-t border-line bg-panel/95 p-3 backdrop-blur-sm"
+              : balance
+              ? "absolute left-3 top-14 z-10 flex max-h-[calc(100%-100px)] w-[276px] flex-col gap-2 overflow-y-auto"
+              : "absolute left-3 top-3 z-10 flex max-h-[calc(100%-88px)] w-[276px] flex-col gap-2 overflow-y-auto"
+          }
+        >
+          {narrow && (
+            <button
+              onClick={() => setSheet(null)}
+              className="flex min-h-[38px] items-center justify-center gap-1.5 self-end rounded-md px-3 text-xs font-semibold text-muted"
+            >
+              <X className="h-4 w-4" />
+              Close
+            </button>
           )}
 
           {mode === "shortfall" && balance && heat && (
@@ -765,8 +806,8 @@ export function DemandMap() {
           regions fall short. 33°C = measured FY25 evening reference;
           past 33°C the curve is linear 377 MW/°C (extrapolated regime,
           amber-tinted track segment + italic tag, band widens). */}
-      {demand && mode === "shortfall" && balance && sweep && heat && (
-        <div className="absolute bottom-3 left-1/2 z-10 w-[360px] -translate-x-1/2 rounded-lg border border-line bg-panel/90 px-4 py-3 backdrop-blur-sm">
+      {demand && mode === "shortfall" && balance && sweep && heat && !(narrow && sheet) && (
+        <div className="absolute bottom-3 left-3 right-3 z-10 rounded-lg border border-line bg-panel/90 px-4 py-3 backdrop-blur-sm sm:left-1/2 sm:right-auto sm:w-[360px] sm:-translate-x-1/2">
           <div className="flex items-baseline justify-between">
             <span className="text-lg font-semibold tabular-nums text-ink">
               {tempC.toFixed(1)}°C
@@ -809,8 +850,10 @@ export function DemandMap() {
       )}
 
       {/* year slider + prominent year / national total */}
-      {demand && mode === "demand" && (
-        <div className="absolute bottom-3 left-1/2 z-10 w-[340px] -translate-x-1/2 rounded-lg border border-line bg-panel/90 px-4 py-3 backdrop-blur-sm">
+      {/* A sheet takes the bottom of the map, so the slider stands down while
+          one is open rather than poking out from under it. */}
+      {demand && mode === "demand" && !(narrow && sheet) && (
+        <div className="absolute bottom-3 left-3 right-3 z-10 rounded-lg border border-line bg-panel/90 px-4 py-3 backdrop-blur-sm sm:left-1/2 sm:right-auto sm:w-[340px] sm:-translate-x-1/2">
           <div className="flex items-baseline justify-between">
             <span className="text-lg font-semibold tabular-nums text-ink">
               {demand.years[yearIdx]}
@@ -836,9 +879,16 @@ export function DemandMap() {
         </div>
       )}
 
-      {/* legend — shortfall variant */}
-      {mode === "shortfall" && (
-        <div className="absolute bottom-3 right-3 z-10 rounded-lg border border-line bg-panel/85 px-3 py-2.5 backdrop-blur-sm">
+      {/* legend — shortfall variant. Corner of the map on desktop; behind the
+          "Legend" chip on a phone, where the corner is taken by the slider. */}
+      {mode === "shortfall" && (!narrow || sheet === "legend") && (
+        <div
+          className={
+            narrow
+              ? "absolute inset-x-0 bottom-0 z-30 rounded-t-xl border-t border-line bg-panel/95 px-3 py-3 backdrop-blur-sm"
+              : "absolute bottom-3 right-3 z-10 rounded-lg border border-line bg-panel/85 px-3 py-2.5 backdrop-blur-sm"
+          }
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
             District unserved · MW
           </p>
@@ -871,8 +921,14 @@ export function DemandMap() {
       )}
 
       {/* legend */}
-      {mode === "demand" && legendLabels.length > 0 && (
-        <div className="absolute bottom-3 right-3 z-10 rounded-lg border border-line bg-panel/85 px-3 py-2.5 backdrop-blur-sm">
+      {mode === "demand" && legendLabels.length > 0 && (!narrow || sheet === "legend") && (
+        <div
+          className={
+            narrow
+              ? "absolute inset-x-0 bottom-0 z-30 rounded-t-xl border-t border-line bg-panel/95 px-3 py-3 backdrop-blur-sm"
+              : "absolute bottom-3 right-3 z-10 rounded-lg border border-line bg-panel/85 px-3 py-2.5 backdrop-blur-sm"
+          }
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
             District demand · MW
           </p>
@@ -898,6 +954,34 @@ export function DemandMap() {
             MTLF station peaks · fixed scale anchored FY2034-35
           </p>
         </div>
+      )}
+
+      {/* Phone-only handles for the two sheets. Sit above the slider so nothing
+          stacks, and vanish while a sheet is open. */}
+      {narrow && demand && sheet === null && (
+        <div className="absolute bottom-[7.5rem] left-3 z-20 flex gap-2">
+          <button
+            onClick={() => setSheet("numbers")}
+            className="min-h-[38px] rounded-full border border-line bg-panel/95 px-4 text-xs font-semibold text-fg backdrop-blur-sm"
+          >
+            Numbers
+          </button>
+          <button
+            onClick={() => setSheet("legend")}
+            className="min-h-[38px] rounded-full border border-line bg-panel/95 px-4 text-xs font-semibold text-fg backdrop-blur-sm"
+          >
+            Legend
+          </button>
+        </div>
+      )}
+
+      {/* Tapping the map while a sheet is open dismisses it. */}
+      {narrow && sheet !== null && (
+        <button
+          aria-label="Close panel"
+          onClick={() => setSheet(null)}
+          className="absolute inset-0 z-20 cursor-default"
+        />
       )}
     </div>
   );

@@ -55,7 +55,10 @@ const config: Config = {
         mono: ["var(--font-body)", "system-ui", "sans-serif"],
       },
       maxWidth: {
-        content: "1200px",
+        // Wide enough that a modern laptop reads as edge-to-edge, while a
+        // large desktop still keeps a margin. Nav, footer and every page that
+        // uses .container-wide share it, so all left edges line up.
+        content: "1560px",
       },
       boxShadow: {
         glow: "0 0 0 1px rgba(249,115,22,0.22), 0 8px 26px -8px rgba(249,115,22,0.40)",

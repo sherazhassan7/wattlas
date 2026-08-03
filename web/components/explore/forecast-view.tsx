@@ -3,7 +3,8 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Pause, Play } from "lucide-react";
+import { Loader2, Pause, Play, X } from "lucide-react";
+import { useIsNarrow } from "./use-narrow";
 
 /* Forecast view — two tabs:
 
@@ -104,7 +105,9 @@ interface DayResult {
 export function ForecastView() {
   const [tab, setTab] = useState<"sim" | "eval">("sim");
   return (
-    <div className="h-full overflow-y-auto px-4 py-4 sm:px-6">
+    // pt-14 on phones clears the console's floating Grid/Demand/Forecast tabs,
+    // which sit centred over the top of this panel.
+    <div className="h-full overflow-y-auto px-4 pb-4 pt-14 sm:px-6 sm:pt-4">
       <div className="mx-auto max-w-[980px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-lg font-semibold text-fg">
@@ -151,6 +154,10 @@ function DaySimPanel() {
   const [weekend, setWeekend] = useState(false);
   const [hour, setHour] = useState(21);
   const [playing, setPlaying] = useState(false);
+  // Phone layout: the district list and the colour key move off the map and
+  // into a sheet, so the map is not covered on both sides at 390px.
+  const narrow = useIsNarrow();
+  const [sheet, setSheet] = useState<"districts" | "legend" | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -639,7 +646,7 @@ function DaySimPanel() {
 
         {/* map + hour controls + curves */}
         <div className="space-y-2">
-          <div className="relative h-[380px] overflow-hidden rounded-lg border border-line">
+          <div className="relative h-[440px] overflow-hidden rounded-lg border border-line sm:h-[380px]">
             <div ref={containerRef} className="h-full w-full" />
             {(!sim || !day) && !error && (
               <div className="absolute inset-0 z-20 grid place-items-center bg-panel/50">
@@ -672,11 +679,28 @@ function DaySimPanel() {
               </div>
             )}
             {/* live top-10 districts at the current hour */}
-            {topNow.length > 0 && (
-              <div className="absolute right-2 top-2 z-10 w-[200px] rounded-md border border-line bg-panel/90 px-2.5 py-2 backdrop-blur-sm">
-                <p className="text-[9px] font-semibold uppercase tracking-wider text-faint">
-                  Districts short · {String(hour).padStart(2, "0")}:00
-                </p>
+            {topNow.length > 0 && (!narrow || sheet === "districts") && (
+              <div
+                className={
+                  narrow
+                    ? "absolute inset-x-0 bottom-0 z-30 max-h-[58%] overflow-y-auto rounded-t-xl border-t border-line bg-panel/95 px-3 py-3 backdrop-blur-sm"
+                    : "absolute right-2 top-2 z-10 w-[200px] rounded-md border border-line bg-panel/90 px-2.5 py-2 backdrop-blur-sm"
+                }
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[9px] font-semibold uppercase tracking-wider text-faint">
+                    Districts short · {String(hour).padStart(2, "0")}:00
+                  </p>
+                  {narrow && (
+                    <button
+                      onClick={() => setSheet(null)}
+                      aria-label="Close districts panel"
+                      className="flex h-9 w-9 items-center justify-center rounded-md text-faint"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
                 <ul className="mt-1 space-y-0.5 text-[10px] tabular-nums">
                   {topNow.map((d) => (
                     <li key={d.pcode} className="flex justify-between gap-2">
@@ -693,23 +717,60 @@ function DaySimPanel() {
               </div>
             )}
             {/* legend */}
-            <div className="absolute bottom-2 right-2 z-10 rounded-md border border-line bg-panel/85 px-2 py-1.5 text-[9px] text-faint backdrop-blur-sm">
-              <div className="flex items-end gap-0">
-                {SHORT_RAMP.map((c, i) => (
-                  <div key={c} className="flex flex-col items-center">
-                    <span className="h-2.5 w-7" style={{ backgroundColor: c }} />
-                    <span className="mt-0.5 w-7 text-center tabular-nums">
-                      {i === 0
-                        ? "0"
-                        : i < SHORT_RAMP.length - 1
-                        ? `≤${DIST_BREAKS[i]}`
-                        : `>${DIST_BREAKS[DIST_BREAKS.length - 1]}`}
-                    </span>
-                  </div>
-                ))}
+            {(!narrow || sheet === "legend") && (
+              <div
+                className={
+                  narrow
+                    ? "absolute inset-x-0 bottom-0 z-30 rounded-t-xl border-t border-line bg-panel/95 px-3 py-3 text-[9px] text-faint backdrop-blur-sm"
+                    : "absolute bottom-2 right-2 z-10 rounded-md border border-line bg-panel/85 px-2 py-1.5 text-[9px] text-faint backdrop-blur-sm"
+                }
+              >
+                <div className="flex items-end gap-0">
+                  {SHORT_RAMP.map((c, i) => (
+                    <div key={c} className="flex flex-col items-center">
+                      <span className="h-2.5 w-7" style={{ backgroundColor: c }} />
+                      <span className="mt-0.5 w-7 text-center tabular-nums">
+                        {i === 0
+                          ? "0"
+                          : i < SHORT_RAMP.length - 1
+                          ? `≤${DIST_BREAKS[i]}`
+                          : `>${DIST_BREAKS[DIST_BREAKS.length - 1]}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-0.5">district unserved MW · modelled</p>
               </div>
-              <p className="mt-0.5">district unserved MW · modelled</p>
-            </div>
+            )}
+
+            {/* Phone-only handles for the two sheets. */}
+            {narrow && sheet === null && (
+              <div className="absolute bottom-2 right-2 z-20 flex gap-2">
+                {/* Only offer the sheet when there is something in it: at cool
+                    temperatures or off-peak hours no district falls short. */}
+                {topNow.length > 0 && (
+                  <button
+                    onClick={() => setSheet("districts")}
+                    className="min-h-[38px] rounded-full border border-line bg-panel/95 px-4 text-xs font-semibold text-fg backdrop-blur-sm"
+                  >
+                    Districts
+                  </button>
+                )}
+                <button
+                  onClick={() => setSheet("legend")}
+                  className="min-h-[38px] rounded-full border border-line bg-panel/95 px-4 text-xs font-semibold text-fg backdrop-blur-sm"
+                >
+                  Key
+                </button>
+              </div>
+            )}
+            {narrow && sheet !== null && (
+              <button
+                aria-label="Close panel"
+                onClick={() => setSheet(null)}
+                className="absolute inset-0 z-20 cursor-default"
+              />
+            )}
           </div>
 
           {/* play + scrubber */}

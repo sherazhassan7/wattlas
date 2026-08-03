@@ -2,53 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Menu, X, ArrowUpRight, ChevronDown } from "lucide-react";
+import { Menu, X, ArrowUpRight } from "lucide-react";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { NAV_LINKS } from "@/lib/site";
 
-// The bar is split so it never crowds: three "core" experiences sit inline,
-// the quieter pages tuck behind a "More" popover. The full list still lives in
-// NAV_LINKS (footer + mobile sheet use it), so nothing becomes unreachable.
-const CORE = [
-  { href: "/explore", label: "Explore" },
-  { href: "/failures", label: "Grid Failures" },
-  { href: "/facts", label: "Fun Facts" },
-];
-const MORE = [
-  { href: "/methodology", label: "Methodology" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
-];
+// Every page sits inline on the bar. At the 1560px container there is room for
+// all of them, so nothing hides behind a popover. Home is omitted because the
+// logo already links there.
+const DESKTOP_LINKS = NAV_LINKS.filter((l) => l.href !== "/");
 
 export function Nav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false); // mobile sheet
-  const [moreOpen, setMoreOpen] = useState(false); // desktop "More" popover
   const reduce = useReducedMotion();
-  const moreRef = useRef<HTMLLIElement>(null);
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
-  const moreActive = MORE.some((l) => isActive(l.href));
-
-  // Close the "More" popover on outside click or Escape.
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node))
-        setMoreOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [moreOpen]);
 
   // A pill that sits behind the active/hovered tab and glides between them.
   const Pill = () => (
@@ -77,16 +49,16 @@ export function Nav() {
             <Logo className="h-7 w-auto" inverted />
           </Link>
 
-          {/* Desktop: core pills + More (lg+, so mid widths use the sheet) */}
-          <ul className="hidden items-center gap-1 lg:flex">
-            {CORE.map((link) => {
+          {/* Desktop: every page inline (lg+, so mid widths use the sheet) */}
+          <ul className="hidden items-center gap-0.5 lg:flex">
+            {DESKTOP_LINKS.map((link) => {
               const active = isActive(link.href);
               return (
                 <li key={link.href}>
                   <Link
                     href={link.href}
                     aria-current={active ? "page" : undefined}
-                    className={`relative flex items-center rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
+                    className={`relative flex items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
                       active
                         ? "text-amber-light"
                         : "text-white/65 hover:text-white"
@@ -98,55 +70,6 @@ export function Nav() {
                 </li>
               );
             })}
-
-            {/* More popover */}
-            <li className="relative" ref={moreRef}>
-              <button
-                type="button"
-                onClick={() => setMoreOpen((v) => !v)}
-                aria-expanded={moreOpen}
-                aria-haspopup="menu"
-                className={`relative flex items-center gap-1 rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
-                  moreActive || moreOpen
-                    ? "text-amber-light"
-                    : "text-white/65 hover:text-white"
-                }`}
-              >
-                {moreActive && <Pill />}
-                More
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    moreOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-              {moreOpen && (
-                <motion.div
-                  role="menu"
-                  initial={reduce ? false : { opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16 }}
-                  className="absolute right-0 top-[calc(100%+0.6rem)] w-52 rounded-xl border border-white/10 bg-ink/95 p-1.5 shadow-[0_18px_40px_-18px_rgba(26,24,18,0.8)] backdrop-blur-md"
-                >
-                  {MORE.map((link) => (
-                    <Link
-                      key={link.href}
-                      href={link.href}
-                      role="menuitem"
-                      onClick={() => setMoreOpen(false)}
-                      aria-current={isActive(link.href) ? "page" : undefined}
-                      className={`block rounded-lg px-3 py-2 text-sm transition-colors ${
-                        isActive(link.href)
-                          ? "bg-white/10 text-amber-light"
-                          : "text-white/70 hover:bg-white/5 hover:text-white"
-                      }`}
-                    >
-                      {link.label}
-                    </Link>
-                  ))}
-                </motion.div>
-              )}
-            </li>
           </ul>
 
           {/* Right controls: theme toggle, CTA (lg), menu (below lg) */}

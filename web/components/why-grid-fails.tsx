@@ -680,33 +680,36 @@ function WrongPlace() {
           ))}
         </div>
         {geo ? (
-          <svg viewBox="0 0 560 520" className="mt-4 max-h-[460px] w-full max-w-[620px]">
-            <path
-              d={geo.outline}
-              fill="none"
-              stroke="currentColor"
-              className="text-line"
-              strokeWidth={1}
-            />
-            {(mode === "plants" ? geo.plants : geo.demand).map((p, i) => (
-              <circle
-                key={i}
-                cx={p.x}
-                cy={p.y}
-                r={p.r}
-                fill={mode === "plants" ? "#E8A13C" : "#4A7AA5"}
-                fillOpacity={0.55}
-                stroke={mode === "plants" ? "#B45309" : "#2E4E6B"}
-                strokeOpacity={0.5}
-                strokeWidth={0.5}
+          // The map sits on its own panel — on the bare page background the
+          // outline and dots wash out against the base colour and contour texture.
+          <figure className="panel mt-4 w-full max-w-[760px] p-4 sm:p-6">
+            <svg viewBox="0 0 560 520" className="max-h-[460px] w-full">
+              <path
+                d={geo.outline}
+                stroke="currentColor"
+                className="fill-elevated text-faint"
+                strokeWidth={1.2}
               />
-            ))}
-            <text x={12} y={506} fontSize={11} className="fill-current text-faint">
+              {(mode === "plants" ? geo.plants : geo.demand).map((p, i) => (
+                <circle
+                  key={i}
+                  cx={p.x}
+                  cy={p.y}
+                  r={p.r}
+                  className={mode === "plants" ? "fill-amber" : "fill-flow"}
+                  fillOpacity={0.65}
+                  stroke="currentColor"
+                  strokeOpacity={0.45}
+                  strokeWidth={0.5}
+                />
+              ))}
+            </svg>
+            <figcaption className="mt-3 border-t border-line/60 pt-3 text-xs text-muted">
               {mode === "plants"
                 ? "231 plants, sized by capacity (measured)"
-                : "district demand, sized by station peaks (measured + modelled)"}
-            </text>
-          </svg>
+                : "District demand, sized by station peaks (measured + modelled)"}
+            </figcaption>
+          </figure>
         ) : failed ? (
           <p className="py-16 text-sm text-muted">
             The map couldn&apos;t load. The rest of the chapter still stands.

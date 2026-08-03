@@ -94,7 +94,7 @@
 
 @layer components {
   .container-wide {
-    @apply mx-auto w-full max-w-content px-5 sm:px-8;
+    @apply mx-auto w-full max-w-content px-5 sm:px-8 lg:px-12;
   }
 
   /* Paper card / panel */
@@ -113,8 +113,36 @@
 
   .btn-primary {
     /* Deep-coral bg keeps white text legible on dark; brighten on hover
-       rather than switching to a lighter fill (which would fail contrast). */
-    @apply btn bg-amber-dark text-white hover:brightness-110 shadow-glow;
+       rather than switching to a lighter fill (which would fail contrast).
+       Flat by design — no glow. */
+    @apply btn bg-amber-dark text-white hover:brightness-110;
+  }
+
+  /* The oversized "Launch the console" CTA. Label on the left, arrow riding in
+     its own chip on the right that lifts away on hover. Deliberately flat:
+     size and colour carry it, not a shadow. Put `group` on the element too so
+     the chip animates. */
+  .btn-launch {
+    @apply inline-flex items-center justify-between gap-6 rounded-xl bg-amber-dark py-2.5 pl-8 pr-2.5 text-base font-semibold text-white transition-colors duration-200 cursor-pointer;
+    min-height: 60px;
+  }
+
+  .btn-launch:hover {
+    background-color: #9a3412; /* one step deeper than amber-dark */
+  }
+
+  .btn-launch-chip {
+    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/15 transition-transform duration-200;
+  }
+
+  .group:hover .btn-launch-chip {
+    transform: translate(2px, -2px);
+  }
+
+  /* Outlined sibling of .btn-launch, sized to match so the pair lines up. */
+  .btn-launch-ghost {
+    @apply inline-flex items-center rounded-xl border border-white/25 bg-white/5 px-8 text-base font-semibold text-white backdrop-blur-sm transition-colors duration-200 cursor-pointer hover:border-amber-light/70 hover:text-amber-light;
+    min-height: 60px;
   }
 
   .btn-ghost {

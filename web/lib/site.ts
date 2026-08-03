@@ -23,16 +23,28 @@ export const NAV_LINKS: NavLink[] = [
 
 // The headline figure: what goes unserved at the FY25 evening peak.
 // Inlined literals so the numbers render on first paint, no fetch.
+// `compare` gives a cold reader a yardstick: against this project's own mapped
+// fleet, only Tarbela (3,478 MW) is bigger than the gap — the next largest
+// station is Ghazi Barotha at 1,450 MW.
 export const HEADLINE = {
   value: "1,673",
   unit: "MW",
-  label: "short at the FY25 evening peak",
-  note: "modelled from measured demand and capacity · 23:00, 20-Jun-2025",
+  label:
+    "the grid could not deliver at 11pm on 20 June 2025, the busiest night of the year",
+  compare:
+    "Bigger than any power station in the country except Tarbela. Gone, every evening.",
+  note: "measured demand · modelled availability · mapped fleet",
 };
 
+// Read in order: these four fill the specimen sentence on the home page, so the
+// prose around them assumes this sequence.
 export const STATS = [
-  { value: "29,201", unit: "MW", label: "FY25 peak demand at 23:00", note: "measured" },
-  { value: "48,316", unit: "MW", label: "Generation capacity mapped", note: "measured" },
-  { value: "1,658", unit: "stations", label: "Demand stations placed", note: "measured + modelled" },
-  { value: "160", unit: "districts", label: "Demand modelled 11 years out", note: "derived" },
+  { value: "29,201", unit: "MW", note: "measured" },
+  { value: "48,316", unit: "MW", note: "measured" },
+  { value: "1,658", unit: "stations", note: "measured + modelled" },
+  { value: "160", unit: "districts", note: "derived" },
 ];
+
+// Where the data comes from and how finished it is. Lives in the footer, once.
+export const PROVENANCE =
+  "Research preview · built from open data plus permissioned NTDC records of Pakistan's plants and power lines.";

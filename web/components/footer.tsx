@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LogoMark } from "./logo";
-import { NAV_LINKS, SITE } from "@/lib/site";
+import { NAV_LINKS, PROVENANCE, SITE } from "@/lib/site";
 
 export function Footer() {
   return (
@@ -38,11 +38,15 @@ export function Footer() {
       </div>
 
       <div className="border-t border-line/60">
-        <div className="container-wide flex flex-col gap-2 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} Wattlas · Research & decision-support tool.</p>
-          <p className="tabular-nums">
-            Made for the people who plan Pakistan&apos;s grid.
-          </p>
+        <div className="container-wide flex flex-col gap-3 py-5 text-xs text-faint">
+          {/* Data provenance + how finished this is. Stated once, here. */}
+          <p className="max-w-3xl leading-relaxed">{PROVENANCE}</p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p>© {new Date().getFullYear()} Wattlas · Research & decision-support tool.</p>
+            <p className="tabular-nums">
+              Made for the people who plan Pakistan&apos;s grid.
+            </p>
+          </div>
         </div>
       </div>
     </footer>
