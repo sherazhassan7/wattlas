@@ -27,9 +27,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
 
 # ── Engine import ─────────────────────────────────────────────────────────────
 # The engine lives in src/, which is not a package on sys.path by default.
@@ -103,6 +106,39 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+# ── Rate limiting ─────────────────────────────────────────────────────────────
+# Render sits behind a proxy, so request.client.host is the proxy's IP and
+# every visitor would share one bucket. Key on the first hop of
+# X-Forwarded-For (the real client), falling back to the socket address.
+
+
+def _client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+limiter = Limiter(key_func=_client_ip)
+app.state.limiter = limiter
+
+
+def _rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    # JSON the frontend can display — not slowapi's default HTML/text page.
+    return JSONResponse(
+        status_code=429,
+        content={
+            "error": "rate_limited",
+            "detail": (
+                f"Too many requests (limit {exc.detail}). "
+                "Wait a moment and try again."
+            ),
+        },
+    )
+
+
+app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -208,7 +244,9 @@ def health():
 
 
 @app.get("/baseline")
+@limiter.limit("60/minute")
 def baseline(
+    request: Request,
     scenario: str = Query(default="peak", description="peak | night_peak | average"),
     temperature_c: Optional[float] = Query(default=None, description="Ambient temperature °C"),
 ):
@@ -244,7 +282,8 @@ def baseline(
 
 
 @app.post("/scenario")
-def scenario(req: ScenarioRequest):
+@limiter.limit("30/minute")  # runs the engine — most expensive endpoint
+def scenario(request: Request, req: ScenarioRequest):
     """
     Apply one action to the engine and return before/after province tables.
 
@@ -336,7 +375,9 @@ def scenario(req: ScenarioRequest):
 
 
 @app.get("/plants")
+@limiter.limit("60/minute")
 def plants(
+    request: Request,
     fuel: Optional[str] = Query(default=None, description="Filter by fuel_category"),
     has_capacity: bool = Query(default=False, description="Only return plants with known capacity"),
 ):

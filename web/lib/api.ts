@@ -229,6 +229,39 @@ export interface ScenarioRequest {
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 
+/** Turn a non-OK response into a user-facing Error, distinguishing 429
+    (rate limited) from 5xx (server error) from everything else. Always logs
+    the real status and response body to the console for debugging. */
+async function throwApiError(res: Response, endpoint: string): Promise<never> {
+  const body = await res.text().catch(() => "");
+  console.error(`[api] ${endpoint} failed: HTTP ${res.status}`, body);
+
+  let detail = "";
+  try {
+    const parsed = JSON.parse(body);
+    detail =
+      typeof parsed.detail === "string"
+        ? parsed.detail
+        : JSON.stringify(parsed.detail ?? parsed);
+  } catch {
+    detail = body;
+  }
+
+  if (res.status === 429) {
+    throw new Error(
+      "You're sending requests a little too fast and got rate limited. " +
+        "Wait a moment and try again."
+    );
+  }
+  if (res.status >= 500) {
+    throw new Error(
+      `The engine hit a server error (HTTP ${res.status}). Try again; ` +
+        "if it keeps failing, something is wrong on the backend."
+    );
+  }
+  throw new Error(detail || `Request failed (HTTP ${res.status}).`);
+}
+
 export async function postScenario(req: ScenarioRequest): Promise<ScenarioResponse> {
   let res: Response;
   try {
@@ -237,16 +270,12 @@ export async function postScenario(req: ScenarioRequest): Promise<ScenarioRespon
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify(req),
     });
-  } catch {
+  } catch (e) {
+    // fetch() itself rejected: network failure, DNS, CORS, cold start.
+    console.error("[api] /scenario network failure:", e);
     throw new Error(BACKEND_HELP);
   }
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
-    const msg = typeof err.detail === "string"
-      ? err.detail
-      : JSON.stringify(err.detail);
-    throw new Error(msg);
-  }
+  if (!res.ok) await throwApiError(res, "/scenario");
   return res.json();
 }
 
@@ -254,10 +283,11 @@ export async function fetchPlants(): Promise<Plant[]> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}/plants?has_capacity=true`);
-  } catch {
+  } catch (e) {
+    console.error("[api] /plants network failure:", e);
     throw new Error(BACKEND_HELP);
   }
-  if (!res.ok) throw new Error(`/plants returned HTTP ${res.status}`);
+  if (!res.ok) await throwApiError(res, "/plants");
   const data = await res.json();
   return data.plants as Plant[];
 }
