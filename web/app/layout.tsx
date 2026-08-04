@@ -16,11 +16,33 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://wattlas.org"),
   title: {
     default: `${SITE.name} · ${SITE.tagline}`,
     template: `%s · ${SITE.name}`,
   },
   description: SITE.description,
+  openGraph: {
+    title: `${SITE.name} · ${SITE.tagline}`,
+    description: SITE.description,
+    url: "/",
+    siteName: SITE.name,
+    type: "website",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
+};
+
+// What Google reads when deciding whether to show a site logo in search
+// results. app/icon.png is served at /icon.png (512x512, square).
+const orgJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: SITE.name,
+  url: "https://wattlas.org",
+  logo: "https://wattlas.org/icon.png",
 };
 
 export default function RootLayout({
@@ -31,6 +53,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable} suppressHydrationWarning>
       <body className="min-h-dvh flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+        />
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
