@@ -172,7 +172,7 @@ export default function HomePage() {
       </section>
 
       {/* ───────────────────────── Capabilities ───────────────────────── */}
-      <section className="container-wide py-24 lg:py-32">
+      <section className="container-wide pb-24 pt-8 lg:pb-32 lg:pt-12">
         <Reveal>
           <h2 className="font-display text-4xl font-bold tracking-tight text-fg sm:text-5xl">
             Six things it answers

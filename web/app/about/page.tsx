@@ -5,6 +5,7 @@ import { Reveal } from "@/components/reveal";
 import { PageHeader } from "@/components/page-header";
 import { AudienceRotator } from "@/components/audience-rotator";
 import { PylonsGraphic } from "@/components/pylons-graphic";
+import { TEAM } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "About",
@@ -42,14 +43,6 @@ const AUDIENCE = [
   "Utilities",
   "Policymakers",
   "Investors",
-];
-
-// A two-person team — broad roles, lots of overlap.
-// Photos live in web/public/team/ (sami.jpg / sheraz.jpg). If a file is missing
-// the circle falls back to a clean initials placeholder.
-const TEAM: { name: string; photo?: string }[] = [
-  { name: "Sami Shahid", photo: "/team/sami.jpg" },
-  { name: "Sheraz Hassan", photo: "/team/sheraz.jpg" },
 ];
 
 const initials = (name: string) =>
@@ -167,10 +160,16 @@ export default function AboutPage() {
                     }}
                   />
                 </div>
-                <figcaption className="mt-5">
+                <figcaption className="mt-5 text-center">
                   <p className="font-display text-xl font-semibold text-fg">
                     {m.name}
                   </p>
+                  <a
+                    href={`mailto:${m.email}`}
+                    className="mt-1 block break-all text-sm text-muted transition-colors hover:text-amber"
+                  >
+                    {m.email}
+                  </a>
                 </figcaption>
               </figure>
             </Reveal>

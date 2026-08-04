@@ -9,6 +9,13 @@ export const SITE = {
     "Wattlas is a working model of Pakistan's power grid. Look at what's on the ground today, then try a change and watch what it does to supply and demand, from the national picture down to DISCOs and districts.",
 };
 
+// The two of us. Photos live in web/public/team/; a missing file falls back
+// to initials. Shared so About and Contact never drift apart.
+export const TEAM = [
+  { name: "Sami Shahid", email: "samishahid@wattlas.org", photo: "/team/sami.jpg" },
+  { name: "Sheraz Hassan", email: "sherazhassan@wattlas.org", photo: "/team/sheraz.jpg" },
+];
+
 export type NavLink = { href: string; label: string };
 
 export const NAV_LINKS: NavLink[] = [
