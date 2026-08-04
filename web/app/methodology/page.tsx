@@ -288,7 +288,7 @@ export default function MethodologyPage() {
               aria-hidden="true"
               className="hidden items-center justify-center lg:flex"
             >
-              <LogoMark size={220} className="opacity-[0.07]" />
+              <LogoMark size={320} className="opacity-[0.22]" />
             </div>
           </div>
         </Reveal>
