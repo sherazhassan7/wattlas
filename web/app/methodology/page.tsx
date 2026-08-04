@@ -13,6 +13,7 @@ import {
 import { Reveal } from "@/components/reveal";
 import { PageHeader } from "@/components/page-header";
 import { PageCaveat } from "@/components/page-caveat";
+import { LogoMark } from "@/components/logo";
 
 export const metadata: Metadata = {
   title: "Methodology",
@@ -250,7 +251,10 @@ export default function MethodologyPage() {
             <Moon className="h-5 w-5 text-amber" strokeWidth={1.75} />
             The evening peak, and why nothing offsets it
           </h2>
-          <div className="mt-4 max-w-2xl space-y-4 text-muted">
+          {/* The prose keeps its reading measure; the mark fills the empty
+              right-hand column on wide screens instead of leaving a void. */}
+          <div className="mt-4 gap-10 lg:grid lg:grid-cols-[minmax(0,42rem)_1fr]">
+          <div className="space-y-4 text-muted">
             <p>
               Pakistan&apos;s demand now peaks at 23:00, when solar output is
               zero. That zero is measured: grid solar produced 0 MW in every
@@ -279,6 +283,13 @@ export default function MethodologyPage() {
               23:00 number, and storage or firm capacity can. The
               add-battery scenario in the console shows the effect.
             </p>
+          </div>
+            <div
+              aria-hidden="true"
+              className="hidden items-center justify-center lg:flex"
+            >
+              <LogoMark size={220} className="opacity-[0.07]" />
+            </div>
           </div>
         </Reveal>
       </section>
@@ -323,15 +334,10 @@ export default function MethodologyPage() {
       </div>
 
       <PageCaveat>
-        Open data has gaps, and we&apos;d rather show them than paper over them.
-        About a fifth of the transmission km doesn&apos;t join up in OSM; that
-        engine graph stays 21.3% fragmented, though the permissioned NTDC GIS
-        layer has since closed the gap for the map itself (99.5% of existing
-        route-km in one backbone at 220/500 kV). A handful of remote hydro
-        plants sit off the mapped network, and capacity figures are nameplate
-        rather than what&apos;s actually running. The estimated distribution
-        layer (gridfinder, ~75% global accuracy and weak for Pakistan) is there
-        for visual density only and never feeds a balance or scenario number.
+        A handful of remote hydro plants sit off the mapped network, and
+        capacity figures are nameplate rather than what&apos;s actually running.
+        The estimated distribution layer is there for visual density only and
+        never feeds a balance or scenario number.
       </PageCaveat>
     </>
   );

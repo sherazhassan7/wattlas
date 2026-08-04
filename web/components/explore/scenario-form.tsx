@@ -372,7 +372,9 @@ function RaiseDemandForm({
         </label>
         <input
           type="number"
-          min={1}
+          // min has to sit on the step grid, or the default value is off-grid
+          // and the browser blocks submit without showing anything.
+          min={mode === "mw" ? 100 : 1}
           max={mode === "mw" ? 20000 : 200}
           step={mode === "mw" ? 100 : 1}
           value={amount}

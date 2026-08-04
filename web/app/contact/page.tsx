@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Reveal } from "@/components/reveal";
 import { ContactForm } from "@/components/contact-form";
 import { PageHeader } from "@/components/page-header";
-import { PageCaveat } from "@/components/page-caveat";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -25,10 +24,6 @@ export default function ContactPage() {
         </div>
       </div>
 
-      <PageCaveat>
-        Research preview. The form doesn&apos;t send anywhere yet; nothing
-        you type leaves your browser.
-      </PageCaveat>
     </>
   );
 }

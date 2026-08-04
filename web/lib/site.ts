@@ -45,4 +45,4 @@ export const STATS = [
 
 // Where the data comes from and how finished it is. Lives in the footer, once.
 export const PROVENANCE =
-  "Research preview · built from open data plus permissioned NTDC records of Pakistan's plants and power lines.";
+  "Built from open data plus permissioned NTDC records of Pakistan's plants and power lines.";

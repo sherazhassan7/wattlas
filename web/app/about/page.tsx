@@ -3,7 +3,6 @@ import Image from "next/image";
 import { Target, Compass, ShieldCheck } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { PageHeader } from "@/components/page-header";
-import { PageCaveat } from "@/components/page-caveat";
 import { AudienceRotator } from "@/components/audience-rotator";
 import { PylonsGraphic } from "@/components/pylons-graphic";
 
@@ -181,10 +180,6 @@ export default function AboutPage() {
       </section>
       </div>
 
-      <PageCaveat>
-        It&apos;s a research preview built by two people, so expect the odd rough
-        edge.
-      </PageCaveat>
     </>
   );
 }

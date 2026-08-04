@@ -1233,7 +1233,7 @@ function ScoreSummary({
         )}
         <p className="mt-8 max-w-[60ch] text-xs leading-relaxed text-faint">
           All numbers come from Pakistan&apos;s grid data and official reports
-          (NPCC, NEPRA and NTDC). Nothing here is made up.
+          (NPCC, NEPRA and NTDC).
         </p>
       </div>
     </Rise>

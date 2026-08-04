@@ -262,12 +262,8 @@ export function WhyGridFails() {
         <Timing />
         <Blackouts />
         <p className="mt-16 max-w-[70ch] border-t border-line/60 pt-8 text-xs leading-relaxed text-faint">
-          Figures on this page: engine outputs and availability factors from
-          this project&apos;s model; measured series from NPCC; losses,
-          circular debt and transformer loading from NEPRA&apos;s State of
-          Industry Report 2025; loss cost from the Pakistan Electricity Review
-          2025. Where a report does not give a number, this page says so
-          instead of guessing one.
+          Sources: this project&apos;s model, measured NPCC series, NEPRA&apos;s
+          State of Industry Report 2025, and the Pakistan Electricity Review 2025.
         </p>
       </div>
     </div>
@@ -545,9 +541,7 @@ function Money() {
       </div>
       <Note>
         Debt figures: NEPRA State of Industry Report 2025. Loss contribution:
-        Pakistan Electricity Review 2025, p.19. The reports don&apos;t give one
-        clean figure for yearly capacity payments, so this page doesn&apos;t
-        quote one.
+        Pakistan Electricity Review 2025, p.19.
       </Note>
     </section>
   );
