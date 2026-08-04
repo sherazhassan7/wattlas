@@ -81,39 +81,6 @@ const STEPS = [
   },
 ];
 
-/**
- * A figure set inside running prose: value large in display type, unit beside
- * it, and the data label hung underneath. The paragraph that holds these needs
- * loose leading so the labels do not run into the following line.
- */
-function Figure({
-  value,
-  unit,
-  note,
-}: {
-  value: string;
-  unit: string;
-  note: string;
-}) {
-  return (
-    <>
-      <span className="whitespace-nowrap align-baseline">
-        <span className="font-display text-4xl font-extrabold tabular-nums text-fg sm:text-6xl lg:text-7xl">
-          {value}
-        </span>
-        <span className="ml-1.5 text-lg font-semibold text-amber sm:text-2xl">
-          {unit}
-        </span>
-      </span>
-      {/* Inline, not hung underneath: an absolutely-positioned label reserves
-          no space, so the next line of prose runs straight through it. */}
-      <span className="ml-1 whitespace-nowrap align-baseline text-[11px] uppercase tracking-[0.14em] text-faint sm:text-xs">
-        ({note})
-      </span>
-    </>
-  );
-}
-
 export default function HomePage() {
   return (
     <>
@@ -176,20 +143,31 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── The four numbers, set inside a sentence rather than a stat grid ── */}
+      {/* ── The four numbers ─────────────────────────────────────────── */}
       <section className="bg-gradient-to-b from-transparent via-panel/50 to-transparent">
-        <div className="container-wide py-20 lg:py-28">
-          <Reveal>
-            {/* Leading only has to clear the figures themselves now that the
-                data labels sit inline, so the lines can close up. */}
-            <p className="text-xl leading-[2.1] text-muted sm:text-2xl sm:leading-[2.2] lg:text-3xl lg:leading-[2.1]">
-              One night last June the grid drew <Figure {...STATS[0]} />.
-              Against that, Wattlas maps <Figure {...STATS[1]} /> of power
-              stations, pins demand to <Figure {...STATS[2]} /> on the ground,
-              and runs the whole thing forward across <Figure {...STATS[3]} />{" "}
-              to 2035.
-            </p>
-          </Reveal>
+        <div className="container-wide py-24 lg:py-32">
+          <div className="grid gap-x-10 gap-y-16 sm:grid-cols-2 lg:grid-cols-4">
+            {STATS.map((s, i) => (
+              <Reveal key={s.label} delay={(i % 4) * 0.06}>
+                <div>
+                  <p className="flex items-baseline gap-2">
+                    <span className="font-display text-5xl font-extrabold tabular-nums leading-none text-fg sm:text-6xl lg:text-7xl">
+                      {s.value}
+                    </span>
+                    <span className="text-xl font-semibold text-amber">
+                      {s.unit}
+                    </span>
+                  </p>
+                  <p className="mt-5 text-base leading-relaxed text-muted">
+                    {s.label}
+                  </p>
+                  <p className="mt-2 text-[10px] uppercase tracking-[0.16em] text-faint">
+                    {s.note}
+                  </p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
         </div>
       </section>
 

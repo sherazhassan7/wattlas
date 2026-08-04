@@ -36,13 +36,11 @@ export const HEADLINE = {
   note: "measured demand · modelled availability · mapped fleet",
 };
 
-// Read in order: these four fill the specimen sentence on the home page, so the
-// prose around them assumes this sequence.
 export const STATS = [
-  { value: "29,201", unit: "MW", note: "measured" },
-  { value: "48,316", unit: "MW", note: "measured" },
-  { value: "1,658", unit: "stations", note: "measured + modelled" },
-  { value: "160", unit: "districts", note: "derived" },
+  { value: "29,201", unit: "MW", label: "FY25 peak demand, at 23:00", note: "measured" },
+  { value: "48,316", unit: "MW", label: "Generation capacity mapped", note: "measured" },
+  { value: "1,658", unit: "stations", label: "Demand stations placed", note: "measured + modelled" },
+  { value: "160", unit: "districts", label: "Demand modelled 11 years out", note: "derived" },
 ];
 
 // Where the data comes from and how finished it is. Lives in the footer, once.
