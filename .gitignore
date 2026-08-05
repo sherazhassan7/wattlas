@@ -56,3 +56,25 @@ analysis/psse_unresolved_buses.csv
 analysis/kmz_psse_match.csv
 analysis/kmz_station_attributes.csv
 analysis/kmz_line_branch_match.csv
+.vercel
+.env*
+
+# Permissioned raw copies sitting at the repo root — never commit
+SP-2025-Normal.raw
+*.kmz
+Copy of NPCC Hourly Data.xlsx
+Consolidated DISCO-Wise Medium Term Demand (MW) Forecast and Grid Demand 08012026.xlsx
+
+# LUMS datasets (license: academic citation, check before redistribution)
+PRECON/
+rewdp_dataset/
+
+# Derived-from-permissioned working dirs — local only.
+# (Use dir/* not dir/ so the un-ignore exceptions below can work; git cannot
+# re-include a file whose parent directory is excluded.)
+# Exceptions: only the files ALREADY tracked in git, so nothing disappears.
+data/interim/*
+!data/interim/disco_balance_evening.csv
+models/*
+!models/gbt_demand_model.pkl
+!models/lstm_demand_model.pt
