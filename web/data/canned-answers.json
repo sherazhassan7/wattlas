@@ -1,0 +1,132 @@
+{
+  "_README": "Answers the regex router returns with ZERO provider calls. Two reasons: cost and latency, and the fact that a fixed answer to 'what is a unit' is more reliable than a model's. Every answer still goes through the numeric guard, so the only figures permitted here are ones that appear in data/2026-CY.json or data/solar-costs.json. Where a number would otherwise need whitelisting - 'twelve months', 'three phase' - it is written as a word on purpose. Roman Urdu spelling varies wildly, so triggers match on stems and accept common variants.",
+  "_matching": "An answer fires when EVERY trigger group has at least one member present. More matched tokens wins ties, so the specific answer beats the general one.",
+  "answers": [
+    {
+      "id": "what-is-a-unit",
+      "triggers": [["unit", "yunit", "younit", "kwh"], ["what", "kya", "kia", "mean", "matlab", "define", "hota", "hoti"]],
+      "answer": "A unit is one kilowatt-hour of electricity. An appliance rated at one kilowatt, running for one hour, uses one unit. Your meter counts units, and the UNITS box on your bill is the number everything else is worked out from.",
+      "answerUr": "ایک یونٹ کا مطلب ایک کلوواٹ گھنٹہ بجلی ہے۔ ایک ہزار واٹ کی چیز ایک گھنٹہ چلے تو ایک یونٹ لگتا ہے۔"
+    },
+    {
+      "id": "what-is-a-slab",
+      "triggers": [["slab", "slabs", "band", "bracket"], ["what", "kya", "kia", "mean", "matlab", "define", "hota", "hoti", "work", "kaam"]],
+      "answer": "A slab is a consumption band with its own rate per unit. The more units you use in a month, the higher the band you land in. For most households the whole month is then charged at the band the total lands in, which is why a single extra unit near the edge of a band can cost far more than the unit itself.",
+      "answerUr": "سلیب یونٹوں کا ایک درجہ ہے جس کا اپنا ریٹ ہوتا ہے۔ جتنے زیادہ یونٹ، اتنا اوپر کا درجہ۔"
+    },
+    {
+      "id": "protected-vs-unprotected",
+      "triggers": [["protect", "protected", "unprotect", "unprotected", "mehfooz"], ["what", "kya", "kia", "mean", "matlab", "differ", "difference", "farq", "vs", "versus"]],
+      "answer": "Protected households pay a much lower rate per unit and are the only ones who get the benefit of one previous slab. It applies to sanctioned load up to 5 kW and to households that stay under the threshold on their consumption. Unprotected households pay the ordinary domestic rates with no slab benefit. Your bill prints which one you are on.",
+      "answerUr": "پروٹیکٹڈ صارفین کا ریٹ بہت کم ہوتا ہے اور انہیں پچھلے سلیب کا فائدہ ملتا ہے۔ آپ کے بل پر لکھا ہوتا ہے کہ آپ کون سے زمرے میں ہیں۔"
+    },
+    {
+      "id": "two-hundred-threshold",
+      "triggers": [["200", "threshold", "limit", "hadd"], ["unit", "yunit", "protect", "protected", "cross", "over", "upar"]],
+      "answer": "200 units a month is the line between protected and unprotected status. Cross it and the rates that apply to you change to the unprotected table, which is several times higher per unit. This is the single most valuable number on your bill to watch, because staying a few units under it can be worth more than any appliance change.",
+      "answerUr": "دو سو یونٹ وہ حد ہے جہاں پروٹیکٹڈ اور نان پروٹیکٹڈ کا فرق پڑتا ہے۔ اس سے اوپر جانے پر ریٹ کئی گنا بڑھ جاتا ہے۔"
+    },
+    {
+      "id": "lookback",
+      "triggers": [["protect", "protected", "mehfooz"], ["how long", "kitne", "kitna", "months", "mahine", "regain", "back", "wapas", "restore", "lose", "lost"]],
+      "answer": "How long protected status is lost for after you cross the threshold is not settled in the notified documents. Sources contradict each other and we will not guess, because the answer changes every rate in your bill. Ask your DISCO customer service centre directly and they will tell you for your connection.",
+      "answerUr": "حد عبور کرنے کے بعد پروٹیکٹڈ درجہ کتنے عرصے کے لیے ختم ہوتا ہے، یہ سرکاری دستاویزات میں طے نہیں۔ ہم اندازہ نہیں لگائیں گے۔ اپنے ڈسکو سے پوچھیں۔"
+    },
+    {
+      "id": "sanctioned-load",
+      "triggers": [["sanction", "sanctioned", "san load", "load"], ["what", "kya", "kia", "mean", "matlab", "define", "hota", "sanctioned"]],
+      "answer": "Sanctioned load is the maximum power your connection is approved for, in kilowatts. It is printed on your bill, usually as SAN LOAD. It decides your fixed charge, whether the protected rates can apply to you at all, and how large a grid-tied solar system you are allowed to apply for.",
+      "answerUr": "سینکشنڈ لوڈ وہ زیادہ سے زیادہ بجلی ہے جس کی آپ کے کنکشن کو اجازت ہے، کلوواٹ میں۔ یہ آپ کے بل پر لکھی ہوتی ہے۔"
+    },
+    {
+      "id": "what-is-fpa",
+      "triggers": [["fpa", "fca", "fuel"], ["what", "kya", "kia", "mean", "matlab", "charge", "adjust", "adjustment"]],
+      "answer": "FPA is the Fuel Price Adjustment, sometimes printed as FCA. It passes the difference between the fuel cost assumed in the tariff and what fuel actually cost through to you. It changes every month and is applied a couple of months behind, so the FPA on this bill relates to an earlier month's fuel. We do not model it, so nothing we show you includes it.",
+      "answerUr": "ایف پی اے ایندھن کی قیمت کا فرق ہے جو ہر مہینے بدلتا ہے۔ ہم اسے شامل نہیں کرتے۔"
+    },
+    {
+      "id": "what-is-fc-surcharge",
+      "triggers": [["fc", "financing", "surcharge"], ["what", "kya", "kia", "mean", "matlab", "charge"]],
+      "answer": "The FC Surcharge is the Financing Cost Surcharge, a per-unit charge that services debt in the power sector. It is a separate line on your bill and it is not part of the energy charge. We do not model it, so nothing we show you includes it.",
+      "answerUr": "ایف سی سرچارج بجلی کے شعبے کے قرض کی ادائیگی کے لیے فی یونٹ چارج ہے۔ ہم اسے شامل نہیں کرتے۔"
+    },
+    {
+      "id": "what-is-gst",
+      "triggers": [["gst", "sales tax", "tax"], ["what", "kya", "kia", "mean", "matlab", "bill", "charge"]],
+      "answer": "GST is the general sales tax charged on your electricity. It sits on top of the energy charge and the other line items as its own line on the bill. We deliberately do not model GST or any other tax, which is exactly why nothing we calculate can be compared with the amount printed on your bill.",
+      "answerUr": "جی ایس ٹی بجلی پر سیلز ٹیکس ہے۔ ہم ٹیکس شامل نہیں کرتے، اسی لیے ہمارا حساب آپ کے بل کی رقم سے موازنے کے قابل نہیں۔"
+    },
+    {
+      "id": "net-billing",
+      "triggers": [["net billing", "net metering", "netmetering", "net-metering", "buyback", "buy back"], ["what", "kya", "kia", "change", "changed", "replace", "replaced", "when", "kab", "new", "naya"]],
+      "answer": "Net metering was replaced by net billing on 9 February 2026. Under net metering the units you sent to the grid cancelled out the units you took from it. Under net billing they do not: what you send back earns a separate cash credit, and every unit you import is billed in full. Households that signed before the change kept the old terms.",
+      "answerUr": "نیٹ میٹرنگ کی جگہ 9 فروری 2026 کو نیٹ بلنگ آ گئی۔ اب واپس بھیجی گئی بجلی الگ سے پیسوں میں ملتی ہے، یونٹ آپس میں کٹتے نہیں۔"
+    },
+    {
+      "id": "export-rate",
+      "triggers": [["export", "sell", "sold", "buyback", "buy back", "wapas"], ["rate", "price", "how much", "kitna", "kitne", "credit", "paisa", "paise"]],
+      "answer": "Under net billing the grid pays Rs 11 for each unit you send back, based on the national average energy purchase price. Before the change it was Rs 25.9. This is why a unit used inside your own house during daylight is worth several times more than a unit sold back, and why system sizing should follow your daytime use rather than your total use.",
+      "answerUr": "نیٹ بلنگ میں واپس بھیجے گئے ہر یونٹ کے 11 روپے ملتے ہیں۔ پہلے 25.9 روپے تھے۔ اسی لیے دن میں گھر پر بجلی استعمال کرنا زیادہ فائدہ مند ہے۔"
+    },
+    {
+      "id": "three-phase-for-solar",
+      "triggers": [["phase", "3 phase", "three phase", "single phase"], ["solar", "panel", "panels", "net metering", "net billing", "need", "chahiye", "zaroori", "required"]],
+      "answer": "Yes for the grid-tied route. The rules for connecting your own generation to the grid require a three phase connection to apply for net billing, so a single phase household would need a phase upgrade from the DISCO first. It is not required for an independent system that never connects to the grid, because there is no application to make. Your bill prints your connection type.",
+      "answerUr": "گرڈ سے منسلک نیٹ بلنگ کے لیے تھری فیز کنکشن ضروری ہے۔ گرڈ سے الگ سسٹم کے لیے نہیں، کیونکہ وہاں درخواست ہی نہیں دینی ہوتی۔"
+    },
+    {
+      "id": "tou-meter",
+      "triggers": [["tou", "time of use", "time-of-use", "peak", "off peak", "off-peak"], ["what", "kya", "kia", "mean", "matlab", "meter"]],
+      "answer": "A TOU meter is a time-of-use meter. It records when you used electricity, not just how much, so that units used at peak hours are charged at a different rate from off-peak ones. Households below 5 kW can ask to opt in. Without one, the time of day you run an appliance makes no difference to your bill at all, so we will not give you time-shifting advice unless you tell us you have one.",
+      "answerUr": "ٹی او یو میٹر یہ ریکارڈ کرتا ہے کہ آپ نے بجلی کب استعمال کی۔ اگر یہ میٹر نہ ہو تو وقت بدلنے سے بل پر کوئی فرق نہیں پڑتا۔"
+    },
+    {
+      "id": "mdi",
+      "triggers": [["mdi", "maximum demand"], ["what", "kya", "kia", "mean", "matlab", "bill", "indicator"]],
+      "answer": "MDI stands for Maximum Demand Indicator. It is the highest power draw your meter recorded in the month, in kilowatts, rather than a total of energy. It matters because some fixed charges are billed on the higher of your sanctioned load and your recorded MDI, and because a single phase connection whose MDI keeps approaching 5 kW can be moved onto a time-of-use meter.",
+      "answerUr": "ایم ڈی آئی مہینے میں سب سے زیادہ بجلی کی طلب ہے، کلوواٹ میں۔ کچھ فکسڈ چارجز اسی پر لگتے ہیں۔"
+    },
+    {
+      "id": "dg-capacity",
+      "triggers": [["dg", "distributed generation", "generation capacity"], ["what", "kya", "kia", "mean", "matlab", "capacity", "solar", "transformer"]],
+      "answer": "DG capacity is distributed generation capacity: how much rooftop generation is already connected to your local distribution transformer. There is a ceiling on how much a single transformer can take, so a new grid-tied application can be refused because the transformer is full even when everything about your own house is in order. Only your DISCO can tell you the current figure for your transformer.",
+      "answerUr": "ڈی جی کیپیسٹی وہ ہے کہ آپ کے ٹرانسفارمر پر پہلے سے کتنے سولر سسٹم لگے ہیں۔ ٹرانسفارمر بھر جائے تو نئی درخواست رد ہو سکتی ہے۔"
+    },
+    {
+      "id": "meter-reading-box",
+      "triggers": [["meter reading", "reading", "present reading", "previous reading"], ["how", "read", "kaise", "kese", "box", "understand", "samajh"]],
+      "answer": "The reading box on your bill shows the previous reading, the present reading and the difference between them. That difference, sometimes multiplied by a meter constant, is the units you are billed for. If the present reading looks wrong you can check it against the numbers on the meter itself, and your bill also prints a snapshot of the meter for that purpose.",
+      "answerUr": "بل پر پچھلی اور موجودہ ریڈنگ لکھی ہوتی ہے۔ ان کا فرق ہی وہ یونٹ ہیں جن کا بل آیا ہے۔"
+    },
+    {
+      "id": "what-is-a-disco",
+      "triggers": [["disco", "lesco", "iesco", "mepco", "gepco", "fesco", "pesco", "hesco", "sepco", "qesco", "k-electric", "ke"], ["what", "kya", "kia", "mean", "matlab", "who", "kaun"]],
+      "answer": "A DISCO is a distribution company, the utility that owns the wires to your house, reads your meter and issues your bill. LESCO, IESCO, MEPCO, GEPCO, FESCO, PESCO, TESCO, HESCO, SEPCO and QESCO are the ex-WAPDA ones, and K-Electric serves Karachi. The rates are set nationally, so the same tariff applies whichever one you are on.",
+      "answerUr": "ڈسکو وہ کمپنی ہے جو آپ کے علاقے میں بجلی تقسیم کرتی ہے اور بل بھیجتی ہے، جیسے لیسکو یا آئیسکو۔"
+    },
+    {
+      "id": "billing-problem",
+      "triggers": [["complain", "complaint", "shikayat", "wrong bill", "dispute", "problem", "masla", "contact", "raabta"], ["bill", "billing", "meter", "who", "kis", "kahan", "where"]],
+      "answer": "Billing complaints go to your DISCO, not to us. Take your bill to the customer service centre named on it, or use the complaint number printed on the bill. If they do not resolve it, NEPRA has a consumer complaint process above them. We cannot check, challenge or correct a bill, and we do not have access to your account.",
+      "answerUr": "بل کی شکایت اپنے ڈسکو کے کسٹمر سروس سینٹر میں کریں۔ نمبر آپ کے بل پر لکھا ہوتا ہے۔ ہم بل درست یا غلط نہیں کہہ سکتے۔"
+    },
+    {
+      "id": "how-accurate",
+      "triggers": [["accurate", "accuracy", "reliable", "trust", "sahi", "theek", "correct"], ["you", "this", "tool", "app", "site", "calculator", "how"]],
+      "answer": "The energy charge and fixed charge tables come from the notified Schedule of Tariff and have been checked against a real bill, so the slab arithmetic is solid. Everything about appliances is modelled from typical wattages rather than measured, and everything about solar is an estimate with a stated range. Every figure we show carries a label saying which of those it is.",
+      "answerUr": "سلیب اور فکسڈ چارجز سرکاری شیڈول سے لیے گئے ہیں۔ آلات اور سولر کے اعداد و شمار اندازے ہیں، اور ہر عدد کے ساتھ لکھا ہوتا ہے کہ وہ کس قسم کا ہے۔"
+    },
+    {
+      "id": "what-we-will-not-do",
+      "triggers": [["cannot", "can't", "cant", "will not", "wont", "won't", "limitation", "limitations", "nahi", "nai"], ["you", "this", "tool", "app", "do", "check", "karte", "kar"]],
+      "answer": "We do not check bills. We have no tax layer, so we cannot produce a figure comparable with the amount printed on yours, and we will never tell you a bill is right or wrong. We do not give time-of-use advice unless you have a time-of-use meter. We do not state how long protected status is lost for, because that is unresolved. And we do not quote a single payback figure for solar, only a range.",
+      "answerUr": "ہم بل چیک نہیں کرتے اور نہ کہہ سکتے ہیں کہ بل درست ہے یا غلط۔ سولر کی واپسی کی مدت ہم ہمیشہ ایک حد کے طور پر بتاتے ہیں، ایک عدد کے طور پر نہیں۔"
+    },
+    {
+      "id": "lower-my-bill",
+      "triggers": [["lower", "reduce", "kam", "save", "bachat", "cut", "less"], ["bill", "bijli", "electricity", "unit", "units", "how", "kaise", "kese"]],
+      "answer": "Three things move the needle for most households. First, watch the slab boundary: if you are a little over one, dropping a few units can be worth more than everything else put together. Second, cut the biggest continuous load rather than the loudest one, which usually means air conditioning, a water heater or a pump rather than lights. Third, pay before the due date, because the late payment surcharge is pure loss. Tell me your units and your sanctioned load and I can be specific.",
+      "answerUr": "تین چیزیں سب سے زیادہ فرق ڈالتی ہیں: سلیب کی حد سے نیچے رہنا، سب سے بڑی مسلسل چلنے والی چیز کم کرنا، اور بل وقت پر ادا کرنا۔"
+    }
+  ]
+}

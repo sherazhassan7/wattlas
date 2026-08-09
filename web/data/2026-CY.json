@@ -1,0 +1,362 @@
+{
+  "_README": "Domestic residential block transcribed from the notified Schedule of Tariff published by IESCO (official DISCO site, iesco.com.pk/tariff-guide) citing S.R.O. No. 279(I)/2026, February 2026. This SoT arises from NEPRA's tariff rationalisation determination dated 11-02-2026 and supersedes the January 2026 CY-rebasing figures reported in the press. The uniform tariff applies to all ex-WAPDA DISCOs and K-Electric. FIELDS THAT ARE STILL null COULD NOT BE ESTABLISHED FROM A PRIMARY SOURCE - see _unresolved at the bottom. Do not populate them from bill-calculator websites; those sources contradict each other. Populate them by reading the line items off the real bills in data/bills/.",
+  "tariffYear": "CY2026",
+  "instrument": "S.R.O. No. 279(I)/2026",
+  "instrumentDate": "2026-02",
+  "underlyingDetermination": "NEPRA XWDISCOS and KE Rationalisation of Tariff, 11-02-2026",
+  "periodStart": "2026-02-01",
+  "periodEnd": null,
+  "_periodEndNote": "VERIFY. The CY2026 rebasing runs Jan-Dec 2026, but SRO 279 was notified in February and later SROs may have superseded it. Check nepra.org.pk/tariff/Tariff/Notifications/2026/ for anything issued after February before trusting this file in production.",
+  "_source": "IESCO Tariff Guide, reproducing S.R.O. No. 279(I)/2026",
+  "_sourceUrl": "https://iesco.com.pk/tariff-guide",
+  "_transcribedBy": "Claude (assistant) - REQUIRES HUMAN VERIFICATION against the SRO PDF itself",
+  "_transcribedOn": "2026-07-31",
+  "_verifiedAgainstRealBills": false,
+  "_confidence": "HIGH for the domestic energy-charge and fixed-charge tables. NONE for taxes, duties and surcharges.",
+  "currency": "PKR",
+  "domestic": {
+    "_tariffCode": "A-1 General Supply Tariff - Residential",
+    "_confidence": "high",
+    "lifeline": {
+      "_confidence": "high",
+      "_note": "Lifeline consumers receive NO slab benefit (explicit in the SoT).",
+      "slabBenefitApplies": false,
+      "slabs": [
+        {
+          "minUnits": 1,
+          "maxUnits": 50,
+          "ratePerUnit": 3.95
+        },
+        {
+          "minUnits": 1,
+          "maxUnits": 100,
+          "ratePerUnit": 7.74
+        }
+      ],
+      "fixedChargePerKwPerMonth": 0,
+      "_eligibilityRule": null,
+      "_eligibilityNote": "VERIFY. The SoT states the rates but not the qualifying conditions. One secondary source claims consumers using 50 units or fewer are also exempt from FPA - confirm against a real lifeline bill.",
+      "_corroboration": "Rates 3.95 and 7.74 confirmed by the 12-01-2026 decision Annex-A-1 and Annex-C."
+    },
+    "protected": {
+      "_confidence": "high",
+      "_note": "Applies to sanctioned load up to 5 kW. Only PROTECTED residential consumers receive the benefit of one previous slab - this is explicit in the SoT and is narrower than several secondary sources claim.",
+      "appliesUpToSanctionedLoadKw": 5,
+      "slabBenefitApplies": true,
+      "slabBenefitPreviousSlabs": 1,
+      "thresholdUnits": 200,
+      "lookbackMonths": null,
+      "_lookbackNote": "UNRESOLVED AND IMPORTANT. Sources disagree on whether breaching 200 units costs protected status for that cycle only or for six months. This single field determines the size of the headline warning the product shows. Do not guess it. Get it from the DISCO Consumer Service Manual (https://iesco.com.pk/storage/CSM.pdf) or by asking a DISCO customer service centre directly.",
+      "slabs": [
+        {
+          "minUnits": 1,
+          "maxUnits": 100,
+          "ratePerUnit": 10.54,
+          "fixedChargePerKwPerMonth": 200
+        },
+        {
+          "minUnits": 101,
+          "maxUnits": 200,
+          "ratePerUnit": 13.01,
+          "fixedChargePerKwPerMonth": 300
+        }
+      ],
+      "_corroboration": "Rates 10.54 and 13.01 independently confirmed by the CY2026 consumer end tariff decision dated 12-01-2026, Annex-A-1 and Annex-C, and by K-Electric's published schedule. Three primary sources agree."
+    },
+    "unprotected": {
+      "_confidence": "high",
+      "_note": "Applies to sanctioned load up to 5 kW. Unprotected consumers do NOT receive the previous-slab benefit.",
+      "appliesUpToSanctionedLoadKw": 5,
+      "slabBenefitApplies": false,
+      "slabs": [
+        {
+          "minUnits": 1,
+          "maxUnits": 100,
+          "ratePerUnit": 22.44,
+          "fixedChargePerKwPerMonth": 275
+        },
+        {
+          "minUnits": 101,
+          "maxUnits": 200,
+          "ratePerUnit": 28.91,
+          "fixedChargePerKwPerMonth": 300
+        },
+        {
+          "minUnits": 201,
+          "maxUnits": 300,
+          "ratePerUnit": 33.1,
+          "fixedChargePerKwPerMonth": 350
+        },
+        {
+          "minUnits": 301,
+          "maxUnits": 400,
+          "ratePerUnit": 36.46,
+          "fixedChargePerKwPerMonth": 400
+        },
+        {
+          "minUnits": 401,
+          "maxUnits": 500,
+          "ratePerUnit": 38.95,
+          "fixedChargePerKwPerMonth": 500
+        },
+        {
+          "minUnits": 501,
+          "maxUnits": 600,
+          "ratePerUnit": 40.22,
+          "fixedChargePerKwPerMonth": 675
+        },
+        {
+          "minUnits": 601,
+          "maxUnits": 700,
+          "ratePerUnit": 41.85,
+          "fixedChargePerKwPerMonth": 675
+        },
+        {
+          "minUnits": 701,
+          "maxUnits": null,
+          "ratePerUnit": 47.2,
+          "fixedChargePerKwPerMonth": 675
+        }
+      ]
+    },
+    "timeOfUse": {
+      "_confidence": "high for rates, none for windows",
+      "_note": "Applies to sanctioned load 5 kW and above. Consumers below 5 kW MAY OPT IN to TOU metering - the SoT says so explicitly. This matters: it is a real, actionable option to surface to users with shiftable load, but only after checking whether it would actually help them.",
+      "appliesAtSanctionedLoadKw": 5,
+      "optInAllowedBelowThreshold": true,
+      "peakRatePerUnit": 46.85,
+      "offPeakRatePerUnit": 34.53,
+      "fixedChargePerKwPerMonth": 675,
+      "fixedChargeBasis": "50% of sanctioned load or MDI, whichever is higher",
+      "peakWindows": [
+        {
+          "_confidence": "none",
+          "_note": "NOT IN THE SoT. Peak windows are seasonal and set per DISCO. Secondary sources give conflicting figures (6:30-10:30pm Apr-Oct and 6-10pm Nov-Mar for one DISCO; 7-11pm for another; 5-11pm 'advised' for another). Get these from each DISCO directly. Until populated, the engine must refuse to emit any time-shifting advice.",
+          "disco": null,
+          "months": null,
+          "startTime": null,
+          "endTime": null
+        }
+      ],
+      "_optInCorroboration": "Confirmed in the 12-01-2026 decision: consumers with sanctioned load less than 5 kW can opt for TOU metering."
+    },
+    "prepaid": {
+      "_confidence": "high",
+      "ratePerUnit": 42.12,
+      "fixedChargePerKwPerMonth": 675
+    },
+    "minimumMonthlyCustomerCharge": {
+      "_confidence": "high",
+      "_note": "Per the SoT: where monthly fixed charges are applicable, the minimum charge does NOT additionally apply.",
+      "singlePhasePerMonth": 75,
+      "threePhasePerMonth": 150,
+      "suppressedWhenFixedChargesApply": true,
+      "_corroboration": "Rs 75 single phase and Rs 150 three phase, and suppression where fixed charges apply, confirmed verbatim in the notes to Annex-A-1 of the 12-01-2026 decision."
+    },
+    "fixedChargeBasis": {
+      "_confidence": "high for the January decision, medium for SRO 279",
+      "residentialNonTou": "Rs per consumer per month (flat), NOT scaled by sanctioned load",
+      "residentialTou": "SRO 279 states Rs/kW/M on 50% of sanctioned load or MDI whichever is higher. The January decision had it as Rs 1,000 per consumer per month. February appears to have changed the basis.",
+      "commercialIndustrial": "Rs per kW per month, billed on 25% of sanctioned load or actual MDI for the month, whichever is higher",
+      "_resolution": "RESOLVED for January. The CY2026 consumer end tariff decision of 12-01-2026 uses two distinct columns, Rs./Cons./M and Rs./kW/M, and places all residential values in the per-consumer column. February SRO 279 restructured fixed charges, extending them to lower slabs, and may or may not have changed the basis. One real bill settles it: divide the printed fixed charge by the printed sanctioned load.",
+      "_januaryValues": {
+        "301-400": 200,
+        "401-500": 400,
+        "501-600": 600,
+        "601-700": 800,
+        "above700": 1000,
+        "tou": 1000,
+        "temporary": 2000,
+        "_note": "No fixed charge below 301 units in January. SRO 279 introduced them."
+      }
+    },
+    "_rateColumnWarning": "CRITICAL. The notified tariff tables carry two rate columns: 'NEPRA Determined' (cost of service) and 'GoP Applicable' (what the consumer actually pays). The engine must use GoP Applicable. The gap between them is the federal subsidy. Example from the 12-01-2026 decision: protected 1-100 units is Rs 36.13 NEPRA Determined and Rs 10.54 GoP Applicable. The rates recorded in this file are GoP Applicable."
+  },
+  "adjustmentsAndLevies": {
+    "_confidence": "LOW TO NONE - DO NOT SHIP WITH THESE UNRESOLVED",
+    "_note": "None of this layer appears in the Schedule of Tariff. Every secondary source I could reach contradicts the others: GST is quoted as both 17% and 18%; the Neelum-Jhelum surcharge as both Rs 0.10 and Rs 0.50-1.00 per unit; GST is variously described as applying to all consumers or to unprotected only. These figures together add roughly 40-60% on top of the energy charge, so getting them wrong makes every bill check wrong. THE RIGHT SOURCE IS THE BILLS THEMSELVES - every DISCO bill prints these as separate line items. Reverse-engineer the rates and the order of application from your fixtures, then confirm against the FBR and provincial statutes.",
+    "components": [
+      {
+        "key": "fpa",
+        "label": "Fuel Price Adjustment (FCA)",
+        "perUnit": true,
+        "signedValue": null,
+        "_note": "Changes MONTHLY, applied with a 2-3 month lag. Belongs in adjustments.json with a monthly update owner, never here. One source claims consumers at or below 50 units are exempt - verify."
+      },
+      {
+        "key": "qta",
+        "label": "Quarterly Tariff Adjustment",
+        "perUnit": true,
+        "signedValue": -1.9857,
+        "_confidence": "medium-high",
+        "_period": "June, July and August 2026",
+        "_source": "NEPRA QTA determination for the Jan-Mar 2026 quarter; independently reported by Dawn, Express Tribune and Profit",
+        "_note": "Reported as NOT applicable to lifeline consumers, consumers on the incremental consumption package, or prepaid users. Expires after August 2026 - the engine must key adjustments by billing month and fail loudly on an unknown month rather than reusing a stale value."
+      },
+      {
+        "key": "fcSurcharge",
+        "label": "Financing Cost Surcharge",
+        "perUnit": true,
+        "signedValue": null,
+        "_note": "Reported at Rs 3.82/unit for March-June 2026, with a claim it drops to Rs 1.43 in the following fiscal year. Unverified, and the applicable figure for July 2026 onward is unclear. Get from a July 2026 bill."
+      },
+      {
+        "key": "njSurcharge",
+        "label": "Neelum-Jhelum Surcharge",
+        "perUnit": true,
+        "signedValue": null,
+        "_note": "Sources give both Rs 0.10 and Rs 0.50-1.00 per unit. Get from a bill."
+      },
+      {
+        "key": "gst",
+        "label": "General Sales Tax",
+        "percentage": null,
+        "appliedTo": null,
+        "_note": "17% vs 18% disputed. Base is disputed (energy charge only / energy + FPA / energy + fixed). One source claims GST is not applied to the TV fee or electricity duty. Get from a bill."
+      },
+      {
+        "key": "electricityDuty",
+        "label": "Electricity Duty",
+        "percentage": null,
+        "appliedTo": null,
+        "_note": "Provincial tax - VARIES BY PROVINCE. One source gives 1.5% for Punjab. Needs a per-province value."
+      },
+      {
+        "key": "tvFee",
+        "label": "TV licence fee",
+        "flatPerMonth": null,
+        "_note": "Widely reported as Rs 35/month. Trivially confirmable from any bill - do that rather than trusting the reporting."
+      },
+      {
+        "key": "meterRent",
+        "label": "Meter rent",
+        "flatPerMonth": null,
+        "_note": "Reported around Rs 20-25 for domestic meters. Confirm from a bill."
+      },
+      {
+        "key": "furtherTax",
+        "label": "Further Tax (non-filer)",
+        "percentage": null,
+        "appliedTo": null,
+        "_note": "Reported as 1% additional on unregistered/non-filer consumers. Directly relevant to the target user - many will be non-filers. Verify."
+      },
+      {
+        "key": "latePaymentSurcharge",
+        "label": "Late Payment Surcharge",
+        "percentage": null,
+        "_note": "Reported at 10% of the current bill amount. Worth surfacing prominently in the product - for a household already struggling, avoiding LPS is one of the largest single savings available and costs nothing but timing."
+      }
+    ],
+    "_orderOfApplication": null,
+    "_orderOfApplicationNote": "UNRESOLVED. Derive it from the fixtures: the printed line items on a real bill appear in application order, and the printed subtotals let you confirm which base each percentage was applied to.",
+    "_canonicalBillComponents": {
+      "_source": "Proposed CSM amendment, clause 6.4.1, list of information an electricity bill shall contain. Proposed rather than confirmed adopted, but it is NEPRA's own enumeration and matches printed bills.",
+      "_note": "This is the authoritative list of what appears on a bill. Two components were missing from the earlier component list: ADMC and withholding tax.",
+      "components": [
+        "Fixed Charges",
+        "Variable Charges",
+        "Billing Demand",
+        "Total cost of Electricity",
+        "Installments",
+        "GST",
+        "ED (Electricity Duty, levied by the Provincial Government)",
+        "Fuel Price Adjustment (FPA)",
+        "Quarterly Tariff Adjustment (QTA)",
+        "Financing Cost (FC) Surcharge",
+        "Annual Distribution Margin Component (ADMC)",
+        "PTV Fee",
+        "Withholding Tax",
+        "any other charge or surcharge levied by the Federal Government",
+        "Arrears",
+        "Deferred Amount",
+        "Late Payment Surcharge",
+        "Amount Payable within due date",
+        "Amount Payable after due date"
+      ],
+      "_alsoPrinted": "Billing history for 12 months, present and previous meter readings, meter snapshots, exported and imported units where net metering applies, sanctioned load, tariff category, due date. All of the above must also be printed in Urdu.",
+      "_ocrImplication": "The bill photo extractor should target this exact field list. Billing history of 12 months on the bill means a single photo yields a full year of consumption, enough to compute slab headroom trends without asking the user anything."
+    }
+  },
+  "discos": {
+    "_note": "The CY2026 uniform tariff applies to all ex-WAPDA DISCOs and K-Electric, so the tables above should hold nationally. Populate overrides ONLY where a real bill from that DISCO disagrees with the engine's output. Electricity duty is provincial and will differ.",
+    "LESCO": {
+      "province": "Punjab",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "IESCO": {
+      "province": "Punjab/ICT",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "MEPCO": {
+      "province": "Punjab",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "GEPCO": {
+      "province": "Punjab",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "FESCO": {
+      "province": "Punjab",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "PESCO": {
+      "province": "Khyber Pakhtunkhwa",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "TESCO": {
+      "province": "Khyber Pakhtunkhwa",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "HESCO": {
+      "province": "Sindh",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "SEPCO": {
+      "province": "Sindh",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "QESCO": {
+      "province": "Balochistan",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    },
+    "KE": {
+      "province": "Sindh",
+      "verifiedAgainstBill": false,
+      "overrides": {}
+    }
+  },
+  "_unresolved": [
+    "Whether SRO 279 residential fixed charges are per consumer or per kW. January 2026 was per consumer. NOT in the CSM. Settle from one real bill.",
+    "Protected status lookback period. CONFIRMED NOT IN THE CSM (Chapters 1-8 read in full). Redirect the search to the Tariff Terms and Conditions annexed to the Schedule of Tariff.",
+    "GST rate and base, electricity duty by province, NJ surcharge, FC surcharge, ADMC, PTV fee, withholding tax rates. NOT in the CSM; Chapter 7 contains procedure only, no rates. Get from bills.",
+    "Order in which taxes and duties are applied and to which base. NOT in the CSM.",
+    "TOU peak windows per DISCO and per season. NOT in the CSM. In the Tariff Terms and Conditions.",
+    "Whether a registered AC independently disqualifies protected status. NO such provision anywhere in CSM Chapters 1-8. The only route onto ToU is clause 2.14(1): single phase MDI approaching 5 kW triggers a notice and ToU meter installation.",
+    "Whether any instrument after SRO 279(I)/2026 has superseded it."
+  ],
+  "_pyaNote": "The 12-01-2026 decision attaches Annex-A/A-1 (tariff including prior year adjustment of Rs 71.572 bn, passed on over twelve months) and Annex-B/B-1 (excluding PYA, applicable one year after notification). The GoP Applicable column is IDENTICAL in both, so PYA changes the subsidy quantum, not the consumer's rate. No consumer-facing step-down.",
+  "_resolvedSince": [
+    "Fixed charge basis for residential, at least as of January 2026: flat per consumer per month.",
+    "The two-column structure of the notified tariff and which column the consumer pays.",
+    "Protected and lifeline rates, now confirmed by three primary sources.",
+    "Minimum monthly customer charge values and suppression rule.",
+    "Sub-5kW opt-in to TOU metering.",
+    "That the January 2026 figures for slabs above 300 units are superseded by SRO 279.",
+    "The canonical list of bill line items."
+  ],
+  "_csmCheck": {
+    "documentRead": "Consumer Service Manual as on 26 November 2025, via PESCO mirror",
+    "chaptersRead": "1-8 in full; 9-16 and Annexures I-VI not retrieved (extractor truncation)",
+    "conclusion": "The CSM contains no tariff rates, no tax rates and no TOU windows. Chapter 7 on tariff is procedural only. All numeric tariff questions must be answered from the Schedule of Tariff and its Terms and Conditions, or from real bills. Stop searching the CSM for them."
+  }
+}

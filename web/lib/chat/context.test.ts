@@ -1,0 +1,392 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  CONTEXT_KEY,
+  CONTEXT_VERSION,
+  contextNumbers,
+  greeting,
+  parseContext,
+  readContext,
+  summariseForPrompt,
+  writeContext,
+} from './context';
+import type { HouseholdContext } from './context';
+import { buildAllowed, guardReply } from './guard';
+import { configNumbers } from './configNumbers';
+import { setProvider } from './provider';
+import type { ChatProvider, CompletionRequest, CompletionResult } from './provider';
+import { resetLimits } from './limits';
+import { runTurn } from './turn';
+
+/** What the form writes after a full submission. */
+const full: HouseholdContext = {
+  source: 'form',
+  capturedAt: '2026-08-08T09:30:00.000Z',
+  household: {
+    city: 'Lahore',
+    monthlyUnits: 271,
+    status: 'unprotected',
+    sanctionedLoadKw: 3,
+    occupancy: 'someone_home',
+    connectionPhase: 'single',
+    meterType: 'standard',
+    existingSystem: { kwp: 5, path: 'grid_tied', agreementDate: '2025-06-01', monthlyExportKwh: 200 },
+  },
+  billMonth: 6,
+  billAmountPkr: 15340,
+  inventory: [
+    { id: 'fan_ceiling_old', count: 4 },
+    { id: 'ac_1_5ton', count: 1, watts: 1400 },
+  ],
+  hasTouMeter: false,
+  daysElapsed: 20,
+  daysInCycle: 30,
+  consumptionHistory: [
+    { month: 'JUN-26', units: 271 },
+    { month: 'MAY-26', units: 244 },
+  ],
+};
+
+/* A minimal session-storage stand-in. jsdom is not loaded for these tests and
+   pulling it in for six lines of Map would be a heavier dependency than the
+   thing under test. */
+function stubSessionStorage() {
+  const store = new Map<string, string>();
+  vi.stubGlobal('window', {
+    sessionStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    },
+  });
+  return store;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setProvider(null);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 1. Round trip                                                               */
+/* -------------------------------------------------------------------------- */
+
+describe('1. context written by the form round-trips into the chat', () => {
+  it('comes back unchanged', () => {
+    stubSessionStorage();
+    writeContext(full);
+    expect(readContext()).toEqual(full);
+  });
+
+  it('survives the JSON crossing to the server unchanged', () => {
+    // The chat posts it as JSON on every turn, so the route re-parses it. A
+    // field lost here is a field the user gets asked for again.
+    expect(parseContext(JSON.parse(JSON.stringify(full)))).toEqual(full);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 2. Stale payloads                                                           */
+/* -------------------------------------------------------------------------- */
+
+describe('2. a stale or wrong-version payload is discarded, not crashed on', () => {
+  it('drops a payload from an older deploy', () => {
+    const store = stubSessionStorage();
+    store.set(
+      CONTEXT_KEY,
+      JSON.stringify({ version: CONTEXT_VERSION - 1, context: { whatever: true } }),
+    );
+    expect(readContext()).toBeNull();
+    // And clears it, so the next read is not the same disappointment.
+    expect(store.get(CONTEXT_KEY)).toBeUndefined();
+  });
+
+  it('drops unparseable text', () => {
+    const store = stubSessionStorage();
+    store.set(CONTEXT_KEY, 'not json at all');
+    expect(readContext()).toBeNull();
+  });
+
+  it('drops a right-version payload whose shape is wrong', () => {
+    const store = stubSessionStorage();
+    store.set(
+      CONTEXT_KEY,
+      JSON.stringify({ version: CONTEXT_VERSION, context: { household: { city: 'Lahore' } } }),
+    );
+    expect(readContext()).toBeNull();
+  });
+
+  it('refuses the values that would poison the engine', () => {
+    for (const bad of [
+      { ...full, household: { ...full.household, monthlyUnits: 0 } },
+      { ...full, household: { ...full.household, sanctionedLoadKw: -1 } },
+      { ...full, household: { ...full.household, status: 'gold' } },
+      { ...full, household: { ...full.household, occupancy: 'sometimes' } },
+      { ...full, billMonth: 13 },
+      { ...full, billMonth: 0 },
+    ]) {
+      expect(parseContext(bad), JSON.stringify(bad).slice(0, 60)).toBeNull();
+    }
+  });
+
+  it('returns null rather than throwing on anything at all', () => {
+    for (const junk of [null, undefined, 42, 'x', [], {}, { household: 'no' }]) {
+      expect(() => parseContext(junk)).not.toThrow();
+      expect(parseContext(junk)).toBeNull();
+    }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 3. Guard                                                                    */
+/* -------------------------------------------------------------------------- */
+
+describe('3. context numbers pass the guard', () => {
+  it('lets a reply quote back what the household gave us', () => {
+    // These are the household's own figures. That they arrived through a form
+    // rather than a sentence is not a property of the number.
+    const allowed = buildAllowed({
+      config: configNumbers(),
+      contextNumbers: contextNumbers(full),
+      solarToolCalled: false,
+    });
+    const r = guardReply(
+      'You gave us 271 units on a 3 kW connection, with a bill of Rs 15,340 and 4 ceiling fans.',
+      allowed,
+    );
+    expect(r.ok, r.reasons.join(',')).toBe(true);
+  });
+
+  it('still rejects a figure the context does not contain', () => {
+    const allowed = buildAllowed({
+      config: configNumbers(),
+      contextNumbers: contextNumbers(full),
+      solarToolCalled: false,
+    });
+    expect(guardReply('Your standing charge is Rs 862.', allowed).ok).toBe(false);
+  });
+
+  it('carries the appliance and history figures too', () => {
+    const nums = contextNumbers(full);
+    expect(nums).toContain(1400); // nameplate override
+    expect(nums).toContain(244); // a month from the printed history
+    expect(nums).toContain(5); // existing array size
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 4. Prompt summary size                                                      */
+/* -------------------------------------------------------------------------- */
+
+describe('4. the system prompt summary stays small', () => {
+  it('is under 100 tokens for a fully populated context', () => {
+    // The system prompt goes out on EVERY turn, so a fat summary taxes the
+    // whole conversation rather than one call. Four characters per token is the
+    // conservative English estimate; the real count is lower.
+    const summary = summariseForPrompt(full);
+    const tokens = Math.ceil(summary.length / 4);
+    expect(tokens, `${tokens} tokens: ${summary}`).toBeLessThan(100);
+  });
+
+  it('says the things a tool cannot infer, and nothing else', () => {
+    const s = summariseForPrompt(full);
+    expect(s).toContain('271 units');
+    expect(s).toContain('Lahore');
+    expect(s).toContain('unprotected');
+    expect(s).toContain('3 kW');
+    expect(s).toContain('June');
+    expect(s).toMatch(/already has 5 kW/);
+    // Not the engine result. That is what produced the 48,000-token turn.
+    expect(s).not.toMatch(/payback|annualNetBenefit|monthly/i);
+    expect(s.length).toBeLessThan(400);
+  });
+
+  it('says plainly when there is no solar and no TOU meter', () => {
+    const s = summariseForPrompt({
+      ...full,
+      household: { ...full.household, existingSystem: undefined },
+    });
+    expect(s).toContain('no solar yet');
+    expect(s).toContain('no time-of-use meter');
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 5 and 6. What the provider actually sees                                    */
+/* -------------------------------------------------------------------------- */
+
+/** Records every request the chat layer makes, so the tests can inspect them. */
+function recorder(script: (string | CompletionResult)[]): {
+  provider: ChatProvider;
+  seen: CompletionRequest[];
+} {
+  const seen: CompletionRequest[] = [];
+  const queue = [...script];
+  return {
+    seen,
+    provider: {
+      name: 'recorder',
+      supportsVision: true,
+      async complete(req) {
+        seen.push(req);
+        const next = queue.shift() ?? '';
+        return typeof next === 'string'
+          ? { text: next, toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } }
+          : next;
+      },
+    },
+  };
+}
+
+describe('5. an image is sent on the extraction turn and never again', () => {
+  beforeEach(() => resetLimits());
+
+  it('rides along on the first provider call of a turn and no later one', async () => {
+    const { provider, seen } = recorder([
+      { text: null, toolCalls: [{ name: 'slabHeadroom', args: {} }], usage: { inputTokens: 10, outputTokens: 5 } },
+      'Here is what I read.',
+    ]);
+    setProvider(provider);
+    await runTurn({
+      message: 'read this',
+      household: full,
+      ip: '10.20.0.1',
+      images: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
+    });
+    expect(seen).toHaveLength(2);
+    expect(seen[0].images).toHaveLength(1);
+    // The follow-up call inside the same turn already carries the tool result.
+    // Re-sending the picture with it would pay for the image twice.
+    expect(seen[1].images ?? []).toHaveLength(0);
+  });
+
+  it('is absent on turn two', async () => {
+    const { provider, seen } = recorder(['first', 'second']);
+    setProvider(provider);
+    await runTurn({
+      message: 'read this',
+      household: full,
+      ip: '10.20.0.2',
+      images: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
+    });
+    await runTurn({
+      message: 'and what should I do about it',
+      household: full,
+      ip: '10.20.0.2',
+      history: [{ role: 'user', content: 'read this' }, { role: 'assistant', content: 'first' }],
+    });
+    expect(seen).toHaveLength(2);
+    expect(seen[0].images).toHaveLength(1);
+    expect(seen[1].images ?? []).toHaveLength(0);
+  });
+
+  it('has no route by which the browser can attach one to a chat turn', async () => {
+    // The photograph is read once by /bill/photo/api and turned into a context.
+    // The chat endpoint has no image parameter at all, so this cannot regress
+    // by someone adding a field to the client.
+    const { POST } = await import('@/app/bill/chat/api/route');
+    const { provider, seen } = recorder(['fine']);
+    setProvider(provider);
+    const res = await POST(
+      new Request('http://localhost/bill/chat/api', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.20.0.3' },
+        body: JSON.stringify({
+          message: 'am I near the next boundary',
+          context: full,
+          images: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const call of seen) expect(call.images ?? []).toHaveLength(0);
+  });
+});
+
+describe('6. a chat opened with context does not ask for what it already has', () => {
+  beforeEach(() => resetLimits());
+
+  it('calls a tool without asking for units, city, load or occupancy', async () => {
+    const { provider, seen } = recorder([
+      { text: null, toolCalls: [{ name: 'slabHeadroom', args: {} }], usage: { inputTokens: 10, outputTokens: 5 } },
+      'You have room before the next boundary.',
+    ]);
+    setProvider(provider);
+    const r = await runTurn({
+      // Phrased to miss the regex router, which would answer "what is a slab"
+      // for free and never reach the provider - correct behaviour, but not what
+      // this test is about.
+      message: 'am I near the next boundary',
+      household: full,
+      ip: '10.20.0.4',
+    });
+
+    expect(r.toolsCalled).toContain('slabHeadroom');
+    // The tool ran off the context alone: the model passed no arguments, and
+    // the result is about this household rather than an error asking for input.
+    expect(r.source).not.toBe('unavailable');
+
+    const system = seen[0].system;
+    expect(system).toContain('271 units');
+    expect(system).toContain('Do not ask for them again');
+  });
+
+  it('tells the model it knows nothing when there is no context', async () => {
+    const { provider, seen } = recorder(['What are your units?']);
+    setProvider(provider);
+    await runTurn({ message: 'is solar worth it', ip: '10.20.0.5' });
+    expect(seen[0].system).toContain('Nothing yet');
+  });
+});
+
+describe('a time-of-use household round-trips its split', () => {
+  const tou: HouseholdContext = {
+    ...full,
+    household: {
+      ...full.household,
+      meterType: 'tou',
+      offPeakUnits: 338,
+      peakUnits: 113,
+      mdiKw: 2.501,
+      monthlyUnits: 451,
+    },
+    hasTouMeter: true,
+  };
+
+  it('keeps both registers and the MDI', () => {
+    const back = parseContext(JSON.parse(JSON.stringify(tou)))!;
+    expect(back.household.offPeakUnits).toBe(338);
+    expect(back.household.peakUnits).toBe(113);
+    expect(back.household.mdiKw).toBe(2.501);
+  });
+
+  it('derives hasTouMeter from the meter rather than trusting the flag', () => {
+    // Two fields that can disagree is how a household ends up being told about
+    // peak hours it does not have.
+    const lying = parseContext({ ...JSON.parse(JSON.stringify(tou)), hasTouMeter: false })!;
+    expect(lying.hasTouMeter).toBe(true);
+    const other = parseContext({ ...JSON.parse(JSON.stringify(full)), hasTouMeter: true })!;
+    expect(other.hasTouMeter).toBe(false);
+  });
+
+  it('tells the model there are no slabs, in the terse summary', () => {
+    const s = summariseForPrompt(tou);
+    expect(s).toMatch(/338 off-peak and 113 peak/);
+    expect(s).toMatch(/no slabs/);
+    expect(Math.ceil(s.length / 4)).toBeLessThan(100);
+  });
+
+  it('whitelists both registers for the guard', () => {
+    const nums = contextNumbers(tou);
+    expect(nums).toContain(338);
+    expect(nums).toContain(113);
+    expect(nums).toContain(2.501);
+  });
+});
+
+describe('the greeting', () => {
+  it('names the figures it already has', () => {
+    expect(greeting(full)).toBe('I have your 271 units in Lahore. Ask me anything about it.');
+  });
+});

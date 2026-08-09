@@ -1,0 +1,1294 @@
+/* ============================================================================
+   Wattlas Bill Assistant
+
+   DESIGN NOTE, so the next person does not undo this by accident.
+
+   Three constraints drove every choice here.
+
+   1. 360 px on a slow connection. No webfonts, no client-side chart library,
+      no images. The system stack is a deliberate choice, not a shortcut: a
+      display face would cost 40-80 KB before a single number appeared, and the
+      people this page is for are the ones paying per megabyte. Numerals are set
+      in tabular-nums with tight tracking so the system stack still reads as
+      considered rather than unstyled.
+
+   2. The tariff is DISCONTINUOUS. Crossing 200 units costs about Rs 4,448 for
+      one unit. A progress bar would render that as a smooth gradient, which
+      would be a lie about the physics. The slab ladder is stepped, with a hard
+      double rule at the protected threshold, because the thing being drawn is
+      a cliff.
+
+   3. --cliff is reserved. It appears on the 200-unit threshold and on
+      boundary-crossing warnings, nowhere else. A colour that means exactly one
+      thing stays legible; a colour used for general emphasis stops meaning
+      anything. Do not reach for it to make a heading look important.
+
+   The palette is drawn from the bill itself: the faint green security tint of
+   DISCO paper, the slate of a meter housing. It deliberately does not
+   reproduce any DISCO's actual brand colours, because this tool is not
+   official and must never look like it is.
+
+   Swap the :root block to match the existing Wattlas pages. Nothing below it
+   hardcodes a colour.
+   ========================================================================= */
+
+/* Scoped to .wb, NOT :root. Wattlas already owns --ink, --line, --panel and
+   friends in app/globals.css; redeclaring them at :root from here would repaint
+   the nav and hero across the whole site. Custom properties inherit, so every
+   descendant of <main class="wb"> still sees these.
+
+   Surfaces and text map onto the Wattlas tokens, which are RGB channel triplets
+   that flip with the .dark class. That gets /bill light and dark for free.
+   The three signal colours are the site's semantic palette (ok / danger / warn
+   from tailwind.config.ts), and their washes are mixed against the live surface
+   so they follow the theme too. */
+.wb {
+  --paper: rgb(var(--base));
+  --surface: rgb(var(--panel));
+  --ink: rgb(var(--fg));
+  --ink-soft: rgb(var(--muted));
+  --ink-faint: rgb(var(--faint));
+  --rule: rgb(var(--line));
+  --rule-strong: rgb(var(--fg));
+
+  --live: #17b26a;
+  --live-wash: color-mix(in srgb, #17b26a 12%, rgb(var(--panel)));
+  /* Reserved. Slab boundaries and boundary-crossing warnings only. */
+  --cliff: #f04438;
+  --cliff-wash: color-mix(in srgb, #f04438 12%, rgb(var(--panel)));
+  /* The site's primary button colour (globals.css .btn-primary uses
+     amber-dark with white text, fixed in both themes). */
+  --accent: #c2410c;
+  --accent-ink: #ffffff;
+
+  --sun: #f79009;
+  --sun-wash: color-mix(in srgb, #f79009 14%, rgb(var(--panel)));
+
+  --step: 0.25rem;
+  --gap: 1rem;
+  --radius: 6px;
+
+  --fs-micro: 0.6875rem;
+  --fs-small: 0.8125rem;
+  --fs-body: 0.9375rem;
+  --fs-lead: 1.125rem;
+  --fs-figure: 1.75rem;
+  --fs-hero: 2.5rem;
+
+  /* System stack on purpose. The site's Inter is loaded on <body>; .wb
+     overrides it for this subtree so /bill ships no webfont. */
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --urdu: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", var(--sans);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.wb {
+  margin: 0;
+  padding: 0 1rem 4rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.wb :focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+/* --- masthead ------------------------------------------------------------ */
+
+.wb-masthead {
+  padding: 1.75rem 0 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wb-wordmark {
+  margin: 0;
+  font-size: var(--fs-lead);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.wb-standfirst {
+  margin: 0.375rem 0 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-small);
+  max-width: 30rem;
+}
+
+/* --- shared label idiom, borrowed from the bill's own bilingual rows ------ */
+
+.wb-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wb-label .ur {
+  font-family: var(--urdu);
+  font-size: 0.75rem;
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 400;
+  color: var(--ink-faint);
+  direction: rtl;
+}
+
+/* --- form ---------------------------------------------------------------- */
+
+.wb-field {
+  display: block;
+  margin-block: 1.125rem;
+}
+
+.wb-field > .wb-label {
+  margin-bottom: 0.375rem;
+}
+
+.wb-hint {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-input,
+.wb-select {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-input:focus,
+.wb-select:focus {
+  border-color: var(--live);
+}
+
+.wb-choice {
+  display: grid;
+  gap: 0.375rem;
+  grid-template-columns: 1fr 1fr;
+}
+
+.wb-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wb-choice label {
+  display: block;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--fs-small);
+  text-align: center;
+  cursor: pointer;
+}
+
+.wb-choice input:checked + label {
+  border-color: var(--live);
+  background: var(--live-wash);
+  color: var(--live);
+  font-weight: 600;
+}
+
+.wb-choice input:focus-visible + label {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+/* Follow-up questions that only exist once an answer above opened them. The
+   rule and the indent say "these belong to that question". */
+.wb-nested {
+  margin-top: 0.875rem;
+  padding-left: 0.875rem;
+  border-left: 2px solid var(--rule);
+}
+
+.wb-appliance {
+  display: grid;
+  grid-template-columns: 1fr 4.5rem;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-small);
+}
+
+.wb-appliance__input {
+  padding: 0.375rem 0.5rem;
+  text-align: center;
+}
+
+.wb-appliance__season {
+  margin-left: 0.375rem;
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.wb-submit {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 0.8125rem 1rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.2s ease;
+}
+
+.wb-submit:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.wb-submit:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.wb-more {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1rem;
+}
+
+.wb-more > summary {
+  cursor: pointer;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--live);
+}
+
+/* --- results ------------------------------------------------------------- */
+
+.wb-section {
+  margin-top: 2.25rem;
+}
+
+.wb-section > h2 {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wb-card {
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.wb-figure {
+  font-size: var(--fs-figure);
+  font-weight: 660;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.wb-figure--hero {
+  font-size: var(--fs-hero);
+}
+
+.wb-figure--cliff {
+  color: var(--cliff);
+}
+
+.wb-figure--sun {
+  color: var(--sun);
+}
+
+/* --- provenance chip: every number says where it came from ---------------- */
+
+.wb-prov {
+  display: inline-block;
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.3125rem;
+  border-radius: 2px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  vertical-align: 0.15em;
+  white-space: nowrap;
+}
+
+.wb-prov--measured {
+  background: var(--live-wash);
+  color: var(--live);
+}
+
+.wb-prov--derived {
+  background: rgb(var(--elevated));
+  color: var(--ink-soft);
+}
+
+.wb-prov--estimated {
+  background: var(--sun-wash);
+  color: var(--sun);
+}
+
+.wb-prov--synthetic {
+  background: var(--cliff-wash);
+  color: var(--cliff);
+}
+
+/* --- the slab ladder: the signature element ------------------------------ */
+
+.wb-ladder {
+  margin: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.wb-rung {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-small);
+  color: var(--ink-faint);
+}
+
+.wb-rung:first-child {
+  border-top: 0;
+}
+
+.wb-rung__range {
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-rung__rate {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* the band this household is actually in */
+.wb-rung--here {
+  background: var(--live-wash);
+  color: var(--ink);
+  border-left: 3px solid var(--live);
+  padding-left: calc(0.75rem - 3px);
+}
+
+.wb-rung--here .wb-rung__rate {
+  color: var(--live);
+}
+
+.wb-rung--below {
+  color: var(--ink-soft);
+}
+
+/*
+   The cliff. A double rule, not a gradient, because the tariff really does
+   jump here. Everything above this line is priced differently from everything
+   below it, for the whole month.
+*/
+.wb-cliff {
+  padding: 0.5rem 0.75rem;
+  background: var(--cliff-wash);
+  border-top: 2px solid var(--cliff);
+  border-bottom: 2px solid var(--cliff);
+  color: var(--cliff);
+}
+
+.wb-cliff__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wb-cliff__body {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink);
+}
+
+.wb-cliff__cost {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cliff);
+}
+
+/* --- breakdown bars ------------------------------------------------------ */
+
+.wb-bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wb-bar {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wb-bar:last-child {
+  border-bottom: 0;
+}
+
+.wb-bar__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-small);
+}
+
+.wb-bar__kwh {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wb-bar__track {
+  margin-top: 0.3125rem;
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(var(--elevated));
+  overflow: hidden;
+}
+
+.wb-bar__fill {
+  height: 100%;
+  background: var(--ink-soft);
+}
+
+/* Greyed, not hidden. The user has to be able to see their geyser was
+   considered and left out of a June bill, rather than wonder whether the form
+   lost it. */
+.wb-bar--out-of-season {
+  opacity: 0.55;
+}
+
+.wb-bar__season {
+  margin-left: 0.375rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+/* --- actions ------------------------------------------------------------- */
+
+.wb-actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.625rem;
+}
+
+.wb-action {
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.wb-action--crosses {
+  border-color: var(--cliff);
+  background: var(--cliff-wash);
+}
+
+.wb-action__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.wb-action__label {
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.wb-action__save {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wb-action__meta {
+  margin: 0.3125rem 0 0;
+  font-size: var(--fs-micro);
+  color: var(--ink-soft);
+}
+
+.wb-kind {
+  display: inline-block;
+  margin-right: 0.375rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* --- solar --------------------------------------------------------------- */
+
+.wb-verdict {
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--sun);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-verdict--no {
+  border-left-color: var(--ink-soft);
+}
+
+.wb-verdict__lede {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.wb-verdict__ur {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-body);
+  color: var(--ink-soft);
+}
+
+.wb-verdict__body {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-verdict__body:last-child {
+  margin-bottom: 0;
+}
+
+.wb-verdict__body strong {
+  color: var(--ink);
+}
+
+/* --- what a grandfathered agreement forfeits ----------------------------- */
+
+/* --cliff is reserved for slab boundaries and boundary crossings. This is the
+   other kind of cliff the product knows about: a rate that vanishes the moment
+   the array is touched. Same reserved colour, same meaning, a step you cannot
+   step back over. */
+.wb-forfeit {
+  margin-top: 0.875rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--cliff);
+  border-radius: var(--radius);
+  background: var(--cliff-wash);
+}
+
+.wb-forfeit__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wb-forfeit__unit {
+  margin-left: 0.375rem;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-soft);
+}
+
+/* --- the two paths, side by side ----------------------------------------- */
+
+.wb-paths {
+  display: grid;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+}
+
+.wb-path {
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-path--chosen {
+  border-color: var(--sun);
+  background: var(--sun-wash);
+}
+
+.wb-path__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wb-path__size {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-figure);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.wb-path__meta {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.wb-path__note {
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-micro);
+  color: var(--ink-faint);
+}
+
+/* Correcting a belief the reader arrived with, so it leads the section. */
+.wb-correction {
+  margin: 0 0 0.875rem;
+  padding: 0.75rem 0.875rem;
+  border-left: 3px solid var(--sun);
+  background: var(--sun-wash);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--fs-small);
+}
+
+.wb-spec {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0.75rem 0 0;
+  font-size: var(--fs-small);
+}
+
+.wb-spec dt {
+  color: var(--ink-soft);
+}
+
+.wb-spec dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.wb-flags {
+  margin: 0.875rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.wb-flag {
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+  border: 1px solid var(--rule);
+}
+
+.wb-flag--blocking {
+  border-color: var(--cliff);
+  background: var(--cliff-wash);
+}
+
+.wb-flag--warning {
+  border-color: var(--sun);
+  background: var(--sun-wash);
+}
+
+.wb-flag__code {
+  display: block;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  margin-bottom: 0.1875rem;
+  color: var(--ink-soft);
+}
+
+/* --- assumptions and the standing disclaimer ----------------------------- */
+
+.wb-assumptions {
+  margin: 0;
+  padding-left: 1.125rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-assumptions li {
+  margin-block: 0.375rem;
+}
+
+.wb-disclaimer {
+  margin-top: 2.5rem;
+  padding: 0.875rem 1rem;
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-disclaimer strong {
+  color: var(--ink);
+}
+
+.wb-error {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--cliff);
+  border-radius: var(--radius);
+  background: var(--cliff-wash);
+  font-size: var(--fs-small);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (min-width: 30rem) {
+  .wb-choice {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* One column until there is room for two. Below this the cards stack, which is
+   still a comparison, just a vertical one. */
+@media (min-width: 34rem) {
+  .wb-paths {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ============================================================================
+   Chat and photo
+
+   Same tokens, no second visual language. Two things are deliberate.
+
+   The transcript is not a messaging app. There are no bubbles, no avatars and
+   no timestamps: this is a page of questions and answers about a bill, and
+   dressing it as a chat client would suggest a conversational partner rather
+   than a calculator with a natural-language front door.
+
+   Provenance chips appear inline, exactly as they do in the form. The chat is
+   the surface most likely to be screenshotted and repeated, so it is the last
+   place a number should appear without its source.
+   ========================================================================= */
+
+.wb-chat {
+  margin-top: var(--gap);
+}
+
+.wb-chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 12rem;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-chat__empty {
+  color: var(--ink-soft);
+}
+
+.wb-chat__openers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.wb-chat__opener {
+  padding: 0.5rem 0.625rem;
+  min-height: 2.25rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wb-chat__opener:hover:not(:disabled) {
+  border-color: var(--rule-strong);
+}
+
+.wb-chat__opener:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wb-msg {
+  max-width: 100%;
+}
+
+/* The question is set back from the answer rather than floated to the other
+   side. A single left edge keeps long replies readable at 360 px, which is the
+   width that matters. */
+.wb-msg--user {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--rule-strong);
+}
+
+.wb-msg--assistant {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--live);
+}
+
+.wb-msg__body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wb-msg--user .wb-msg__body {
+  color: var(--ink-soft);
+}
+
+.wb-msg__ur {
+  margin: 0.5rem 0 0;
+  direction: rtl;
+  text-align: right;
+  font-family: var(--urdu);
+  font-size: var(--fs-small);
+  line-height: 2;
+  color: var(--ink-soft);
+}
+
+.wb-msg__thinking {
+  color: var(--ink-faint);
+}
+
+.wb-chatnum {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.wb-chat__composer {
+  margin-top: var(--gap);
+}
+
+.wb-chat__input {
+  resize: vertical;
+  font: inherit;
+}
+
+/* --- photo --------------------------------------------------------------- */
+
+.wb-photo {
+  margin-top: var(--gap);
+}
+
+/* Not a warning colour. This is information someone needs in order to decide,
+   not an alarm, and colouring it as danger would push people away from a
+   feature that is safe to use. */
+.wb-privacy {
+  border-style: dashed;
+}
+
+.wb-privacy__list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.125rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-privacy__list li + li {
+  margin-top: 0.375rem;
+}
+
+.wb-readout {
+  margin: 0.75rem 0 0;
+}
+
+.wb-readout__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4375rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-small);
+}
+
+.wb-readout__row dt {
+  color: var(--ink-soft);
+}
+
+.wb-readout__row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.wb-history {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+}
+
+.wb-history__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3125rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.wb-history__month {
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--fs-micro);
+  align-self: center;
+}
+
+.wb-history__units {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* A field that belongs to the row above it: the nameplate override under an
+   air conditioner, and the fan hint. Indented rather than boxed, so the
+   relationship is visible without adding another surface to the page. */
+.wb-appliance--nested {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--rule);
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-appliance__hint {
+  margin: 0.25rem 0 0.75rem 0.75rem;
+  padding-left: 0;
+  border-left: 2px solid var(--rule);
+  padding-left: 0.75rem;
+}
+
+.wb-appliance__hintUr {
+  display: block;
+  margin-top: 0.375rem;
+  direction: rtl;
+  text-align: right;
+  font-family: var(--urdu);
+  line-height: 2;
+}
+
+/* ============================================================================
+   Desktop: a second column, not a wider one
+
+   The single-column page is correct at 360 px and wastes most of a laptop. The
+   wrong fix is to widen it: prose at 1400 px line length is harder to read than
+   at 34rem, not easier. So the extra space gets a second column - your results
+   on the left, a conversation about them on the right, neither lost to reach
+   the other.
+
+   Below 60rem NOTHING here applies. The chat is its own route, no drawer, no
+   bottom sheet, no overlay. On a phone those cost more than they give, and the
+   phone is the primary case.
+   ========================================================================= */
+
+@media (min-width: 60rem) {
+  .wb {
+    /* The container widens; the reading column does not. */
+    max-width: 96rem;
+    padding-inline: 2rem;
+  }
+
+  .wb-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+    gap: 2.5rem;
+    align-items: start;
+  }
+
+  /* Line length stays readable regardless of how wide the column gets. */
+  .wb-main {
+    min-width: 0;
+    max-width: 40rem;
+  }
+
+  /* Sticky, full height, its own scroll. This is what makes the split worth
+     having rather than decorative.
+
+     The offset is the site's fixed header, which is 88px and floats over
+     everything at z-50. Sticking to top: 0 puts the first line of the
+     conversation underneath it, which looks like a rendering bug and hides the
+     line that says what the assistant already knows. */
+  .wb-aside {
+    --wb-header: 5.5rem;
+    position: sticky;
+    top: var(--wb-header);
+    height: calc(100vh - var(--wb-header));
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 1.5rem;
+  }
+
+  .wb-chat--embedded {
+    margin-top: 0;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* The log takes the slack and scrolls inside itself, so the composer stays
+     pinned to the bottom of the viewport rather than drifting down the page. */
+  .wb-chat--embedded .wb-chat__log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .wb-chat--embedded .wb-chat__composer {
+    flex: none;
+  }
+
+  /* The handoff button is a link to a column already on screen. */
+  .wb-handoff {
+    display: none;
+  }
+}
+
+/* Cap and centre once there is more room than the layout can use. */
+@media (min-width: 90rem) {
+  .wb {
+    max-width: 96rem;
+    margin-inline: auto;
+  }
+}
+
+/* --- where the extra width actually earns its place ---------------------- */
+
+/* These fire at 34rem, not 60rem: they are about there being room inside the
+   column, which happens on a tablet as well as beside the chat. Everything not
+   listed here keeps its single-column arrangement on purpose. Spreading cards
+   across the full width because the space exists makes a page harder to read,
+   not easier. */
+
+@media (min-width: 34rem) {
+  /* 1. The units figure and the staircase it sits on are one thought. */
+  .wb-standing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 0.75rem;
+    align-items: start;
+  }
+
+  .wb-standing > .wb-card {
+    margin-bottom: 0 !important;
+  }
+
+  /* 2. Appliance bars two-up. The list is a ranking, so it still reads down
+        the left column first; two-up only stops a long inventory pushing the
+        recommendations off the screen. */
+  .wb-bars {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1.25rem;
+  }
+}
+
+.wb-linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.wb-chat__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.wb-chat__actions .wb-submit {
+  margin-top: 0;
+  margin-left: auto;
+  width: auto;
+}
+
+.wb-chat__attach {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.wb-chat__attach:hover:not(:disabled) {
+  border-color: var(--rule-strong);
+}
+
+.wb-chat__attach:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wb-chat__greeting {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wb-handoff {
+  margin-top: 1.5rem;
+}
+
+/* ============================================================================
+   Time of use
+
+   This REPLACES the slab ladder for a household on a TOU meter. They have no
+   slabs at all: two flat rates, no 200-unit threshold, no protected status,
+   nothing to stay under.
+
+   NOTE WHAT IS ABSENT: --cliff. There is no cliff here. That colour means
+   exactly one thing on this page - a slab boundary - and a tariff with no
+   boundaries must not borrow it. The peak share gets --sun instead: dearer,
+   worth moving, but continuous rather than a step.
+   ========================================================================= */
+
+.wb-tou {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.875rem;
+  background: var(--surface);
+}
+
+.wb-tou__bar {
+  display: flex;
+  height: 0.75rem;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.wb-tou__seg--off {
+  background: var(--live);
+}
+
+.wb-tou__seg--peak {
+  background: var(--sun);
+}
+
+.wb-tou__rows {
+  margin: 0.75rem 0 0;
+}
+
+.wb-tou__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4375rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-small);
+}
+
+.wb-tou__row dt {
+  color: var(--ink-soft);
+}
+
+.wb-tou__row dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-tou__row--peak dd {
+  color: var(--sun);
+  font-weight: 600;
+}
+
+.wb-tou__amount {
+  display: inline-block;
+  margin-left: 0.5rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* The lever, which is a gap between two rates rather than a boundary. */
+.wb-tou__lever {
+  margin: 0.75rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-body);
+}

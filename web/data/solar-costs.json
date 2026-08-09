@@ -1,0 +1,230 @@
+{
+  "_README": "Solar equipment and system costs, Pakistan, mid-2026. ALL FIGURES ARE MARKET ESTIMATES FROM VENDOR AND AGGREGATOR SOURCES, NOT AN AUTHORITATIVE PRICE LIST. Prices move fast and vary by city, brand, dealer and negotiation. Always present a RANGE to the user, never a point estimate, and always date the figures.",
+  "_priceDate": "2026-07",
+  "_stalenessWarning": "Re-check quarterly. If _priceDate is more than 6 months old the product should say so on screen rather than quoting silently.",
+  "_sourceQuality": "LOW TO MEDIUM. Solar vendor sites have an obvious incentive to shape prices, and several of the sources are SEO content. Where sources disagreed the range was widened rather than averaged. The single best improvement to this file is three real itemised quotes from Lahore installers.",
+  "panels": {
+    "perWattPkr": {
+      "low": 24,
+      "typical": 30,
+      "high": 45
+    },
+    "_detail": "Tier-1 monofacial around Rs 24-30/W. N-type bifacial around Rs 30-35/W. High-efficiency 700W bifacial reported at Rs 42-45/W with limited availability.",
+    "_commonSizes": "545W to 720W per panel; most distributors stock up to 660W",
+    "_brands": [
+      "Jinko",
+      "Longi",
+      "Canadian Solar",
+      "JA Solar"
+    ],
+    "_note": "Panels are roughly 40% of total project cost. Quoting panel price alone badly understates the job."
+  },
+  "inverters": {
+    "onGridPkr": {
+      "3kW": [
+        72000,
+        120000
+      ],
+      "5kW": [
+        120000,
+        180000
+      ],
+      "10kW": [
+        250000,
+        350000
+      ]
+    },
+    "hybridPkr": {
+      "3kW": [
+        90000,
+        150000
+      ],
+      "5kW": [
+        150000,
+        250000
+      ],
+      "6kW": [
+        120000,
+        162500
+      ],
+      "10kW": [
+        300000,
+        450000
+      ]
+    },
+    "_note": "Hybrid costs more than on-grid but keeps working during load shedding. An on-grid inverter shuts down entirely during an outage, which matters a great deal in Pakistan.",
+    "_prosumerRequirement": "Only on-grid and hybrid inverters qualify for grid interconnection. Off-grid does not. Must comply with UL 1741 per the Prosumer Regulations."
+  },
+  "batteries": {
+    "lithiumPerKwhPkr": {
+      "low": 40000,
+      "typical": 48000,
+      "high": 55000
+    },
+    "_verifiedPoints": [
+      {
+        "product": "Knox 51.2V 100Ah (5.12 kWh)",
+        "pkr": [
+          227000,
+          250000
+        ]
+      },
+      {
+        "product": "Dyness DL5.0 (5.12 kWh)",
+        "pkr": [
+          252000,
+          265000
+        ]
+      },
+      {
+        "product": "Pylontech UF5000 (5 kWh)",
+        "pkr": 310000
+      }
+    ],
+    "lithiumSpecs": {
+      "cycles": [
+        6000,
+        8000
+      ],
+      "depthOfDischarge": 0.92,
+      "roundTripEfficiency": 0.95,
+      "expectedYears": [
+        15,
+        20
+      ]
+    },
+    "leadAcidSpecs": {
+      "_note": "Roughly half the upfront cost but about a quarter of the life, 50% usable depth of discharge and lower efficiency. Over 15 years lead-acid needs 3-4 replacements and costs more in total.",
+      "perKwhPkr": [
+        15000,
+        25000
+      ],
+      "expectedYears": [
+        2,
+        3
+      ]
+    },
+    "_productGuidance": "A battery is the single biggest cost addition and rarely pays for itself on bill savings alone. It pays for itself in outage coverage. Frame it as buying reliability, not buying savings, and let the user decide whether that is worth it to them."
+  },
+  "installedSystems": {
+    "_basis": "fully installed including panels, inverter, mounting, cabling, protection and labour",
+    "onGridPkr": {
+      "3kW": [
+        352000,
+        493000
+      ],
+      "5kW": [
+        496000,
+        700000
+      ],
+      "8kW": [
+        684000,
+        923000
+      ],
+      "10kW": [
+        900000,
+        1300000
+      ],
+      "15kW": [
+        1220000,
+        1800000
+      ]
+    },
+    "hybridWithBatteryPkr": {
+      "3kW": [
+        597000,
+        903000
+      ],
+      "5kW": [
+        771000,
+        1093000
+      ],
+      "8kW": [
+        1204000,
+        1713000
+      ],
+      "10kW": [
+        1500000,
+        2200000
+      ],
+      "15kW": [
+        1800000,
+        2500000
+      ]
+    },
+    "perWattInstalledPkr": {
+      "_CORRECTION": "An earlier draft of this file recorded Rs 34-45/W as installed cost. That figure is the PANEL price per watt, which vendor sites quote prominently and which is easily mistaken for system cost. It is roughly a quarter of the true installed cost. Using it produced solar paybacks under one year, which is how the error was caught.",
+      "byCapacity": {
+        "3kW": {
+          "low": 117,
+          "high": 164
+        },
+        "5kW": {
+          "low": 99,
+          "high": 140
+        },
+        "8kW": {
+          "low": 86,
+          "high": 115
+        },
+        "10kW": {
+          "low": 90,
+          "high": 130
+        },
+        "15kW": {
+          "low": 81,
+          "high": 120
+        }
+      },
+      "_derivation": "Computed from the installed system price ranges in this file. Internally consistent by construction.",
+      "_smallSystemWarning": "Below 3 kW there is no reliable published data and fixed costs dominate. Assume at least Rs 150-200/W for 1-2 kW, and warn the user that small systems have poor economics per watt. Do not extrapolate the 3 kW figure downward.",
+      "_engineRule": "NEVER use a single per-watt figure across all sizes. Interpolate within this table and refuse to quote below 1 kW or above 15 kW."
+    },
+    "_scaleNote": "Cost per kW falls slightly with size because fixed costs (labour, paperwork, net metering application) spread over more capacity. Do not extrapolate linearly downward: below 3 kW the fixed costs dominate and per-kW cost rises sharply.",
+    "_operatingCosts": {
+      "cleaningPerYearPkr": [
+        3000,
+        8000
+      ],
+      "_cleaningNote": "Dust and smog in Punjab make cleaning material, not optional. Neglected panels lose 10-20% output.",
+      "inverterReplacementYears": [
+        8,
+        12
+      ],
+      "inverterReplacementCost": "roughly the original inverter price, real terms",
+      "panelDegradationPerYear": 0.005,
+      "_note": "Any payback figure that ignores cleaning, inverter replacement and degradation is optimistic by roughly a year on a typical domestic system."
+    }
+  },
+  "regulatoryCosts": {
+    "concurrenceFeePerKw": 1000,
+    "_source": "NEPRA Prosumer Regulations 2026, Schedule IV. VERIFIED from the notified SRO.",
+    "affidavitStampPaper": 50,
+    "insuranceRequired": true,
+    "_insuranceNote": "Schedule I clause 5.1 requires third party personal injury and general commercial liability insurance. Rarely quoted by installers. Cost unknown, flag it as an unbudgeted item.",
+    "interconnectionCosts": "Borne entirely by the prosumer up to the interconnection point including the bi-directional meter, plus any distribution system improvements needed solely for the interconnection. Quoted by the DISCO in the connection charge estimate. NOT a fixed figure.",
+    "_confidence": "concurrence fee and stamp paper VERIFIED from the SRO; interconnection cost genuinely unknowable in advance"
+  },
+  "exportCredit": {
+    "_priority": "THE SINGLE MOST IMPORTANT NUMBER FOR SOLAR ECONOMICS",
+    "ratePkrPerUnit": 11,
+    "range": [
+      8,
+      15
+    ],
+    "basis": "National Average Energy Purchase Price under net billing, NEPRA Prosumer Regulations 2026",
+    "previousNetMeteringRate": 25.9,
+    "_source": "Dawn, 10 February 2026, reports the cut from Rs 26 to Rs 11 and states the new rate broadly reflects the national average energy purchase price. Corroborated at Rs 11-13, Rs 8-12 and Rs 11-15 by other outlets. Rs 11 is the modal figure.",
+    "_confidence": "MEDIUM-HIGH on the value, HIGH on the direction and magnitude of the change",
+    "_verificationNeeded": "The exact notified figure and its revision cadence. This is now the top item on the NEPRA request list.",
+    "_settlement": "Where export value exceeds import value, the net is credited to the next billing cycle or paid quarterly by the licensee.",
+    "_implication": "Self-consumption is worth the retail rate, roughly Rs 33 to 47 per unit depending on slab. Export is worth about Rs 11. A unit consumed at home is worth three to four times a unit exported. This single ratio should drive every sizing recommendation the product makes."
+  },
+  "_unresolved": [
+    "Exact notified National Average Energy Purchase Price and how often it is revised.",
+    "Typical DISCO interconnection charge estimate for a domestic 3-5 kW system. Not published; get from someone who has been through it.",
+    "Cost of the third party liability insurance the regulations require.",
+    "Whether any provincial or federal subsidy or financing scheme currently applies to domestic rooftop solar.",
+    "Real itemised quotes from three Lahore installers to sanity-check the installed system ranges."
+  ]
+}

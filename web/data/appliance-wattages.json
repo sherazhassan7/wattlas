@@ -1,0 +1,76 @@
+{
+  "_README": "Appliance power draw for Pakistani households. Sourcing is now MIXED and every entry says which it is. Read _sourcingStatus before using anything here.",
+  "_sourcingStatus": {
+    "SOURCED": "Ceiling fans only. Figures come from NEECA's notified Minimum Energy Performance Standards for electric fans, plus reported figures for pre-standard stock. See _fanSourcing.",
+    "DERIVED": "Air conditioners. Computed from cooling capacity and EER, which is physics rather than a lookup. See _acDerivation. Accurate to the assumed EER, which is why the nameplate override matters.",
+    "PLACEHOLDER": "Everything else. Not sourced. Replace by reading nameplates. See _nameplatePlan."
+  },
+  "_whatNeecaActuallyIs": "NEECA runs the Pakistan Energy Label, a star-rating and MEPS scheme. It is NOT a database of appliance wattages. It covers electric fans, with MEPS made mandatory in July 2023 and label regulations notified 20 March 2024. Refrigerator label regulations exist but are expressed as annual energy consumption, not watts. Air conditioners were still at the stakeholder-consultation stage. Lights, irons, washing machines, water motors, geysers, televisions and computers are not covered at all. Do not send anyone looking for a wattage table there; it does not exist.",
+
+  "_fanSourcing": {
+    "meps1Star": "under 80 W",
+    "meps5Star": "45 to 50 W, achieved with an AC inverter or DC motor",
+    "preStandardStock": "100 to 150 W for the average locally manufactured ceiling fan before the standard",
+    "neecaTarget": "60 to 70 W",
+    "_criticalPoint": "MEPS applies to fans SOLD, not fans already installed. It became mandatory in July 2023, so most fans hanging in Pakistani homes today are pre-standard stock at 100 to 150 W. Assuming every household has a compliant fan understates the biggest single lever in a non-AC home by 30 to 50 percent. This is why the form must ask which kind of fan they have rather than offering one 'ceiling fan' row.",
+    "_confidence": "MEDIUM-HIGH on the MEPS thresholds, which are notified. MEDIUM on the 100-150 W pre-standard range, which comes from reporting rather than from a test report.",
+    "_source": "NEECA Pakistan Energy Label regulations for electric fans; MEPS notified July 2023, label regulations 20 March 2024."
+  },
+
+  "_acDerivation": {
+    "formula": "inputWatts = (tons * 12000) / EER",
+    "_why": "One ton of cooling is 12,000 BTU/hr by definition, and EER is BTU/hr of cooling per watt of input. So input power falls straight out of the nameplate rather than needing a lookup table. This is more accurate than any typical-wattage figure because it is specific to the unit.",
+    "eerAssumedNonInverter": 9.5,
+    "eerAssumedInverter": 13.0,
+    "_inverterCaveat": "An inverter unit modulates rather than cycling on and off, so its AVERAGE draw over an hour is below its rated input, typically 60 to 75 percent once the room reaches temperature. The figures below apply a 0.7 factor to inverter units for that reason. A non-inverter compressor is either on at full draw or off, and the duty cycle is already inside typicalHoursPerDay, so no factor is applied there.",
+    "_override": "The nameplate on every split unit prints rated input power in watts, or amperes at 220 V. Ask the user for it if they can reach it. That single number beats everything on this page.",
+    "_confidence": "The formula is exact. The assumed EER values are typical-market figures and are the weak link. Treat outputs as ESTIMATED."
+  },
+
+  "_nameplatePlan": [
+    "Every remaining PLACEHOLDER is fixable in one afternoon without any database.",
+    "Read the rating plate on three real units of each and record model numbers in _source. Irons, geysers, water motors, washing machines and microwaves all print watts clearly.",
+    "Refrigerators print annual kWh on the energy label, not watts. Divide by 365 and by 24 to get an average continuous draw, then set typicalHoursPerDay to 24 and watts to that average. Do NOT use the compressor nameplate watts with a guessed run time; the label figure already integrates the duty cycle and is the better number.",
+    "Priority order: air conditioners, then fans, then refrigerator, then water motor and geyser. The rest barely move a domestic bill."
+  ],
+
+  "_dutyCycleNote": "watts is instantaneous draw. hoursPerDay for a compressor appliance is COMPRESSOR RUN TIME, not door-closed time. A refrigerator is plugged in 24 hours but its compressor runs perhaps 8. Getting this wrong is the most common error in appliance estimators.",
+
+  "appliances": [
+    { "id": "fan_ceiling_old", "label": "Ceiling fan, older type", "labelUr": "پرانا پنکھا", "watts": 120, "typicalHoursPerDay": 12, "season": "summer", "usageModel": "simultaneous", "_source": "SOURCED. Midpoint of the 100-150 W range reported for pre-standard locally manufactured ceiling fans.", "_note": "Most fans installed before mid-2023 are this. If the user does not know which kind they have, this is the safer assumption." },
+    { "id": "fan_ceiling_ac", "label": "Ceiling fan, star-rated", "labelUr": "اسٹار ریٹڈ پنکھا", "watts": 75, "typicalHoursPerDay": 12, "season": "summer", "usageModel": "simultaneous", "_source": "SOURCED. NEECA MEPS 1-star threshold is under 80 W." },
+    { "id": "fan_ceiling_dc", "label": "Ceiling fan, DC or inverter", "labelUr": "ڈی سی پنکھا", "watts": 48, "typicalHoursPerDay": 12, "season": "summer", "usageModel": "simultaneous", "_source": "SOURCED. NEECA MEPS 5-star band is 45 to 50 W with an AC inverter or DC motor." },
+
+    { "id": "ac_1ton", "label": "Air conditioner, 1 ton", "labelUr": "اے سی ۱ ٹن", "watts": 1263, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1 * 12000) / 9.5 EER." },
+    { "id": "ac_1ton_inverter", "label": "Air conditioner, 1 ton inverter", "labelUr": "انورٹر اے سی ۱ ٹن", "watts": 646, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1 * 12000) / 13.0 EER, times 0.7 modulation factor." },
+    { "id": "ac_1_5ton", "label": "Air conditioner, 1.5 ton", "labelUr": "اے سی ۱.۵ ٹن", "watts": 1895, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1.5 * 12000) / 9.5 EER." },
+    { "id": "ac_1_5ton_inverter", "label": "Air conditioner, 1.5 ton inverter", "labelUr": "انورٹر اے سی ۱.۵ ٹن", "watts": 969, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1.5 * 12000) / 13.0 EER, times 0.7 modulation factor." },
+    { "id": "ac_2ton", "label": "Air conditioner, 2 ton", "labelUr": "اے سی ۲ ٹن", "watts": 2526, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (2 * 12000) / 9.5 EER." },
+    { "id": "ac_2ton_inverter", "label": "Air conditioner, 2 ton inverter", "labelUr": "انورٹر اے سی ۲ ٹن", "watts": 1292, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (2 * 12000) / 13.0 EER, times 0.7 modulation factor." },
+
+    { "id": "cooler_air", "label": "Air cooler", "labelUr": "ایئر کولر", "watts": 200, "typicalHoursPerDay": 8, "season": "summer", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "fridge", "label": "Refrigerator", "labelUr": "فریج", "watts": 150, "typicalHoursPerDay": 9, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER", "_note": "hours = compressor run time, not 24. See _nameplatePlan for the better method using the energy label's annual kWh." },
+    { "id": "freezer", "label": "Deep freezer", "labelUr": "ڈیپ فریزر", "watts": 200, "typicalHoursPerDay": 10, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
+    { "id": "light_led", "label": "LED bulb or tube", "labelUr": "ایل ای ڈی", "watts": 12, "typicalHoursPerDay": 6, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
+    { "id": "light_tube", "label": "Old tube light", "labelUr": "ٹیوب لائٹ", "watts": 45, "typicalHoursPerDay": 6, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
+    { "id": "light_bulb", "label": "Filament bulb", "labelUr": "بلب", "watts": 60, "typicalHoursPerDay": 5, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
+    { "id": "tv", "label": "Television", "labelUr": "ٹی وی", "watts": 80, "typicalHoursPerDay": 5, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "iron", "label": "Iron", "labelUr": "استری", "watts": 1000, "typicalHoursPerDay": 0.5, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "washing_machine", "label": "Washing machine", "labelUr": "واشنگ مشین", "watts": 500, "typicalHoursPerDay": 0.7, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "water_motor", "label": "Water pump / motor", "labelUr": "موٹر", "watts": 750, "typicalHoursPerDay": 1, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "geyser_electric", "label": "Electric geyser", "labelUr": "الیکٹرک گیزر", "watts": 2000, "typicalHoursPerDay": 2, "season": "winter", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "microwave", "label": "Microwave", "labelUr": "مائیکروویو", "watts": 1200, "typicalHoursPerDay": 0.3, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "computer", "label": "Computer or laptop", "labelUr": "کمپیوٹر", "watts": 90, "typicalHoursPerDay": 4, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
+    { "id": "dispenser", "label": "Water dispenser", "labelUr": "واٹر ڈسپنسر", "watts": 100, "typicalHoursPerDay": 8, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" }
+  ],
+
+  "_upgrades": [
+    { "from": "fan_ceiling_old", "to": "fan_ceiling_dc", "costPkr": [6000, 12000], "label": "Replace an older ceiling fan with a DC fan", "_note": "For most non-AC households this is the single highest-value action in the whole tool. An older fan draws about 120 W against 48 W for a DC one, so a house running four of them for twelve hours a day saves roughly 100 units a month." },
+    { "from": "fan_ceiling_ac", "to": "fan_ceiling_dc", "costPkr": [6000, 12000], "label": "Replace a star-rated ceiling fan with a DC fan" },
+    { "from": "light_bulb", "to": "light_led", "costPkr": [200, 500], "label": "Replace a filament bulb with LED" },
+    { "from": "light_tube", "to": "light_led", "costPkr": [400, 900], "label": "Replace an old tube light with LED" },
+    { "from": "ac_1_5ton", "to": "ac_1_5ton_inverter", "costPkr": [120000, 220000], "label": "Replace a non-inverter AC with an inverter model" },
+    { "from": "ac_1ton", "to": "ac_1ton_inverter", "costPkr": [100000, 180000], "label": "Replace a non-inverter AC with an inverter model" },
+    { "from": "ac_2ton", "to": "ac_2ton_inverter", "costPkr": [150000, 260000], "label": "Replace a non-inverter AC with an inverter model" }
+  ]
+}

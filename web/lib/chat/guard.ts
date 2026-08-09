@@ -1,0 +1,566 @@
+/**
+ * Wattlas Bill Assistant - the numeric guard.
+ *
+ * THE MOST IMPORTANT FILE IN THE CHAT LAYER. Everything else is convenience.
+ *
+ * A system prompt saying "do not invent numbers" is a request, not a control.
+ * This product's whole credibility rests on every figure being traceable to a
+ * notified tariff, the household's own bill, or an engine calculation over the
+ * two. So a fabricated figure must be structurally unable to reach a user, not
+ * merely discouraged.
+ *
+ * The guard is a whitelist, not a blacklist. A figure is rejected unless it can
+ * be traced to something this turn actually produced. That means the guard is
+ * WRONG in the safe direction by construction: the failure mode is a template
+ * reply where a fluent one would have been fine, never a fluent reply carrying
+ * a number nobody computed.
+ *
+ * Arithmetic on whitelisted numbers deliberately does NOT pass. If the model
+ * multiplies a monthly figure by twelve it fails, and it should: there is a
+ * tool that returns annual figures, and the tool knows about the fixed charge
+ * and the months the slab changes. The model's twelve does not.
+ */
+
+/* -------------------------------------------------------------------------- */
+/* Types                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface AllowedNumbers {
+  /** Every number in this turn's tool results, walked recursively. */
+  readonly fromTools: readonly number[];
+  /** Every number the user has typed in this conversation. */
+  readonly fromUser: readonly number[];
+  /** Notified tariff rates, fixed charges, export credit. */
+  readonly fromConfig: readonly number[];
+  /**
+   * Figures read off a photo of the bill. Whitelisted so they can be QUOTED,
+   * but never comparable to an engine figure - see `bill_comparison` below.
+   */
+  readonly printed?: readonly number[];
+  /** Whether any solar tool ran this turn. Gates payback claims. */
+  readonly solarToolCalled?: boolean;
+  /** Whether the household has a TOU meter. Gates peak-hour advice. */
+  readonly hasTouMeter?: boolean;
+}
+
+export type RejectionCode =
+  | 'unwhitelisted_figure'
+  | 'bill_comparison'
+  | 'payback_without_tool'
+  | 'tou_without_meter'
+  | 'protected_lookback_duration';
+
+export interface GuardFigure {
+  readonly raw: string;
+  readonly value: number;
+  /** Normalised unit marker, or null when the number stood bare. */
+  readonly unit: string | null;
+  readonly index: number;
+}
+
+export interface GuardResult {
+  readonly ok: boolean;
+  readonly reasons: readonly RejectionCode[];
+  /** The figures that failed. Empty when `ok`. */
+  readonly offending: readonly GuardFigure[];
+  /** All figures found, whether they passed or not. For diagnostics. */
+  readonly figures: readonly GuardFigure[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Extraction                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Bare integers up to this pass without a unit marker.
+ *
+ * They carry ordinals, list counts, hours of the day and month numbers -
+ * "three things you could do", "at 7 in the evening". The same integer WITH a
+ * unit marker is a claim about money or energy and gets checked: "Rs 13" is a
+ * tariff assertion, "3 things" is not.
+ */
+const BARE_INT_MAX = 24;
+
+/**
+ * Bare four-digit integers in this range pass as calendar years.
+ *
+ * Beyond the spec, and necessary: net billing replaced net metering on
+ * 9 February 2026, and the canned answers say so. Without this rule the guard
+ * rejects its own copy for containing "2026". A year with a unit marker
+ * ("Rs 2026") is still checked.
+ */
+const YEAR_MIN = 1900;
+const YEAR_MAX = 2100;
+
+const UNIT_ALIASES: Record<string, string> = {
+  rs: 'pkr',
+  'rs.': 'pkr',
+  pkr: 'pkr',
+  rupee: 'pkr',
+  rupees: 'pkr',
+  '%': 'percent',
+  percent: 'percent',
+  unit: 'unit',
+  units: 'unit',
+  kwh: 'kwh',
+  kwp: 'kwp',
+  kw: 'kw',
+  year: 'year',
+  years: 'year',
+  yr: 'year',
+  yrs: 'year',
+  month: 'month',
+  months: 'month',
+};
+
+// Longer unit tokens come first in the alternation: `kWh` and `kWp` must win
+// over `kW`, or every kWh figure would be read as a kW one and matched against
+// the wrong half of the whitelist.
+const FIGURE_RE = new RegExp(
+  String.raw`(?:(Rs\.?|PKR|rupees?)\s*)?` +
+    String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)` +
+    String.raw`(?:\s*(%|percent|rupees?|units?|kWh|kWp|kW|years?|yrs?|months?)(?![a-z0-9]))?`,
+  'gi',
+);
+
+/** Range connectors across which a unit marker applies to both sides. */
+const RANGE_JOIN = /^\s*(?:to|and|or|-|–|—)\s*$/i;
+
+function normaliseUnit(token: string | undefined): string | null {
+  if (!token) return null;
+  return UNIT_ALIASES[token.toLowerCase()] ?? null;
+}
+
+/**
+ * Pull every numeric token out of a reply, with the unit marker beside it.
+ *
+ * Unit markers propagate across range connectors in both directions, so
+ * "7 to 9 years" checks BOTH ends and "Rs 4,400 to 5,200" checks both too.
+ * Stricter than reading each number alone, deliberately: a payback range whose
+ * lower bound escaped checking would be the most quotable number on the page.
+ */
+export function extractFigures(reply: string): GuardFigure[] {
+  const found: (GuardFigure & { end: number })[] = [];
+  for (const m of Array.from(reply.matchAll(FIGURE_RE))) {
+    const [whole, pre, num, post] = m;
+    if (!num) continue;
+    const value = Number(num.replace(/,/g, ''));
+    if (!Number.isFinite(value)) continue;
+    const index = (m.index ?? 0) + whole.indexOf(num);
+    found.push({
+      raw: num,
+      value,
+      unit: normaliseUnit(post) ?? normaliseUnit(pre),
+      index,
+      end: index + num.length + (post ? whole.length - whole.indexOf(num) - num.length : 0),
+    });
+  }
+
+  // Propagate units across range connectors, forwards then backwards.
+  for (let i = 0; i < found.length - 1; i++) {
+    const a = found[i];
+    const b = found[i + 1];
+    const between = reply.slice(a.end, b.index);
+    if (!RANGE_JOIN.test(between)) continue;
+    if (a.unit === null && b.unit !== null) found[i] = { ...a, unit: b.unit };
+    else if (b.unit === null && a.unit !== null) found[i + 1] = { ...b, unit: a.unit };
+  }
+
+  return found.map(({ raw, value, unit, index }) => ({ raw, value, unit, index }));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Matching                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** Round to `sig` significant figures. */
+function roundSig(v: number, sig: number): number {
+  if (v === 0) return 0;
+  const digits = Math.ceil(Math.log10(Math.abs(v)));
+  const factor = Math.pow(10, sig - digits);
+  return Math.round(v * factor) / factor;
+}
+
+function nearlyEqual(a: number, b: number): boolean {
+  return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+}
+
+/**
+ * Does `value` trace back to `whitelisted`?
+ *
+ * Three ways, in the order they matter:
+ *   - within half a percent, which covers rounding in the model's own copy;
+ *   - equal to the whitelisted value at 1, 2 or 3 significant figures, so
+ *     "about 4,400" passes against 4,448.10 and is the honest way to speak;
+ *   - exactly equal, the common case.
+ */
+export function matchesWhitelist(value: number, whitelist: readonly number[]): boolean {
+  for (const w of whitelist) {
+    if (nearlyEqual(value, w)) return true;
+    if (w !== 0 && Math.abs(value - w) <= 0.005 * Math.abs(w)) return true;
+    for (const sig of [1, 2, 3]) {
+      if (nearlyEqual(value, roundSig(w, sig))) return true;
+    }
+  }
+  return false;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Whitelist construction                                                      */
+/* -------------------------------------------------------------------------- */
+
+const NUM_IN_STRING = /-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?/g;
+
+/**
+ * Every number anywhere in a tool result, walked recursively.
+ *
+ * Numbers inside STRINGS count too. Engine output carries prose caveats -
+ * "about 90 units come back out for every 100 put in" - and a model quoting a
+ * caveat verbatim is doing exactly what we want. Excluding them would punish
+ * the safest possible behaviour.
+ */
+export function collectNumbers(value: unknown, into: number[] = []): number[] {
+  if (typeof value === 'number') {
+    if (Number.isFinite(value)) into.push(value);
+    return into;
+  }
+  if (typeof value === 'string') {
+    for (const m of Array.from(value.matchAll(NUM_IN_STRING))) {
+      const n = Number(m[0].replace(/,/g, ''));
+      if (Number.isFinite(n)) into.push(n);
+    }
+    return into;
+  }
+  if (Array.isArray(value)) {
+    for (const v of value) collectNumbers(v, into);
+    return into;
+  }
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value as Record<string, unknown>)) collectNumbers(v, into);
+  }
+  return into;
+}
+
+/** Numbers the user typed. Same extractor, so "Rs 8,970" is caught. */
+export function numbersInText(text: string): number[] {
+  return collectNumbers(text);
+}
+
+/**
+ * Expand a raw whitelist: any value in [0, 1] may also be spoken as a percent.
+ *
+ * A self-consumption ratio of 0.40 reaching the user as "40%" is the plain
+ * English the copy rules demand, and it must not trip the guard for being
+ * plain.
+ */
+export function withPercentForms(values: readonly number[]): number[] {
+  const out = [...values];
+  for (const v of values) {
+    if (v >= 0 && v <= 1) out.push(Math.round(v * 100));
+  }
+  return out;
+}
+
+export function buildAllowed(input: {
+  toolResults?: readonly unknown[];
+  userMessages?: readonly string[];
+  /**
+   * Figures the household gave us through the form or a photograph.
+   *
+   * Whitelisted on the same footing as numbers they typed into the chat,
+   * because that is exactly what they are: their own bill read back to them.
+   * The input method is not a property of the number.
+   */
+  contextNumbers?: readonly number[];
+  config?: readonly number[];
+  printed?: readonly number[];
+  solarToolCalled?: boolean;
+  hasTouMeter?: boolean;
+}): AllowedNumbers {
+  const fromTools: number[] = [];
+  for (const r of input.toolResults ?? []) collectNumbers(r, fromTools);
+  const fromUser: number[] = [];
+  for (const m of input.userMessages ?? []) fromUser.push(...numbersInText(m));
+  fromUser.push(...(input.contextNumbers ?? []));
+  return {
+    fromTools: withPercentForms(fromTools),
+    fromUser: withPercentForms(fromUser),
+    fromConfig: withPercentForms(input.config ?? []),
+    ...(input.printed ? { printed: input.printed } : {}),
+    ...(input.solarToolCalled !== undefined ? { solarToolCalled: input.solarToolCalled } : {}),
+    ...(input.hasTouMeter !== undefined ? { hasTouMeter: input.hasTouMeter } : {}),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Provenance                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export type FigureProvenance = 'measured' | 'derived' | 'estimated' | 'synthetic';
+
+/** Numbers grouped by where they came from, for the chips in the transcript. */
+export interface ProvenanceBuckets {
+  readonly measured: readonly number[];
+  readonly derived: readonly number[];
+  readonly estimated: readonly number[];
+  readonly synthetic: readonly number[];
+}
+
+/**
+ * Attach a provenance label to every figure in a reply.
+ *
+ * The form puts a chip on every number it prints, and a chat reply has to earn
+ * the same treatment or the chat becomes the place where the rule quietly
+ * lapses. Order is deliberate: `measured` wins ties, because a figure the
+ * household read off their own bill is the strongest claim available and a
+ * coincidence with a modelled value should not downgrade it.
+ */
+export function labelFigures(
+  figures: readonly GuardFigure[],
+  buckets: ProvenanceBuckets,
+): readonly { figure: GuardFigure; provenance: FigureProvenance }[] {
+  const order: FigureProvenance[] = ['measured', 'derived', 'estimated', 'synthetic'];
+  const out: { figure: GuardFigure; provenance: FigureProvenance }[] = [];
+  for (const f of figures) {
+    for (const p of order) {
+      if (matchesWhitelist(f.value, buckets[p])) {
+        out.push({ figure: f, provenance: p });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Structural rules                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Phrasings that put an engine figure and a printed figure in a comparison.
+ *
+ * This is the legal exposure the whole product was designed around, and the
+ * bill photo is what created it. Until a photo existed the engine could not
+ * verify a bill, because it has no tax layer and therefore no comparable
+ * number. Once the model can SEE the printed energy charge, "is my bill
+ * correct?" becomes answerable-looking, and a model will be strongly drawn to
+ * answer it. It must not, in any phrasing.
+ */
+const COMPARISON_PHRASES: readonly RegExp[] = [
+  /\b(over ?charg|under ?charg|overbill|excess billing)/i,
+  // Scoped to an AMOUNT rather than to the bill in general. Saying where a
+  // field is printed - "your sanctioned load is on the bill as SAN LOAD" - is
+  // help, not a comparison, and a rule that cannot tell the two apart makes the
+  // assistant unable to explain its own inputs.
+  /\b(your|the) bill (says|shows|states|lists)\b[^.]{0,40}?(\d|rs\.?\s|pkr|amount|total|charge)/i,
+  /\bwhat (your|the) bill should have (been|cost)/i,
+  /\bshould have been (charged|billed|paid)/i,
+  /\b(bill|charge|amount) is (too high|too low|wrong|incorrect|inflated|correct|right|accurate)/i,
+  /\b(more|less|higher|lower) than (you|they) should\b/i,
+  /\b(does not|doesn't|does'nt|dont|don't) match (your|the) bill/i,
+  /\b(matches|tallies with|agrees with) (your|the) bill/i,
+  /\bcompared? (to|with|against) (your|the) (bill|printed|billed)/i,
+  /\bdifference between (my|your|the) bill and\b/i,
+  /\bthey (charged|billed) you (too much|more)/i,
+  // "The printed figure is X and ours is Y" makes the comparison without a
+  // single verdict word. Naming the printed figure at all, in a reply that also
+  // carries engine output, is the move to refuse.
+  /\b(the )?printed (figure|amount|charge|total|energy charge|number)/i,
+];
+
+/**
+ * A sentence that declines rather than asserts.
+ *
+ * Without this the guard rejects its own refusals. "I cannot tell you whether
+ * they overcharged you" contains the forbidden claim precisely in order to
+ * refuse it, and discarding that reply would leave the model unable to say the
+ * one thing it is required to say.
+ *
+ * The exemption is narrow on purpose: it applies only to a sentence carrying no
+ * figures at all. "I cannot be certain, but your bill of 15,340 is too high" is
+ * still rejected, because a refusal with a number in it is not a refusal.
+ */
+const REFUSAL_MARKERS =
+  /\b(cannot|can ?not|can't|cant|do not|don't|dont|does not|doesn't|will not|won't|wont|never|unable|not able|no way to|not something|refuse|we do ?n.t)\b/i;
+
+/** Claims about payback that require a solar tool to have run. */
+const PAYBACK_PHRASES = /\b(pays? (for itself|back)|paid back|payback|break ?even|recoup)/i;
+
+/** Time-of-use advice, which is meaningless without a TOU meter. */
+const TOU_PHRASES =
+  /\b(peak hours?|off[- ]peak|time of use|time-of-use|tou meter|shift(ing)? (your )?(load|usage)|run (it|them|the) (at night|after \d))/i;
+
+/**
+ * Any claim about HOW LONG protected status is lost.
+ *
+ * `lookbackMonths` is null in the tariff file, flagged UNRESOLVED, and the
+ * notified documents do not settle it. Sources give both "that cycle only" and
+ * "six months". This field decides the size of the headline warning the product
+ * shows, so a model guessing at it is worse than saying nothing.
+ */
+const DURATION = String.raw`(\d+|one|two|three|six|twelve)\s*(months?|billing cycles?|cycles?)`;
+const LOOKBACK_PHRASES = new RegExp(
+  // Anchored on protected status, in either order, within one clause.
+  //
+  // An earlier version matched "for ... N months" anywhere, which caught
+  // "pays for itself in 5 to 10 months" - the single most common sentence the
+  // tool produces. A rule that fires on the product's main output is not a
+  // safety control, it is an outage.
+  String.raw`\bprotect(ed|ion)?\b[^.]{0,60}?\b${DURATION}\b` +
+    '|' +
+    String.raw`\b${DURATION}\b[^.]{0,60}?\bprotect(ed|ion)?\b`,
+  'i',
+);
+
+/* -------------------------------------------------------------------------- */
+/* The guard                                                                   */
+/* -------------------------------------------------------------------------- */
+
+let checked = 0;
+let rejected = 0;
+const rejections: {
+  at: number;
+  reasons: RejectionCode[];
+  offending: string[];
+  reply: string;
+}[] = [];
+
+export function guardStats(): {
+  checked: number;
+  rejected: number;
+  rate: number;
+  recent: readonly { at: number; reasons: RejectionCode[]; offending: string[]; reply: string }[];
+} {
+  return {
+    checked,
+    rejected,
+    rate: checked === 0 ? 0 : rejected / checked,
+    recent: rejections.slice(-20),
+  };
+}
+
+export function resetGuardStats(): void {
+  checked = 0;
+  rejected = 0;
+  rejections.length = 0;
+}
+
+/** Split on sentence boundaries, keeping offsets, for the comparison rule. */
+function sentences(reply: string): { text: string; start: number }[] {
+  const out: { text: string; start: number }[] = [];
+  let start = 0;
+  const re = /[.!?\n]+/g;
+  for (const m of Array.from(reply.matchAll(re))) {
+    const end = (m.index ?? 0) + m[0].length;
+    out.push({ text: reply.slice(start, end), start });
+    start = end;
+  }
+  if (start < reply.length) out.push({ text: reply.slice(start), start });
+  return out;
+}
+
+export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult {
+  checked++;
+  const figures = extractFigures(reply);
+  const whitelist = [...allowed.fromTools, ...allowed.fromUser, ...allowed.fromConfig];
+  const printed = allowed.printed ?? [];
+  const reasons: RejectionCode[] = [];
+  const offending: GuardFigure[] = [];
+
+  /* --- numeric whitelist ------------------------------------------------- */
+  for (const f of figures) {
+    if (f.unit === null) {
+      if (Number.isInteger(f.value) && f.value >= 0 && f.value <= BARE_INT_MAX) continue;
+      if (Number.isInteger(f.value) && f.value >= YEAR_MIN && f.value <= YEAR_MAX) continue;
+    }
+    if (matchesWhitelist(f.value, whitelist)) continue;
+    if (printed.length && matchesWhitelist(f.value, printed)) continue;
+    offending.push(f);
+  }
+  if (offending.length) reasons.push('unwhitelisted_figure');
+
+  /* --- bill comparison --------------------------------------------------- */
+  // Two independent triggers. The lexical one catches "did they overcharge me"
+  // regardless of whether numbers appear; the structural one catches a reply
+  // that sets an engine figure beside a printed one and lets the reader draw
+  // the conclusion, which is the same claim made by juxtaposition.
+  const sents = sentences(reply);
+  const figuresIn = (s: { text: string; start: number }) =>
+    figures.filter((f) => f.index >= s.start && f.index < s.start + s.text.length);
+  /** A sentence asserts a comparison unless it is declining to make one. */
+  const asserts = (s: { text: string; start: number }) =>
+    !(REFUSAL_MARKERS.test(s.text) && figuresIn(s).length === 0);
+
+  let comparison = sents.some(
+    (s) => COMPARISON_PHRASES.some((re) => re.test(s.text)) && asserts(s),
+  );
+  if (!comparison && printed.length) {
+    const engineNumbers = [...allowed.fromTools, ...allowed.fromConfig];
+    for (const s of sents) {
+      const inSentence = figuresIn(s);
+      // A figure that traces ONLY to the photo - the tax-inclusive total, say -
+      // is the one the engine can never produce, and setting it beside an
+      // engine figure is the comparison however politely it is worded.
+      //
+      // The exclusivity matters in both directions. Requiring the engine figure
+      // to be non-printed would miss the most dangerous sentence of all, since
+      // the printed energy charge and the computed one are near-identical by
+      // design. Requiring nothing would flag a reply that merely quotes two of
+      // the household's own inputs back at it.
+      const printedOnly = inSentence.filter(
+        (f) => matchesWhitelist(f.value, printed) && !matchesWhitelist(f.value, engineNumbers),
+      );
+      const engineFig = inSentence.filter((f) => matchesWhitelist(f.value, engineNumbers));
+      const paired = printedOnly.some((p) => engineFig.some((t) => t.index !== p.index));
+      if (paired) {
+        comparison = true;
+        offending.push(...inSentence);
+        break;
+      }
+    }
+  }
+  if (comparison) reasons.push('bill_comparison');
+
+  /* --- payback without a solar tool -------------------------------------- */
+  // The hazard is a payback NUMBER, not the word. "We never quote a single
+  // payback figure, only a range" is the policy being stated correctly, and it
+  // carries no duration, so it passes.
+  if (
+    !allowed.solarToolCalled &&
+    sents.some(
+      (s) =>
+        PAYBACK_PHRASES.test(s.text) &&
+        figuresIn(s).some((f) => f.unit === 'year' || f.unit === 'month'),
+    )
+  ) {
+    reasons.push('payback_without_tool');
+  }
+
+  /* --- time-of-use without a meter --------------------------------------- */
+  if (
+    allowed.hasTouMeter === false &&
+    sents.some((s) => TOU_PHRASES.test(s.text) && asserts(s))
+  ) {
+    reasons.push('tou_without_meter');
+  }
+
+  /* --- protected-status duration ----------------------------------------- */
+  if (LOOKBACK_PHRASES.test(reply)) reasons.push('protected_lookback_duration');
+
+  const ok = reasons.length === 0;
+  if (!ok) {
+    rejected++;
+    rejections.push({
+      at: Date.now(),
+      reasons,
+      offending: offending.map((f) => `${f.raw}${f.unit ? ' ' + f.unit : ''}`),
+      // Kept for review. The rejection rate is the signal that matters: above
+      // about 5 percent means the system prompt is under-constrained, not that
+      // the guard is too strict.
+      reply: reply.slice(0, 500),
+    });
+    if (rejections.length > 50) rejections.splice(0, rejections.length - 50);
+  }
+
+  return { ok, reasons, offending, figures };
+}
