@@ -76,7 +76,7 @@ function ProvinceTable({
   const beforeMap = Object.fromEntries(before.map((r) => [r.province, r]));
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-line">
+    <div className="overflow-x-auto rounded-md border border-line">
       <table className="w-full text-left text-xs">
         <thead className="border-b border-line bg-elevated/60">
           <tr>
@@ -170,7 +170,7 @@ function SimpleProvinceTable({
   const beforeMap = Object.fromEntries(before.map((r) => [r.province, r]));
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-line">
+    <div className="overflow-x-auto rounded-md border border-line">
       <table className="w-full text-left text-xs">
         <thead className="border-b border-line bg-elevated/60">
           <tr>
@@ -258,7 +258,7 @@ export function ScenarioResults({
 
       {/* Error state */}
       {error && (
-        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3">
+        <div className="rounded-md border border-danger/30 bg-danger/5 px-4 py-3">
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={2} />
             <div>
@@ -314,7 +314,7 @@ export function ScenarioResults({
           </div>
 
           {/* Narrative — verbatim from engine */}
-          <div className="rounded-xl border border-line bg-elevated/60 px-4 py-3">
+          <div className="rounded-md border border-line bg-elevated/60 px-4 py-3">
             <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
               <Info className="h-3.5 w-3.5" />
               What this means
@@ -327,7 +327,7 @@ export function ScenarioResults({
 
           {/* Temperature label — verbatim, only if present */}
           {result.temp_label && (
-            <div className="rounded-xl border border-warn/25 bg-warn/5 px-4 py-3">
+            <div className="rounded-md border border-warn/25 bg-warn/5 px-4 py-3">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-warn">
                 Temperature effect
               </p>
@@ -391,7 +391,7 @@ function BatteryPanel({ b }: { b: BatteryBlock }) {
   return (
     <div className="space-y-3">
       {/* context: grid-scale storage does not exist yet */}
-      <div className="rounded-xl border border-ok/40 bg-ok/[0.06] px-4 py-3">
+      <div className="rounded-md border border-ok/40 bg-ok/[0.06] px-4 py-3">
         <p className="text-xs font-semibold text-ok">
           Pakistan currently has no utility-scale grid storage
         </p>
@@ -403,7 +403,7 @@ function BatteryPanel({ b }: { b: BatteryBlock }) {
         </p>
       </div>
       {/* solar contrast — the thesis in one row */}
-      <div className="rounded-xl border border-amber/30 bg-amber/5 px-4 py-3">
+      <div className="rounded-md border border-amber/30 bg-amber/5 px-4 py-3">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-amber">
           Same MW, same hour: battery vs solar
         </p>
@@ -429,7 +429,7 @@ function BatteryPanel({ b }: { b: BatteryBlock }) {
       </div>
 
       {/* evening shortfall curve, before vs after */}
-      <div className="rounded-xl border border-line bg-elevated/60 px-4 py-3">
+      <div className="rounded-md border border-line bg-elevated/60 px-4 py-3">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
           Evening shortfall · {b.window}
         </p>
@@ -594,7 +594,7 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
   const batteryWouldCut = cap != null ? Math.min(cap, uB) : null;
 
   return (
-    <div className="rounded-xl border border-line bg-panel p-4">
+    <div className="rounded-md border border-line bg-panel p-4">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
         Evening shortfall at the 23:00 peak
       </p>
@@ -676,7 +676,7 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
   if (rows.length === 0) return null;
   const scale = Math.max(...rows.map((r) => Math.max(r.before, r.after)), 1);
   return (
-    <div className="rounded-xl border border-line bg-panel p-4">
+    <div className="rounded-md border border-line bg-panel p-4">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
         By distribution company · unserved MW
       </p>
@@ -749,7 +749,7 @@ function DistrictImpact({ res }: { res: ScenarioResponse }) {
   if (benefit.length === 0 && still.length === 0) return null;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="rounded-xl border border-line bg-panel p-4">
+      <div className="rounded-md border border-line bg-panel p-4">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-ok">
           Districts that benefit most
         </p>
@@ -776,7 +776,7 @@ function DistrictImpact({ res }: { res: ScenarioResponse }) {
           </p>
         )}
       </div>
-      <div className="rounded-xl border border-line bg-panel p-4">
+      <div className="rounded-md border border-line bg-panel p-4">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-danger">
           Still in shortfall after this change
         </p>

@@ -18,23 +18,40 @@ const config: Config = {
           // fixed `dark` shade backs the primary button (white text legible in both).
           DEFAULT: "rgb(var(--amber) / <alpha-value>)",
           bright: "#FB923C", // brighter coral — small graphics / glows
-          light: "#FDBA74", // soft coral — text on dark surfaces (both themes)
-          dark: "#C2410C", // primary-button background (fixed, both themes)
+          // These three used to be fixed hexes, and between them they carried
+          // the most prominent orange on the site: every primary button, the
+          // nav's active item and every page eyebrow. They now flip with the
+          // theme like DEFAULT does, so dark mode goes neutral without editing
+          // any of the ~60 places that use them.
+          light: "rgb(var(--accent-soft) / <alpha-value>)",
+          dark: "rgb(var(--accent-strong) / <alpha-value>)",
+          on: "rgb(var(--accent-on) / <alpha-value>)", // text ON an accent fill
         },
         // Category accents — one per feature/label, a sunset gradient spread.
         // (Keys kept as-is to avoid renaming usages.)
+        // Six distinguishable category accents for the home-page capability
+        // tiles. Light mode keeps the sunset spread; dark mode swaps to a cool
+        // one, because three of the six were orange and they were a large part
+        // of "everything is orange in dark mode". They stay six DIFFERENT hues
+        // either way — flattening them to grey would make the tiles unreadable.
         cat: {
-          blue: "#F97316", // orange
-          teal: "#EC4899", // pink
-          violet: "#A855F7", // violet
-          green: "#F59E0B", // gold
-          gold: "#EA580C", // burnt orange
-          rose: "#F43F5E", // rose
+          blue: "rgb(var(--cat-blue) / <alpha-value>)",
+          teal: "rgb(var(--cat-teal) / <alpha-value>)",
+          violet: "rgb(var(--cat-violet) / <alpha-value>)",
+          green: "rgb(var(--cat-green) / <alpha-value>)",
+          gold: "rgb(var(--cat-gold) / <alpha-value>)",
+          rose: "rgb(var(--cat-rose) / <alpha-value>)",
         },
         // Theme surfaces + text — driven by CSS vars (see globals.css :root/.dark)
         // so a single class swap re-themes the whole site. Alpha preserved via
         // the rgb(var(--x) / <alpha-value>) pattern.
         ink: "rgb(var(--ink) / <alpha-value>)", // nav, hero, dark bands
+        // CAUTION: this collides with Tailwind's `text-base` FONT-SIZE utility.
+        // Unprefixed it is harmless (colour utilities emit in key order, so
+        // `text-muted` lands after `text-base` and wins), but a responsive
+        // variant like `sm:text-base` is emitted later than every plain
+        // utility and will hijack `color`, painting text the page background.
+        // Use an explicit size (`sm:text-[0.9375rem]`) instead.
         base: "rgb(var(--base) / <alpha-value>)", // page background
         panel: "rgb(var(--panel) / <alpha-value>)", // cards / surfaces
         elevated: "rgb(var(--elevated) / <alpha-value>)", // raised / inputs / hovers
@@ -61,14 +78,16 @@ const config: Config = {
         content: "1560px",
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(249,115,22,0.22), 0 8px 26px -8px rgba(249,115,22,0.40)",
+        // Token-driven so it cannot reintroduce orange on a dark page. Nothing
+        // uses this after the explore rewrite; kept for the ring alone.
+        glow: "0 0 0 1px rgb(var(--amber) / 0.22), 0 8px 26px -8px rgb(var(--amber) / 0.30)",
         panel: "0 1px 2px rgba(15,23,41,0.04), 0 12px 30px -18px rgba(15,23,41,0.16)",
       },
       backgroundImage: {
         "grid-lines":
           "linear-gradient(rgba(15,23,41,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,41,0.04) 1px, transparent 1px)",
         "radial-brand":
-          "radial-gradient(60% 60% at 50% 0%, rgba(249,115,22,0.14) 0%, rgba(249,115,22,0) 70%)",
+          "radial-gradient(60% 60% at 50% 0%, rgb(var(--bloom-a) / 0.14) 0%, rgb(var(--bloom-a) / 0) 70%)",
       },
       backgroundSize: {
         grid: "48px 48px",

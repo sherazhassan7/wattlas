@@ -10,7 +10,6 @@ import {
   PowerOff,
   TrendingUp,
   Layers,
-  Lock,
   X,
   Loader2,
   ChevronRight,
@@ -78,19 +77,93 @@ const LAYERS = [
 
 // Tools wired to the engine. line stays disabled — the engine cannot model
 // line additions (no AC power-flow).
+/* THE COLOUR IS THE MAP'S, NOT A DECORATION.
+   Each tool is tinted with the colour that thing already has on the map: solar
+   plants are #E8A13C there, wind #2E9E8B, demand stations #4A7AA5. So picking
+   "Solar farm" tells you what to look for once the run comes back, and the
+   toolkit doubles as a legend. Battery has no map colour of its own (nothing
+   stores anything today), so it borrows the violet the planned-lines layer
+   uses; closing a plant takes the red that already means "short" everywhere
+   else on this page. */
 const SCENARIO_TOOLS = [
-  { id: "solar",   label: "Add a solar farm",     icon: Sun,            live: true  },
-  { id: "wind",    label: "Add a wind farm",      icon: Wind,           live: true  },
-  { id: "battery", label: "Add battery storage",  icon: BatteryCharging, live: true  },
-    { id: "retire",  label: "Close a power plant",  icon: PowerOff,      live: true  },
-  { id: "demand",  label: "Add electricity demand", icon: TrendingUp,  live: true  },
+  {
+    id: "solar",
+    short: "Solar farm",
+    label: "Add a solar farm",
+    desc: "Put new capacity anywhere and see what it displaces.",
+    icon: Sun,
+    color: "#E8A13C",
+  },
+  {
+    id: "wind",
+    short: "Wind farm",
+    label: "Add a wind farm",
+    desc: "Same, on a wind profile rather than a solar one.",
+    icon: Wind,
+    color: "#2E9E8B",
+  },
+  {
+    id: "battery",
+    short: "Battery",
+    label: "Add battery storage",
+    desc: "Move surplus out of the afternoon and into the evening.",
+    icon: BatteryCharging,
+    color: "#8A4FA8",
+  },
+  {
+    id: "retire",
+    short: "Close a plant",
+    label: "Close a power plant",
+    desc: "Take one offline and find out what picks up the slack.",
+    icon: PowerOff,
+    color: "#B23A2E",
+  },
+  {
+    id: "demand",
+    short: "More demand",
+    label: "Add electricity demand",
+    desc: "Push load up and see where the network starts to strain.",
+    icon: TrendingUp,
+    color: "#4A7AA5",
+  },
 ] as const;
 
-const KPIS = [
-  { value: "48,316", unit: "MW", label: "Total power capacity", note: "measured", tip: "Combined maximum output of every plant in the model." },
-  { value: "99.5",   unit: "%",  label: "Main grid mapped",     note: "measured", tip: "Share of the national high-voltage backbone captured in the model (NTDC GIS)." },
-  { value: "3,887",  unit: "",   label: "Connection points",    note: "measured", tip: "Substations / network buses represented in the model." },
-  { value: "2.85",   unit: "%",  label: "Demand-forecast error", note: "held-out test (MAPE)", tip: "Average error of the demand forecaster on three months it never trained on (Sep–Nov 2024, recomputed). On the 50 highest-demand hours it is 1.31%." },
+/* Each figure carries its own basis line, so the two kinds of claim stay
+   distinguishable without needing a special layout to say so. The first three
+   are counts of what is in the model — either right or wrong. The fourth is a
+   result: how the forecaster did on months it never saw. "2.85%" means nothing
+   without that, which is why the basis sits under it rather than in a tooltip. */
+const STATS = [
+  {
+    value: "48,316",
+    unit: "MW",
+    label: "Total power capacity",
+    basis: "Measured",
+    tip: "Combined maximum output of every plant in the model.",
+  },
+  {
+    value: "99.5",
+    unit: "%",
+    label: "Main grid mapped",
+    basis: "Measured",
+    tip: "Share of the national high-voltage backbone captured in the model (NTDC GIS).",
+  },
+  {
+    value: "3,887",
+    unit: "",
+    label: "Connection points",
+    basis: "Measured",
+    tip: "Substations / network buses represented in the model.",
+  },
+  {
+    value: "2.85",
+    unit: "%",
+    label: "Demand-forecast error",
+    // Short enough to sit on one line in a four-across row. The months are in
+    // the tooltip, which is where the rest of the caveat already lives.
+    basis: "Held-out test",
+    tip: "Average error of the demand forecaster on three months it never trained on (Sep–Nov 2024, recomputed). On the 50 highest-demand hours it is 1.31%.",
+  },
 ];
 
 /* ── component ───────────────────────────────────────────────────────────── */
@@ -114,6 +187,9 @@ export function ExploreConsole() {
 
   // Scenario state
   const [activeTool, setActiveTool]   = useState<ToolId | null>(null);
+  // Which chip the pointer/keyboard is on, so the explainer line below the
+  // chips can describe it without committing to it.
+  const [hintTool, setHintTool]       = useState<string | null>(null);
   const [loading, setLoading]         = useState(false);
   const [result, setResult]           = useState<ScenarioResponse | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
@@ -244,36 +320,81 @@ export function ExploreConsole() {
 
   return (
     <>
-    <div className="mx-auto w-full max-w-[1760px] px-4 py-6 sm:px-6 lg:px-8">
-      {/* ── Console header ──────────────────────────────────────────────── */}
-      {/* Kept short on phones: every pixel here pushes the map further down the
-          screen, and the map is what the page is for. */}
-      <div className="relative isolate mb-3 overflow-hidden rounded-2xl border border-white/10 bg-ink px-4 py-3.5 sm:mb-5 sm:px-7 sm:py-5">
-        <div aria-hidden="true" className="bg-contour-light pointer-events-none absolute inset-0 opacity-[0.05]" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{ background: "radial-gradient(60% 140% at 0% 0%, rgba(249,115,22,0.16), transparent 60%)" }}
-        />
-        <div className="relative flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <span className="font-sans text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
-              Interactive map
-            </span>
-            <h1 className="mt-0.5 font-display text-xl font-bold tracking-tight text-white sm:mt-1 sm:text-3xl">
-              Grid explorer
-            </h1>
-            <p className="mt-2 hidden max-w-xl text-sm leading-relaxed text-white/70 sm:block">
-              See what powers Pakistan on one map, then try a change and watch
-              what it does to supply from the provinces down to the districts.
-            </p>
-          </div>
-          <span className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-sans text-[10px] font-semibold uppercase tracking-wider text-white/75 sm:inline-flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-            Built from open + permissioned NTDC grid data
-          </span>
+    {/* overflow-x-clip, not -hidden: clip does not create a scroll container,
+        so sticky descendants keep working. It stops the decorative InfoTip
+        bubbles (absolutely positioned, laid out even when transparent) from
+        widening the document on a phone. */}
+    {/* accent-neutral: steel accent text in dark, so the console's chrome does
+        not compete with the map's own warm palette. See globals.css. */}
+    <div className="accent-neutral mx-auto w-full max-w-[1760px] overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
+      {/* ── Page heading ────────────────────────────────────────────────
+          Deliberately NOT a card. This was a bg-ink slab with a border, a
+          contour texture and an orange radial glow on it — which in light mode
+          read as a banner and in dark mode as a barely-visible rectangle with a
+          glow, since bg-ink is fixed in both themes. Plain content on the page
+          background has nothing to look bolted-on.
+
+          The copy says what you can DO here. "Interactive map / Grid explorer"
+          named the page rather than the job.
+
+          Still short on phones: every pixel here pushes the map down, and the
+          map is what the page is for. */}
+      {/* Two columns from `lg` up. The right one used to sit under the map as a
+          full-width strip, which left this whole band empty and made the model's
+          credentials read as a footnote. Beside the title they read as what they
+          are: what you are about to look at, and how well it is known. */}
+      <header className="mb-4 flex flex-col gap-4 sm:mb-6 lg:flex-row lg:items-stretch lg:justify-between lg:gap-8">
+        <div>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-fg sm:text-[2rem] sm:leading-[1.15]">
+          Grid Explorer
+        </h1>
+        {/* The colour here is the MAP's fuel palette, not a UI accent: the three
+            words that name a thing you can see on the map are painted the same
+            colour that thing is drawn in. That is the only kind of colour this
+            page can afford — see the accent-neutral note above. */}
+        {/* NOT `sm:text-base`. There is a `base` COLOUR token as well as the
+            font-size utility of the same name, and a responsive variant is
+            emitted after the plain utilities, so `sm:text-base` wins the
+            cascade and silently paints the text `--base` — invisible against
+            the page. Explicit size instead. */}
+        <p className="mt-2 max-w-md text-sm leading-relaxed text-muted sm:text-[0.9375rem]">
+          Pakistan&apos;s power grid on one map. Add{" "}
+          <span className="font-semibold" style={{ color: "#E8A13C" }}>solar</span>,{" "}
+          <span className="font-semibold" style={{ color: "#2E9E8B" }}>wind</span> or{" "}
+          <span className="font-semibold" style={{ color: "#8A4FA8" }}>storage</span>, or{" "}
+          <span className="font-semibold" style={{ color: "#B23A2E" }}>close a plant</span>, and see
+          what it does to supply.
+        </p>
+        <p className="mt-2 max-w-md text-xs leading-relaxed text-faint">
+            Plants and transmission lines from NTDC, used with permission. Everything else is open
+            data.
+          </p>
         </div>
-      </div>
+
+        {/* Hairlines come from a 1px GRID GAP showing the container colour
+            through, not from per-cell borders. Borders were the bug: the rules
+            between the first three ran only as tall as their row while the one
+            before the fourth ran the full height, so some figures looked fully
+            divided and others half. A gap cannot do that — every cell is the
+            same box, and it stays uniform when the grid rewraps. */}
+        <div className="overflow-hidden rounded-md border border-line bg-line lg:min-w-0 lg:flex-1">
+          <dl className="grid h-full grid-cols-2 gap-px lg:grid-cols-4">
+            {STATS.map((k) => (
+              <div key={k.label} className="flex flex-col justify-center bg-panel px-4 py-3">
+                <dd className="flex items-baseline gap-1">
+                  <span className="num text-2xl font-bold text-fg sm:text-3xl">{k.value}</span>
+                  {k.unit && <span className="text-sm font-semibold text-muted">{k.unit}</span>}
+                </dd>
+                <dt className="mt-1 flex items-center gap-1 text-[0.8125rem] text-muted">
+                  {k.label}
+                  <InfoTip text={k.tip} />
+                </dt>
+                <p className="mt-0.5 text-[10px] uppercase tracking-wider text-faint">{k.basis}</p>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </header>
 
       <div className="grid gap-5 lg:grid-cols-[300px_1fr] lg:gap-6 xl:grid-cols-[320px_1fr]">
         {/* ── Left: scenario toolkit (flagship — keep above the fold), then
@@ -299,54 +420,60 @@ export function ExploreConsole() {
               </div>
             </div>
 
-            <ul className="mt-3 grid grid-cols-2 gap-2">
+            {/* Chips, not rows or boxes. A vertical list with a sentence under
+                every item put five descriptions on screen at once, which is a
+                wall of grey text for something you read one line of. These sit
+                on one or two lines, carry the tool's map colour, and the
+                explainer underneath belongs to whichever chip you are pointing
+                at — so you get the same information, one line at a time. */}
+            <div className="mt-3 flex flex-wrap gap-1.5">
               {SCENARIO_TOOLS.map((t) => {
-                const isActive   = activeTool === t.id;
-                const isDisabled = !t.live;
+                const isActive = activeTool === t.id;
                 return (
-                  <li key={t.id}>
-                    <button
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() =>
-                        t.live && handleToolClick(t.id as ToolId)
-                      }
-                      aria-pressed={isActive}
-                      title={
-                        isDisabled
-                          ? "Adding new power lines isn't supported yet"
-                          : undefined
-                      }
-                      className={`flex w-full flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors ${
-                        isDisabled
-                          ? "cursor-not-allowed border-line bg-elevated opacity-50"
-                          : isActive
-                          ? "border-amber/60 bg-amber/10 text-fg shadow-glow"
-                          : "border-line bg-elevated text-muted hover:border-amber/40 hover:bg-amber/5 hover:text-fg cursor-pointer"
-                      }`}
-                    >
-                      <t.icon
-                        className={`h-4 w-4 ${isDisabled ? "text-muted" : "text-amber"}`}
-                        strokeWidth={1.75}
-                      />
-                      <span className="text-xs leading-tight">
-                        {t.label}
-                        {isDisabled && (
-                          <span className="ml-1 text-[9px] text-faint">
-                            <Lock className="inline h-2.5 w-2.5" />
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleToolClick(t.id as ToolId)}
+                    onMouseEnter={() => setHintTool(t.id)}
+                    onMouseLeave={() => setHintTool(null)}
+                    onFocus={() => setHintTool(t.id)}
+                    onBlur={() => setHintTool(null)}
+                    aria-pressed={isActive}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border px-2 py-1.5 text-[11px] font-semibold transition-colors"
+                    style={
+                      isActive
+                        ? {
+                            borderColor: t.color,
+                            backgroundColor: `${t.color}22`,
+                            color: "rgb(var(--fg))",
+                          }
+                        : {
+                            borderColor: "rgb(var(--line))",
+                            color: "rgb(var(--muted))",
+                          }
+                    }
+                  >
+                    <t.icon className="h-3.5 w-3.5" strokeWidth={2} style={{ color: t.color }} />
+                    {t.short}
+                  </button>
                 );
               })}
-            </ul>
+            </div>
+
+            {/* One line, and it changes with the pointer. Reserves its own
+                height so the chips never jump when the text swaps. */}
+            <p className="mt-2 min-h-[2.25rem] text-[11px] leading-snug text-faint">
+              {(() => {
+                const t = SCENARIO_TOOLS.find((x) => x.id === (hintTool ?? activeTool));
+                return t ? t.desc : "Pick one. Nothing here changes the real grid.";
+              })()}
+            </p>
 
             {/* Inline form — appears when a tool is active */}
             {activeTool && (
               <ScenarioForm
                 tool={activeTool}
+                color={SCENARIO_TOOLS.find((t) => t.id === activeTool)?.color ?? "#4A7AA5"}
                 onSubmit={handleScenarioSubmit}
                 loading={loading}
               />
@@ -609,7 +736,7 @@ export function ExploreConsole() {
             {/* Clean hairline edge on the map — no tinted vignette. */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[6] rounded-xl ring-1 ring-inset ring-line"
+              className="pointer-events-none absolute inset-0 z-[6] rounded-md ring-1 ring-inset ring-line"
             />
             {/* Decorative coordinate readout. Hidden on phones, where it would
                 sit under the view switcher. */}
@@ -623,7 +750,7 @@ export function ExploreConsole() {
                 asset is clicked, ✕ or Esc closes it. Slim card over the map
                 (the old permanent right column is gone; map keeps the space). */}
             {selected && (
-              <div className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(300px,calc(100%-1.5rem))] overflow-y-auto rounded-xl border border-line bg-panel/95 p-4 shadow-panel backdrop-blur-sm">
+              <div className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(300px,calc(100%-1.5rem))] overflow-y-auto rounded-md border border-line bg-panel/95 p-4 shadow-panel backdrop-blur-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-faint">
                     Selected item
@@ -639,23 +766,6 @@ export function ExploreConsole() {
                 <InspectorBody selected={selected} />
               </div>
             )}
-          </div>
-
-          {/* KPI bar */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {KPIS.map((k) => (
-              <div key={k.label} className="panel p-5">
-                <div className="flex items-baseline gap-1">
-                  <span className="text-xl font-semibold tabular-nums text-fg">{k.value}</span>
-                  {k.unit && <span className="text-xs font-semibold text-amber">{k.unit}</span>}
-                </div>
-                <p className="mt-1 flex items-center gap-1 text-xs text-muted">
-                  {k.label}
-                  <InfoTip text={k.tip} />
-                </p>
-                <span className="pill mt-2">{k.note}</span>
-              </div>
-            ))}
           </div>
 
           {/* Scenario results — appears below KPI bar after a run */}

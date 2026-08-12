@@ -17,9 +17,12 @@ import {
 import { InfoTip } from "./info-tip";
 
 // ── Shared form field styles ──────────────────────────────────────────────────
+/* Focus takes the ACTIVE TOOL's colour, via a --tool custom property set on the
+   form wrapper. So the form you are filling in is visibly the same object as the
+   chip you clicked, and it is the map's colour for that thing in both places. */
 const SEL =
-  "w-full rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-xs text-fg " +
-  "focus:border-amber/60 focus:outline-none focus:ring-1 focus:ring-amber/40";
+  "w-full rounded-[3px] border border-line bg-elevated px-2.5 py-1.5 text-xs text-fg " +
+  "focus:border-[var(--tool)] focus:outline-none";
 const INP = SEL;
 const LBL = "block text-[10px] font-semibold uppercase tracking-wider text-faint mb-1";
 
@@ -75,7 +78,7 @@ function ScenarioAndTemp({
             step={1}
             value={tempC}
             onChange={(e) => setTempC(Number(e.target.value))}
-            className="w-full accent-amber"
+            className="w-full accent-[var(--tool)]"
           />
           <div className="mt-0.5 flex justify-between text-[10px] text-faint">
             <span>{range[0]}°C</span>
@@ -90,7 +93,7 @@ function ScenarioAndTemp({
       )}
 
       {scenario === "night_peak" && (
-        <p className="rounded-md border border-line bg-elevated px-2.5 py-2 text-[11px] leading-relaxed text-faint">
+        <p className="rounded-[3px] border border-line bg-elevated px-2.5 py-2 text-[11px] leading-relaxed text-faint">
           No temperature control for winter evenings: heating barely moves
           Pakistan&apos;s demand, so there isn&apos;t a reliable weather effect
           to model here.
@@ -244,7 +247,7 @@ function RetirePlantForm({
 
   if (fetchErr) {
     return (
-      <p className="mt-3 rounded-md border border-danger/30 bg-danger/5 px-2.5 py-2 text-xs text-danger">
+      <p className="mt-3 rounded-[3px] border border-danger/30 bg-danger/5 px-2.5 py-2 text-xs text-danger">
         {fetchErr}
       </p>
     );
@@ -348,16 +351,22 @@ function RaiseDemandForm({
 
       <div>
         <label className={LBL}>Enter as</label>
-        <div className="flex rounded-lg border border-line overflow-hidden text-xs">
+        <div className="flex overflow-hidden rounded-[3px] border border-line text-xs">
           {(["mw", "pct"] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`flex-1 py-1.5 font-semibold transition-colors ${
+              /* Tint via color-mix, NOT `bg-[var(--tool)]/20`: Tailwind cannot
+                 apply an alpha modifier to an arbitrary var(), so that compiled
+                 to nothing and the selected segment was invisible. */
+              style={
                 mode === m
-                  ? "bg-amber text-ink"
-                  : "bg-elevated text-muted hover:bg-line"
+                  ? { backgroundColor: "color-mix(in srgb, var(--tool) 22%, transparent)" }
+                  : undefined
+              }
+              className={`flex-1 py-1.5 font-semibold transition-colors ${
+                mode === m ? "text-fg" : "bg-elevated text-muted hover:bg-line"
               }`}
             >
               {m === "mw" ? "MW" : "% of demand"}
@@ -470,16 +479,19 @@ function AddBatteryForm({
           Duration (hours)
           <InfoTip text="Energy = power x hours. Power sets how much shortfall it covers; hours set how long it lasts across the 21:00-02:00 evening window." />
         </label>
-        <div className="flex rounded-lg border border-line overflow-hidden text-xs">
+        <div className="flex overflow-hidden rounded-[3px] border border-line text-xs">
           {[1, 2, 4, 6].map((h) => (
             <button
               key={h}
               type="button"
               onClick={() => setDuration(h)}
-              className={`flex-1 py-1.5 font-semibold transition-colors ${
+              style={
                 duration === h
-                  ? "bg-amber text-ink"
-                  : "bg-elevated text-muted hover:bg-line"
+                  ? { backgroundColor: "color-mix(in srgb, var(--tool) 22%, transparent)" }
+                  : undefined
+              }
+              className={`flex-1 py-1.5 font-semibold transition-colors ${
+                duration === h ? "text-fg" : "bg-elevated text-muted hover:bg-line"
               }`}
             >
               {h} h
@@ -504,7 +516,15 @@ function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
     <button
       type="submit"
       disabled={loading}
-      className="btn-primary w-full text-xs disabled:opacity-60 disabled:cursor-not-allowed"
+      /* Ink fill rather than `.btn-primary`. The brand accent is burnt orange in
+         light mode, which shouted over the form and read as decoration; and the
+         tool colour cannot back the button either (white on the solar gold is
+         about 1.9:1). Text/background inverted from the page is neutral, always
+         high-contrast, and leaves the tool colour to mean one thing: which
+         scenario you are editing. */
+      className="w-full rounded-[3px] bg-fg px-3 py-2 text-xs font-semibold text-panel
+                 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60
+                 inline-flex items-center justify-center gap-1.5"
     >
       {loading ? (
         <>
@@ -524,17 +544,27 @@ export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery";
 
 export function ScenarioForm({
   tool,
+  color,
   onSubmit,
   loading,
 }: {
   tool: ToolId;
+  /** The tool's map colour, from SCENARIO_TOOLS. Drives the rule and the focus. */
+  color: string;
   onSubmit: (req: ScenarioRequest) => void;
   loading: boolean;
 }) {
   return (
-    <div className="mt-3 rounded-xl border border-amber/30 bg-amber/5 px-3 pb-3 pt-2">
-      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber">
-        <AlertTriangle className="h-3 w-3" strokeWidth={2} />
+    /* Was a tinted amber card with a warning triangle on it. Neither was right:
+       nothing here is a warning, it is a form, and the tint made a routine input
+       panel shout. Now it is a plain block hung off a rule in the tool's own
+       colour, which is the same colour as the chip that opened it and the same
+       colour that thing has on the map. */
+    <div
+      className="mt-3 border-l-2 pl-3"
+      style={{ ["--tool" as string]: color, borderColor: color }}
+    >
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
         {tool === "solar" && "Add a solar farm"}
         {tool === "wind" && "Add a wind farm"}
         {tool === "retire" && "Close a power plant"}

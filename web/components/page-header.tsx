@@ -22,7 +22,7 @@ export function PageHeader({
         className="pointer-events-none absolute inset-0 -z-10"
         style={{
           background:
-            "radial-gradient(75% 120% at 0% -10%, rgba(249,115,22,0.18) 0%, rgba(249,115,22,0) 60%)",
+            "radial-gradient(75% 120% at 0% -10%, rgb(var(--bloom-a) / 0.18) 0%, rgb(var(--bloom-a) / 0) 60%)",
         }}
       />
       {/* faint white contour lines (atlas identity) */}

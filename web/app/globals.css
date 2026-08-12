@@ -17,7 +17,30 @@
     --fg: 15 23 41;
     --muted: 74 85 103;
     --faint: 139 149 167;
+
+    /* Accent family. All four flip per theme, which is the whole point: only
+       --amber used to, and the two that carried the MOST orange (the primary
+       button fill and the nav's active item) were fixed hexes in the Tailwind
+       config. Rebinding them here re-themes ~60 usage sites without touching
+       one of them. */
     --amber: 194 65 12; /* deep coral — accent text reads on light */
+    --accent-strong: 194 65 12; /* button fill */
+    --accent-on: 255 255 255; /* text ON that fill */
+    --accent-soft: 253 186 116; /* soft accent for dark surfaces */
+
+    /* Home-page category tiles: the sunset spread. */
+    --cat-blue: 249 115 22;
+    --cat-teal: 236 72 153;
+    --cat-violet: 168 85 247;
+    --cat-green: 245 158 11;
+    --cat-gold: 234 88 12;
+    --cat-rose: 244 63 94;
+
+    /* The body bloom. Warm ember in light. */
+    --bloom-a: 249 115 22;
+    --bloom-a-o: 0.1;
+    --bloom-b: 251 113 133;
+    --bloom-b-o: 0.06;
   }
 
   .dark {
@@ -30,7 +53,43 @@
     --fg: 232 236 244;
     --muted: 166 176 195;
     --faint: 115 126 149;
+
+    /* The brand hue stays on in dark. Going fully neutral here was tried and it
+       drained the pages that have no map on them: the home hero, the unit
+       suffixes next to every figure, the launch button. Those read fine warm,
+       because nothing on those pages competes with them for meaning.
+       The one page where UI orange DID compete with data orange is /explore,
+       and that page opts out below rather than the whole site paying for it. */
     --amber: 249 115 22; /* bright coral — accent text reads on dark */
+    --accent-strong: 194 65 12; /* button fill (same in both themes) */
+    --accent-on: 255 255 255; /* white text ON that fill */
+    --accent-soft: 253 186 116; /* soft coral — eyebrows, unit suffixes */
+
+    /* Still six distinct hues, none of them orange. */
+    --cat-blue: 96 165 250;
+    --cat-teal: 45 212 191;
+    --cat-violet: 167 139 250;
+    --cat-green: 110 231 183;
+    --cat-gold: 148 163 184;
+    --cat-rose: 244 114 182;
+
+    /* Cool, not warm. Keeps depth-from-light without washing the page orange. */
+    --bloom-a: 148 163 184;
+    --bloom-a-o: 0.05;
+    --bloom-b: 100 116 139;
+    --bloom-b-o: 0.04;
+  }
+
+  /* Accent opt-out, dark only.
+     On /explore the map carries a warm cartographic palette of its own
+     (#E8A13C solar, #B23A2E retired, #2E9E8B wind). An orange UI accent on top
+     of it makes the reader work out which orange means something, so the
+     console's own accent text goes steel. Deliberately does NOT touch
+     --accent-strong / --accent-on: the launch button lives in the site nav and
+     has to look the same on every page. */
+  .dark .accent-neutral {
+    --amber: 226 232 240;
+    --accent-soft: 148 163 184;
   }
 
   html {
@@ -41,11 +100,20 @@
     @apply bg-base text-fg font-sans antialiased;
     font-weight: 400;
     letter-spacing: -0.006em;
-    /* Warm dusk light — a faint ember bloom from the top and a soft coral wash
-       from the lower right. Depth from light, not boxes. */
+    /* Depth from light, not boxes. Warm ember in light mode; cool and almost
+       colourless in dark, where a warm bloom over the whole page was the single
+       largest source of the "everything is orange" feeling. */
     background-image:
-      radial-gradient(115% 72% at 50% -18%, rgba(249, 115, 22, 0.10) 0%, rgba(249, 115, 22, 0) 55%),
-      radial-gradient(72% 55% at 106% 110%, rgba(251, 113, 133, 0.06) 0%, rgba(251, 113, 133, 0) 60%);
+      radial-gradient(
+          115% 72% at 50% -18%,
+          rgb(var(--bloom-a) / var(--bloom-a-o)) 0%,
+          rgb(var(--bloom-a) / 0) 55%
+        ),
+      radial-gradient(
+          72% 55% at 106% 110%,
+          rgb(var(--bloom-b) / var(--bloom-b-o)) 0%,
+          rgb(var(--bloom-b) / 0) 60%
+        );
     background-repeat: no-repeat;
     background-attachment: fixed;
   }
@@ -87,7 +155,7 @@
   }
 
   ::selection {
-    background: rgba(249, 115, 22, 0.22);
+    background: rgb(var(--amber) / 0.22);
     color: #0f1729;
   }
 }
@@ -97,9 +165,12 @@
     @apply mx-auto w-full max-w-content px-5 sm:px-8 lg:px-12;
   }
 
-  /* Paper card / panel */
+  /* Paper card / panel.
+     rounded-md, not rounded-xl. A 12px radius on every card is the single most
+     recognisable "generated layout" tell; 6px still softens the corner but
+     reads as a drawn edge. Everything built on .panel follows automatically. */
   .panel {
-    @apply rounded-xl border border-line bg-panel/90 shadow-panel;
+    @apply rounded-md border border-line bg-panel/90 shadow-panel;
   }
 
   .eyebrow {
@@ -115,7 +186,7 @@
     /* Deep-coral bg keeps white text legible on dark; brighten on hover
        rather than switching to a lighter fill (which would fail contrast).
        Flat by design — no glow. */
-    @apply btn bg-amber-dark text-white hover:brightness-110;
+    @apply btn bg-amber-dark text-amber-on hover:brightness-110;
   }
 
   /* The oversized "Launch the console" CTA. Label on the left, arrow riding in
@@ -123,16 +194,22 @@
      size and colour carry it, not a shadow. Put `group` on the element too so
      the chip animates. */
   .btn-launch {
-    @apply inline-flex items-center justify-between gap-6 rounded-xl bg-amber-dark py-2.5 pl-8 pr-2.5 text-base font-semibold text-white transition-colors duration-200 cursor-pointer;
+    @apply inline-flex items-center justify-between gap-6 rounded-md bg-amber-dark py-2.5 pl-8 pr-2.5 text-base font-semibold text-amber-on transition-colors duration-200 cursor-pointer;
     min-height: 60px;
   }
 
   .btn-launch:hover {
-    background-color: #9a3412; /* one step deeper than amber-dark */
+    /* One step deeper than the fill, whichever fill the theme is using. The old
+       hardcoded #9a3412 turned the button orange on hover in dark mode however
+       the token was set. */
+    background-color: color-mix(in srgb, rgb(var(--accent-strong)) 82%, rgb(var(--accent-on)));
   }
 
   .btn-launch-chip {
-    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/15 transition-transform duration-200;
+    /* Tinted with the text colour, not white: on a near-white dark-mode fill a
+       white chip is invisible. */
+    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] transition-transform duration-200;
+    background-color: rgb(var(--accent-on) / 0.14);
   }
 
   .group:hover .btn-launch-chip {
@@ -141,7 +218,7 @@
 
   /* Outlined sibling of .btn-launch, sized to match so the pair lines up. */
   .btn-launch-ghost {
-    @apply inline-flex items-center rounded-xl border border-white/25 bg-white/5 px-8 text-base font-semibold text-white backdrop-blur-sm transition-colors duration-200 cursor-pointer hover:border-amber-light/70 hover:text-amber-light;
+    @apply inline-flex items-center rounded-md border border-white/25 bg-white/5 px-8 text-base font-semibold text-white backdrop-blur-sm transition-colors duration-200 cursor-pointer hover:border-amber-light/70 hover:text-amber-light;
     min-height: 60px;
   }
 
@@ -194,7 +271,7 @@
   color: #4a5567 !important;
 }
 .maplibregl-ctrl-attrib-button {
-  background-color: rgba(194, 65, 12, 0.1) !important;
+  background-color: rgb(var(--amber) / 0.1) !important;
 }
 
 /* Respect users who prefer less motion */
