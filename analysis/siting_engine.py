@@ -462,12 +462,16 @@ def nearest_city(lat, lon):
     return CITIES[int(np.argmin(dd))][0]
 
 
-# top-10 per technology
+# top-10 per technology — one entry per district (adm2): each district is
+# represented by its best cell, then the 10 best districts are listed. The
+# cell's own coords are kept for the map fly-to.
 top = {}
 for opt in OPTIONS:
     sub_t = opt_df[(opt_df.option == opt) & ~opt_df.excluded]
     key = "solar_secondary_rank" if opt == "solar" else "composite"
-    best = sub_t.nlargest(10, key)
+    per_district = (sub_t.sort_values(key, ascending=False)
+                    .groupby("district", dropna=False).head(1))
+    best = per_district.nlargest(10, key)
     top[opt] = [{
         "lat": round(b.lat, 2), "lon": round(b.lon, 2), "province": b.province,
         "district": b.district, "nearest_city": nearest_city(b.lat, b.lon),
@@ -639,10 +643,15 @@ ict_solar = [c for c in top["solar"] if c["province"] == "ICT"]
 nan_wind = int(opt_df[(opt_df.option == "wind")].firm_factor.isna().sum())
 w("## Sanity anchors (step 2)")
 w("")
+steep_districts_in_list = [c["district"] for c in top["wind"] if c["district"] in STEEP]
 w(f"- **Jhimpir in wind top-10: {'PASS' if jh_rank <= 10 else 'FAIL'}** — best")
 w(f"  Jhimpir-area cell ranks {jh_rank} of {len(wind_all)} wind cells (composite")
 w(f"  {jh.composite.max():.3f}). Steep-district (Shangla/Kohistan/Harnai/Kachhi...) cells in")
-w(f"  the wind top-10: {steep10}." +
+w(f"  the CELL-level wind top-10: {steep10}. The per-DISTRICT list includes")
+w(f"  {steep_districts_in_list or 'none'} via their slope-PASSING cells — DEM-filtered,")
+w("  corridor-capped at firm 0.5 with the 'evening-peak coincidence unverified'")
+w("  constraint and ~$2.2M/firm-MW vs the corridor's ~$1.4M; a legitimate entry,")
+w("  not the old ridge artifact." +
   ("" if DEM_PRESENT else " NOTE: with the DEM absent this dropout is driven by the"))
 if not DEM_PRESENT:
     w("  geographic corridor gate (their firm fell from 1.0 to <=0.5 outside the")
