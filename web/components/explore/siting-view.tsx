@@ -536,10 +536,12 @@ export function SitingView() {
                     {!noPeak && (
                       <span
                         className="num shrink-0 text-[11px] text-fg"
-                        title="Technology cost for this wind/solar regime; installed capacity scales linearly."
+                        title="Cost per firm (delivered) MW at the 11pm binding hour. Technology cost for this wind/solar regime; installed capacity scales linearly."
                       >
                         {money(opt.cost_per_firm_mw_usd!)}{" "}
-                        <span className="text-muted">per delivered MW</span>
+                        <span className="text-muted">
+                          per MW that shows up at 11pm
+                        </span>
                       </span>
                     )}
                   </div>
@@ -698,45 +700,66 @@ export function SitingView() {
               </button>
             ))}
           </div>
-          {/* Ranked by composite (list order), but the visible stats are the
-              ones that actually vary between rows: peak delivery per 100 MW
-              installed, and distance to the grid. Cost/delivered-MW is nearly
-              constant within one technology, so it lives in the verdict card
-              instead. Capped at 5 rows so laptop screens keep the map. */}
-          <ul className="mt-1.5 divide-y divide-line/60">
-            {(top10.top10[tab] ?? [])
-              .slice(0, showAllTop ? undefined : 5)
-              .map((c, i) => (
-                <li key={`${c.lat},${c.lon}`}>
-                  <button
-                    onClick={() => flyTo(c)}
-                    className="flex w-full items-center justify-between gap-2 px-1 py-1.5 text-left text-[11px] hover:bg-elevated"
-                  >
-                    <span className="truncate text-fg">
-                      {i + 1}.{" "}
-                      {c.percentile != null && (
-                        <span className="font-semibold">
-                          {gradeOf(c.percentile)} ·{" "}
+          {/* Ranked by composite (list order). Stats read as sentences so the
+              metric explains itself; the grade word is stated once in the
+              header when every visible row shares it, per-row otherwise.
+              Capped at 5 rows so laptop screens keep the map. */}
+          {(() => {
+            const visible = (top10.top10[tab] ?? []).slice(
+              0,
+              showAllTop ? undefined : 5
+            );
+            const grades = visible.map((c) => gradeOf(c.percentile));
+            const uniform =
+              grades.length > 0 && grades.every((g) => g === grades[0]);
+            return (
+              <>
+                <p className="mt-1 px-1 text-[10px] leading-snug text-faint">
+                  Where 100 MW built buys the most power at 11pm, the hour
+                  Pakistan runs short.
+                  {uniform && (
+                    <span className="font-semibold text-muted">
+                      {" "}
+                      All {grades[0].toLowerCase()} sites.
+                    </span>
+                  )}
+                </p>
+                <ul className="mt-1 divide-y divide-line/60">
+                  {visible.map((c, i) => (
+                    <li key={`${c.lat},${c.lon}`}>
+                      <button
+                        onClick={() => flyTo(c)}
+                        className="w-full px-1 py-1.5 text-left text-[11px] hover:bg-elevated"
+                      >
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="truncate font-medium text-fg">
+                            {i + 1}.{" "}
+                            {!uniform && c.percentile != null && (
+                              <span className="font-semibold">
+                                {gradeOf(c.percentile)} ·{" "}
+                              </span>
+                            )}
+                            {c.district ?? c.nearest_city}, {c.province}
+                          </span>
+                          <span className="num shrink-0 text-muted">
+                            {Math.round(c.grid_km_to_substation)} km from the
+                            grid
+                          </span>
                         </span>
-                      )}
-                      {c.district ?? c.nearest_city} ({c.province})
-                    </span>
-                    <span className="num shrink-0 text-right leading-tight text-muted">
-                      {tab === "solar" ? (
-                        <>no 11pm output</>
-                      ) : (
-                        <>
-                          {Math.round(c.firm_factor * 100)} MW at peak / 100
-                          installed
-                        </>
-                      )}
-                      <br />
-                      {Math.round(c.grid_km_to_substation)} km to grid
-                    </span>
-                  </button>
-                </li>
-              ))}
-          </ul>
+                        <span className="mt-0.5 block text-muted">
+                          {tab === "solar"
+                            ? "no output at 11pm"
+                            : `Delivers ${Math.round(
+                                c.firm_factor * 100
+                              )} of every 100 MW at the 11pm peak`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            );
+          })()}
           {(top10.top10[tab] ?? []).length > 5 && (
             <button
               onClick={() => setShowAllTop((s) => !s)}
