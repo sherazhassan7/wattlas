@@ -3,12 +3,8 @@
 Cells: 8200 land cells at 0.1 deg (~10 km), clipped to pak_admin0.
 Hard-excluded (WDPA IUCN I-IV + 500 m, WB VRE 2021): 350; 
 soft penalty x0.7 (other WDPA incl. Not Reported): 441 (rationale: Cholistan PWR hosts Quaid-e-Azam Solar Park — blanket exclusion contradicts reality).
-**DEM: the step-2 spec said the GLO-90 file had arrived, but
-data/external/siting/dem/ is EMPTY** (checked at run time; no .tif anywhere
-under siting/). The slope path is fully implemented (5x5 subpoint elevations,
-central differences, cos-latitude E-W spacing, mean over the 3x3 interior)
-and activates on rerun the moment the file lands; until then slope exclusion
-is SKIPPED and flagged in metadata.
+DEM present -> slope exclusion ACTIVE (WB VRE 2021): solar/s+s cells excluded
+>5 deg: 1508; wind cells excluded >15 deg: 300.
 
 ## Weights and cost basis
 
@@ -56,83 +52,80 @@ solar only — storage-coupled solar shifts its midday energy into the evening.
 | option | term | min | p25 | median | p75 | max |
 |---|---|---|---|---|---|---|
 | solar | firm_factor | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
-| solar | resource_score | 0.000 | 0.366 | 0.556 | 0.767 | 1.000 |
-| solar | grid_score | 0.000 | 0.046 | 0.237 | 0.474 | 0.999 |
+| solar | resource_score | 0.000 | 0.242 | 0.443 | 0.737 | 1.000 |
+| solar | grid_score | 0.000 | 0.076 | 0.275 | 0.505 | 0.999 |
 | solar | cost_score | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
 | solar | composite | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
 | wind | firm_factor | 0.006 | 0.093 | 0.171 | 0.290 | 0.750 |
-| wind | resource_score | 0.000 | 0.085 | 0.180 | 0.315 | 1.000 |
-| wind | grid_score | 0.000 | 0.046 | 0.237 | 0.474 | 0.999 |
-| wind | cost_score | 0.000 | 0.099 | 0.208 | 0.365 | 1.000 |
-| wind | composite | 0.000 | 0.093 | 0.145 | 0.216 | 0.750 |
+| wind | resource_score | 0.000 | 0.085 | 0.181 | 0.317 | 1.000 |
+| wind | grid_score | 0.000 | 0.059 | 0.247 | 0.484 | 0.999 |
+| wind | cost_score | 0.000 | 0.105 | 0.212 | 0.371 | 1.000 |
+| wind | composite | 0.000 | 0.096 | 0.148 | 0.219 | 0.751 |
 | solar_plus_storage | firm_factor | 0.667 | 0.667 | 0.667 | 0.667 | 0.667 |
-| solar_plus_storage | resource_score | 0.000 | 0.366 | 0.556 | 0.767 | 1.000 |
-| solar_plus_storage | grid_score | 0.000 | 0.046 | 0.237 | 0.474 | 0.999 |
+| solar_plus_storage | resource_score | 0.000 | 0.242 | 0.443 | 0.737 | 1.000 |
+| solar_plus_storage | grid_score | 0.000 | 0.076 | 0.275 | 0.505 | 0.999 |
 | solar_plus_storage | cost_score | 0.634 | 0.634 | 0.634 | 0.634 | 0.634 |
-| solar_plus_storage | composite | 0.000 | 0.337 | 0.495 | 0.559 | 0.766 |
+| solar_plus_storage | composite | 0.000 | 0.325 | 0.446 | 0.516 | 0.760 |
 
 ## Winner map
 
 ![verdict map](siting_verdict_map.png)
 
-Cell winners: solar_plus_storage: 7645, none/excluded: 429, wind: 126.
+Cell winners: solar_plus_storage: 6197, none/excluded: 1125, wind: 878.
 
 ## Top 10 — solar
 
 | # | district (province) | near | score | firm | km to grid | substation | cost/firm MW | constraints |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.6943 | 0.0 | 1.5 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 2 | Rajanpur (Punjab) | Sukkur | 0.6941 | 0.0 | 4.5 | 220KV GENCO-II GUDDU | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 3 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.6529 | 0.0 | 8.3 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 4 | Bahawalpur (Punjab) | Bahawalpur | 0.6511 | 0.0 | 5.8 | 220kV Lalsuhanra | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 5 | Rajanpur (Punjab) | Sukkur | 0.6458 | 0.0 | 13.8 | 500KV GUDDU/TPS GUDDU | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 6 | Bahawalpur (Punjab) | Bahawalpur | 0.6416 | 0.0 | 5.1 | 220KV BAHAWALPUR | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 7 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.6406 | 0.0 | 11.2 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 8 | Bahawalpur (Punjab) | Bahawalpur | 0.6394 | 0.0 | 7.8 | 220KV BAHAWALPUR | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 9 | Rajanpur (Punjab) | Sukkur | 0.6387 | 0.0 | 14.3 | 500KV GUDDU/TPS GUDDU | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
-| 10 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.6373 | 0.0 | 11.2 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 1 | Rajanpur (Punjab) | Sukkur | 0.5916 | 0.0 | 4.5 | 220KV GENCO-II GUDDU | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 2 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.5795 | 0.0 | 1.5 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 3 | Rajanpur (Punjab) | Sukkur | 0.5545 | 0.0 | 13.8 | 500KV GUDDU/TPS GUDDU | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 4 | Rajanpur (Punjab) | Sukkur | 0.5457 | 0.0 | 14.3 | 500KV GUDDU/TPS GUDDU | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 5 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.5443 | 0.0 | 8.3 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 6 | Rajanpur (Punjab) | Sukkur | 0.5417 | 0.0 | 14.7 | 500KV GUDDU NEW | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 7 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.5371 | 0.0 | 11.2 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 8 | Rahim Yar Khan (Punjab) | Sukkur | 0.5366 | 0.0 | 16.5 | 500KV GUDDU NEW | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 9 | Rahim Yar Khan (Punjab) | Bahawalpur | 0.5324 | 0.0 | 11.2 | 500KV RAHIM YAR KHAN | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
+| 10 | Bahawalpur (Punjab) | Bahawalpur | 0.5317 | 0.0 | 5.8 | 220kV Lalsuhanra | null (no firm) | does not serve the evening peak (firm 0.0, measured FY25 top-10 hours) |
 
 ## Top 10 — wind
 
 | # | district (province) | near | score | firm | km to grid | substation | cost/firm MW | constraints |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Jamshoro (Sindh) | Jhimpir | 0.75 | 0.75 | 12.6 | 220KV JHAMPIR-I | $1,388,000 |  |
-| 2 | Thatta (Sindh) | Jhimpir | 0.7483 | 0.75 | 4.4 | 220KV JHAMPIR-I | $1,388,000 |  |
-| 3 | Thatta (Sindh) | Jhimpir | 0.7451 | 0.75 | 1.5 | 220KV JHAMPIR-II | $1,388,000 |  |
-| 4 | Jamshoro (Sindh) | Jhimpir | 0.7409 | 0.75 | 15.3 | 220KV JHAMPIR-I | $1,388,000 |  |
-| 5 | Jamshoro (Sindh) | Hyderabad | 0.7379 | 0.75 | 43.9 | 500KV JAMSHORO | $1,388,000 |  |
-| 6 | Jamshoro (Sindh) | Hyderabad | 0.7349 | 0.75 | 3.2 | 500KV JAMSHORO/TPS JAMSHORO | $1,388,000 |  |
-| 7 | Thatta (Sindh) | Jhimpir | 0.7335 | 0.75 | 27.5 | 220KV JHAMPIR-I | $1,388,000 |  |
-| 8 | Jamshoro (Sindh) | Hyderabad | 0.733 | 0.75 | 8.2 | 500KV JAMSHORO | $1,388,000 |  |
-| 9 | Thatta (Sindh) | Jhimpir | 0.7324 | 0.75 | 11.6 | 220KV JHAMPIR-II | $1,388,000 |  |
-| 10 | Thatta (Sindh) | Jhimpir | 0.731 | 0.75 | 17.2 | 220KV JHAMPIR-I | $1,388,000 |  |
+| 1 | Jamshoro (Sindh) | Jhimpir | 0.751 | 0.75 | 12.6 | 220KV JHAMPIR-I | $1,388,000 |  |
+| 2 | Thatta (Sindh) | Jhimpir | 0.7493 | 0.75 | 4.4 | 220KV JHAMPIR-I | $1,388,000 |  |
+| 3 | Thatta (Sindh) | Jhimpir | 0.7461 | 0.75 | 1.5 | 220KV JHAMPIR-II | $1,388,000 |  |
+| 4 | Jamshoro (Sindh) | Jhimpir | 0.7419 | 0.75 | 15.3 | 220KV JHAMPIR-I | $1,388,000 |  |
+| 5 | Jamshoro (Sindh) | Hyderabad | 0.7389 | 0.75 | 43.9 | 500KV JAMSHORO | $1,388,000 |  |
+| 6 | Jamshoro (Sindh) | Hyderabad | 0.7359 | 0.75 | 3.2 | 500KV JAMSHORO/TPS JAMSHORO | $1,388,000 |  |
+| 7 | Thatta (Sindh) | Jhimpir | 0.7345 | 0.75 | 27.5 | 220KV JHAMPIR-I | $1,388,000 |  |
+| 8 | Jamshoro (Sindh) | Hyderabad | 0.7339 | 0.75 | 8.2 | 500KV JAMSHORO | $1,388,000 |  |
+| 9 | Thatta (Sindh) | Jhimpir | 0.7334 | 0.75 | 11.6 | 220KV JHAMPIR-II | $1,388,000 |  |
+| 10 | Thatta (Sindh) | Jhimpir | 0.732 | 0.75 | 17.2 | 220KV JHAMPIR-I | $1,388,000 |  |
 
 ## Top 10 — solar_plus_storage
 
 | # | district (province) | near | score | firm | km to grid | substation | cost/firm MW | constraints |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Quetta (Balochistan) | Quetta | 0.7656 | 0.667 | 3.6 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
-| 2 | Khuzdar (Balochistan) | Sukkur | 0.7569 | 0.667 | 2.6 | 220KV KHUZDAR | $2,188,500 |  |
-| 3 | Quetta (Balochistan) | Quetta | 0.7555 | 0.667 | 7.1 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
-| 4 | Loralai (Balochistan) | Quetta | 0.7515 | 0.667 | 5.0 | 220KV LORALAI | $2,188,500 |  |
-| 5 | Loralai (Balochistan) | Quetta | 0.7486 | 0.667 | 6.4 | 220KV LORALAI | $2,188,500 |  |
-| 6 | Quetta (Balochistan) | Quetta | 0.747 | 0.667 | 9.4 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
-| 7 | Khuzdar (Balochistan) | Sukkur | 0.7461 | 0.667 | 7.8 | 220KV KHUZDAR | $2,188,500 |  |
-| 8 | Khuzdar (Balochistan) | Sukkur | 0.7396 | 0.667 | 9.9 | 220KV KHUZDAR | $2,188,500 |  |
-| 9 | Loralai (Balochistan) | Quetta | 0.7344 | 0.667 | 11.7 | 220KV LORALAI | $2,188,500 |  |
-| 10 | Loralai (Balochistan) | Quetta | 0.7334 | 0.667 | 9.8 | 220KV LORALAI | $2,188,500 |  |
+| 1 | Quetta (Balochistan) | Quetta | 0.7595 | 0.667 | 3.6 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
+| 2 | Quetta (Balochistan) | Quetta | 0.7496 | 0.667 | 7.1 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
+| 3 | Khuzdar (Balochistan) | Sukkur | 0.7465 | 0.667 | 2.6 | 220KV KHUZDAR | $2,188,500 |  |
+| 4 | Loralai (Balochistan) | Quetta | 0.7419 | 0.667 | 5.0 | 220KV LORALAI | $2,188,500 |  |
+| 5 | Quetta (Balochistan) | Quetta | 0.7407 | 0.667 | 9.4 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
+| 6 | Loralai (Balochistan) | Quetta | 0.7395 | 0.667 | 6.4 | 220KV LORALAI | $2,188,500 |  |
+| 7 | Khuzdar (Balochistan) | Sukkur | 0.7378 | 0.667 | 7.8 | 220KV KHUZDAR | $2,188,500 |  |
+| 8 | Khuzdar (Balochistan) | Sukkur | 0.7312 | 0.667 | 9.9 | 220KV KHUZDAR | $2,188,500 |  |
+| 9 | Quetta (Balochistan) | Quetta | 0.7271 | 0.667 | 15.4 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
+| 10 | Quetta (Balochistan) | Quetta | 0.7266 | 0.667 | 14.9 | 220KV QUETTA INDUSTRIAL | $2,188,500 |  |
 
 ## Sanity anchors (step 2)
 
 - **Jhimpir in wind top-10: PASS** — best
-  Jhimpir-area cell ranks 9 of 7850 wind cells (composite
-  0.732). Steep-district (Shangla/Kohistan/Harnai/Kachhi...) cells in
-  the wind top-10: 0. NOTE: with the DEM absent this dropout is driven by the
-  geographic corridor gate (their firm fell from 1.0 to <=0.5 outside the
-  measured corridor), NOT by the slope exclusion the spec asked to confirm —
-  that confirmation still awaits the DEM file.
-- **Cholistan/Bahawalpur high for s+s: best cell ranks 110 of 7850
-  (top 1.4%); Punjab cells in the s+s top-10: 0.**
+  Jhimpir-area cell ranks 9 of 7560 wind cells (composite
+  0.733). Steep-district (Shangla/Kohistan/Harnai/Kachhi...) cells in
+  the wind top-10: 0.
+- **Cholistan/Bahawalpur high for s+s: best cell ranks 235 of 6387
+  (top 3.7%); Punjab cells in the s+s top-10: 0.**
 - **Bare-solar top-10 led by Punjab: PASS** — 10 of 10 are Punjab
   (['Bahawalpur', 'Rahim Yar Khan', 'Rajanpur']); ICT cells: 0 (step 1's nine-ICT-cell artifact gone).
 - 744 cells (far-north GB, above the GWA grid's 36.93 N edge) have no wind
