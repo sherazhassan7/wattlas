@@ -414,14 +414,23 @@ def site_score(
     for r in rows.itertuples():
         options[r.option] = {
             "composite_score": r.composite,
+            "percentile": (None if pd.isna(r.percentile) else r.percentile),
             "firm_factor": r.firm_factor,
             "resource_score": r.resource_score,
             "grid_score": r.grid_score,
             "cost_score": r.cost_score,
             "capex_usd_per_mw": r.capex_usd_per_mw,
+            "conn_cost_per_mw_usd": r.conn_cost_per_mw_usd,
             # null-safe: bare solar has no firm contribution, never Infinity
             "cost_per_firm_mw_usd": (None if pd.isna(r.cost_per_firm_mw_usd)
                                      else r.cost_per_firm_mw_usd),
+            "annual_mwh_per_mw": (None if pd.isna(r.annual_mwh_per_mw)
+                                  else r.annual_mwh_per_mw),
+            "evening_mwh_cost_usd": (None if pd.isna(r.evening_mwh_cost_usd)
+                                     else r.evening_mwh_cost_usd),
+            "ref_100mw_annual_gwh": (None if pd.isna(r.ref_100mw_annual_gwh)
+                                     else r.ref_100mw_annual_gwh),
+            "ref_100mw_peak_mw": r.ref_100mw_peak_mw,
             "saturation_factor": r.saturation_factor,
             "excluded": bool(r.excluded),
             "constraints": [c for c in r.constraints.split("; ") if c],
@@ -437,7 +446,8 @@ def site_score(
         "verdict": verdict,
         "winning_score": best.composite if verdict != "excluded" else None,
         "options": options,
-        "grid_access": {"substation": any_row.sub_name,
+        "grid_access": {"substation": any_row.sub_display,
+                        "substation_raw": any_row.sub_name,
                         "substation_kv": any_row.sub_kv,
                         "distance_km": any_row.sub_km},
         "slope": {"slope_deg": (None if pd.isna(any_row.slope_deg) else any_row.slope_deg),

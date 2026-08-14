@@ -72,6 +72,18 @@ CAPEX_USD_PER_MW = {
     "solar_plus_storage": 691_000.0 + STORAGE_H * 1000.0 * 192.0,
 }
 
+# Grid connection cost. The WB VRE Locational Study (data/external/siting/docs)
+# INCLUDES connection costs in its attractiveness maps but publishes no usable
+# per-km figure (its case tables set "Other Grid Connection Cost: USD million
+# 0"). Benchmark used instead — estimated, World Bank, "Understanding the Cost
+# of Transmission Infrastructure" (2026), Table 3.5: 110-161 kV double
+# circuit, WB developing-market project data, average US$0.110M/km (2010 US$,
+# range 0.061-0.196, n=11). 2010-USD basis is ~1.3-1.4x lower than 2024 USD;
+# kept as published rather than inflating by an invented factor.
+CONN_COST_PER_KM_USD = 110_000.0
+REF_PLANT_MW = 50.0           # amortization reference for the spur line
+AMORT_YEARS = 25.0            # no discounting (stated)
+
 HARD_IUCN = {"Ia", "Ib", "II", "III", "IV"}
 
 CITIES = [  # mirror of web/lib/api.ts CITIES, for human-readable nearest city
@@ -194,12 +206,54 @@ print(f"  hard-excluded cells (IUCN I-IV + 500 m): {pts.excluded_wdpa.sum()}, "
 print("computing grid access ...")
 st = pd.read_csv(ROOT / "analysis" / "kmz_psse_match.csv")
 st = st[(st.kmz_status == "existing") & (st.kmz_voltage_kv >= 132)].dropna(subset=["kmz_lon", "kmz_lat"])
+
+import re as _re
+
+
+def clean_station_name(raw: str) -> str:
+    """KMZ name -> display name: strip voltage prefix and G/S, title-case
+    ALL-CAPS names, preserve acronym dots and roman numerals."""
+    s = _re.sub(r"^\s*\d{2,3}\s*[kK][vV]\s*", "", str(raw))
+    s = _re.sub(r"^G/S\s+", "", s, flags=_re.I)
+    s = _re.sub(r"\s+", " ", s).strip()
+    if s.isupper():
+        s = s.title()
+        s = _re.sub(r"\b(i{1,3}|iv|vi{0,3})\b", lambda m: m.group(0).upper(), s,
+                    flags=_re.I)
+        s = _re.sub(r"\b([A-Z])\.([a-z])", lambda m: f"{m.group(1)}.{m.group(2).upper()}", s)
+        s = _re.sub(r"\b(Hvdc|Hpp|Tps|Ccpp|Rlng|Gs)\b", lambda m: m.group(0).upper(), s)
+    return s
+
+
+def is_cryptic(name: str) -> bool:
+    """Codes like 'C1/C2', 'T3', bare numbers — not real place names."""
+    return bool(_re.fullmatch(r"[A-Za-z]?\d+([/-][A-Za-z]?\d+)*", name.strip()))
+
+
+st = st.reset_index(drop=True)
+st["display"] = st.kmz_name.map(clean_station_name)
+st["cryptic"] = st.display.map(is_cryptic)
 d = haversine_km(pts.lat.values[:, None], pts.lon.values[:, None],
                  st.kmz_lat.values[None, :], st.kmz_lon.values[None, :])
 ix = d.argmin(axis=1)
 pts["sub_km"] = d[np.arange(len(pts)), ix]
 pts["sub_name"] = st.kmz_name.values[ix]
 pts["sub_kv"] = st.kmz_voltage_kv.values[ix]
+# display name: prefer the nearest NAMED station when the nearest is a cryptic
+# code and a named one exists within 1.2x the distance; else keep the code
+# prefixed "grid point".
+named_idx = np.flatnonzero(~st.cryptic.values)
+d_named = d[:, named_idx]
+jx = d_named.argmin(axis=1)
+named_km = d_named[np.arange(len(pts)), jx]
+named_disp = st.display.values[named_idx][jx]
+disp = st.display.values[ix].astype(object)
+crypt = st.cryptic.values[ix]
+use_named = crypt & (named_km <= 1.2 * pts.sub_km.values)
+disp[use_named] = named_disp[use_named]
+still = crypt & ~use_named
+disp[still] = np.char.add("grid point ", disp[still].astype(str))
+pts["sub_display"] = disp
 pts["grid_score"] = np.exp(-pts.sub_km / GRID_DECAY_KM)
 
 # ── 5. Saturation: CDPR brief headroom (step-2 correction) ───────────────────
@@ -259,8 +313,22 @@ for r in pts.itertuples():
         firm = {"solar": 0.0, "wind": r.wind_cf_binding,
                 "solar_plus_storage": FIRM_S_PLUS_S}[opt]
         resource = res_wind[r.Index] if opt == "wind" else res_solar[r.Index]
-        capex = CAPEX_USD_PER_MW[opt]
+        # location-dependent capex: technology + spur line amortized over a
+        # 50 MW reference plant (derived from the estimated WB $/km benchmark)
+        conn_per_mw = r.sub_km * CONN_COST_PER_KM_USD / REF_PLANT_MW
+        capex = CAPEX_USD_PER_MW[opt] + conn_per_mw
         cost_per_firm = capex / firm if firm and firm > 0 else None
+        # annual energy per installed MW (derived): PVOUT kWh/kWp/yr is
+        # numerically MWh/MW/yr; wind from the binding-anchored annual CF
+        annual_mwh = (r.wind_cf_annual * 8760.0 if opt == "wind"
+                      else (r.pvout_yr if pd.notna(r.pvout_yr) else None))
+        # s+s evening energy: 4h battery cycled daily, charge limited by the
+        # day's PVOUT; lossless and undiscounted (stated). derived+estimated.
+        evening_mwh_cost = None
+        if opt == "solar_plus_storage" and pd.notna(r.pvout_daily):
+            evening_mwh_yr = min(STORAGE_H, float(r.pvout_daily)) * 365.0
+            if evening_mwh_yr > 0:
+                evening_mwh_cost = (capex / AMORT_YEARS) / evening_mwh_yr
         slope_excl = r.excl_slope_wind if opt == "wind" else r.excl_slope_solar
         excluded = bool(r.excluded_wdpa or slope_excl)
         constraints = []
@@ -289,8 +357,15 @@ for r in pts.itertuples():
             "lat": r.lat, "lon": r.lon, "province": r.province, "district": r.adm2_name,
             "option": opt, "firm_factor": firm, "resource_score": resource,
             "grid_score": r.grid_score, "sub_km": r.sub_km, "sub_name": r.sub_name,
-            "sub_kv": r.sub_kv, "capex_usd_per_mw": capex,
-            "cost_per_firm_mw_usd": cost_per_firm, "saturation_factor": sat,
+            "sub_display": r.sub_display, "sub_kv": r.sub_kv,
+            "conn_cost_per_mw_usd": conn_per_mw, "capex_usd_per_mw": capex,
+            "cost_per_firm_mw_usd": cost_per_firm,
+            "annual_mwh_per_mw": annual_mwh,
+            "evening_mwh_cost_usd": evening_mwh_cost,
+            "ref_100mw_annual_gwh": (annual_mwh * 100.0 / 1000.0
+                                     if annual_mwh is not None else None),
+            "ref_100mw_peak_mw": firm * 100.0,
+            "saturation_factor": sat,
             "soft_penalty": SOFT_WDPA_PENALTY if r.soft_wdpa else 1.0,
             "excluded": excluded, "slope_deg": r.slope_deg,
             "constraints": "; ".join(constraints),
@@ -318,6 +393,15 @@ solar_rank = (t.resource_score ** (WEIGHTS["resource"] / wsum)
 solar_rank[t.excluded] = 0.0
 opt_df["solar_secondary_rank"] = solar_rank.where(opt_df.option == "solar")
 
+# national percentile among non-excluded cells, per option (derived). Bare
+# solar's composite is 0 by construction, so its percentile runs on the
+# secondary resource+grid ranking instead — stated in the report.
+opt_df["percentile"] = np.nan
+for _opt in OPTIONS:
+    m = (opt_df.option == _opt) & ~opt_df.excluded
+    basis = opt_df.loc[m, "solar_secondary_rank" if _opt == "solar" else "composite"]
+    opt_df.loc[m, "percentile"] = basis.rank(pct=True) * 100.0
+
 # winner per cell
 winners = opt_df.loc[opt_df.groupby(["lat", "lon"]).composite.idxmax(),
                      ["lat", "lon", "option", "composite"]]
@@ -340,8 +424,12 @@ LABELS = {
     "firm_factor": "measured (solar 0.0) / derived (wind binding CF, s+s 4h/6h)",
     "resource_score": "derived (min-max of GSA PVOUT / GWA pd100 within Pakistan)",
     "grid_score": "derived (exp(-d/50 km), KMZ/PSS-E fused stations)",
-    "capex_usd_per_mw": "estimated, IRENA 2024 global weighted averages",
+    "capex_usd_per_mw": "estimated, IRENA 2024 + WB 2026 spur-line benchmark",
+    "conn_cost_per_mw_usd": "estimated, WB Understanding the Cost of Transmission Infrastructure (2026) Table 3.5, 110-161 kV double circuit, $0.110M/km (2010 USD), amortized over a 50 MW reference plant",
     "cost_per_firm_mw_usd": "derived from estimated capex / derived firm factor",
+    "annual_mwh_per_mw": "derived (GSA PVOUT / GWA-anchored wind CF)",
+    "evening_mwh_cost_usd": "derived+estimated (capex/25yr, no discounting, lossless 4h daily cycle)",
+    "percentile": "derived (rank among non-excluded cells, per option)",
     "saturation_factor": "measured source (CDPR brief, The Limits of Sunshine)",
 }
 opt_df["labels"] = opt_df.option.map(lambda o: json.dumps(LABELS))
@@ -356,6 +444,12 @@ meta = {
     "wind_binding_note": "2.0x only inside the measured Sindh corridor; 1.0x elsewhere - no diurnal evidence outside measured corridor",
     "headroom_mw": headroom, "exhausted_provinces": sorted(exhausted),
     "headroom_source": "CDPR brief, The Limits of Sunshine (~1,500 MW national, almost all Punjab); corroborated by outputs/brief/partB_solar_sweep.csv Punjab surplus onset at +1,500 MW",
+    "conn_cost_source": ("WB, Understanding the Cost of Transmission Infrastructure (2026), "
+                         "Table 3.5: 110-161 kV double circuit, WB developing-market data, "
+                         "US$0.110M/km (2010 USD); the WB VRE Locational Study includes "
+                         "connection costs in its maps but publishes no usable per-km figure"),
+    "conn_cost_per_km_usd": CONN_COST_PER_KM_USD,
+    "ref_plant_mw": REF_PLANT_MW, "amort_years": AMORT_YEARS,
 }
 opt_df.attrs["meta"] = meta
 opt_df.to_parquet(OUTDIR / "siting_grid.parquet", index=False)
@@ -381,11 +475,15 @@ for opt in OPTIONS:
         "score_basis": ("resource+grid only (composite is 0: no firm contribution)"
                         if opt == "solar" else "composite"),
         "firm_factor": round(float(b.firm_factor), 3),
+        "percentile": round(float(b.percentile), 1) if pd.notna(b.percentile) else None,
         "grid_km_to_substation": round(float(b.sub_km), 1),
-        "substation": b.sub_name,
+        "substation": b.sub_display,
         "cost_per_firm_mw_usd": (None if b.cost_per_firm_mw_usd is None or
                                  pd.isna(b.cost_per_firm_mw_usd)
                                  else round(float(b.cost_per_firm_mw_usd))),
+        "ref_100mw_annual_gwh": (round(float(b.ref_100mw_annual_gwh), 1)
+                                 if pd.notna(b.ref_100mw_annual_gwh) else None),
+        "ref_100mw_peak_mw": round(float(b.ref_100mw_peak_mw), 1),
         "constraints": b.constraints,
     } for b in best.itertuples()]
 (OUTDIR / "siting_top10.json").write_text(json.dumps({"meta": meta, "top10": top}, indent=2))
@@ -437,6 +535,26 @@ w("  costs could not be extracted): solar PV 691 USD/kW; onshore wind 1,041")
 w("  USD/kW; utility BESS 192 USD/kWh -> 4 h battery 768k USD/MW; s+s = 1.459M USD/MW.")
 w("- bare solar cost_per_firm_mw is null with verdict \"does not serve the evening")
 w("  peak\" — never Infinity in JSON.")
+w("")
+w("## Grid connection cost (location-dependent, new)")
+w("")
+w("The WB VRE Locational Study (data/external/siting/docs) was read first: it")
+w("INCLUDES transmission and grid-connection costs in its attractiveness maps,")
+w("but publishes no usable per-km figure in extractable form (its worked case")
+w("tables set \"Other Grid Connection Cost: USD million 0\"). Benchmark used")
+w("instead — estimated, World Bank, \"Understanding the Cost of Transmission")
+w("Infrastructure\" (2026), Table 3.5: 110-161 kV double circuit, WB")
+w(f"developing-market project data, US$0.110M/km (2010 USD, range 0.061-0.196,")
+w(f"n=11). conn_cost_per_mw = dist_km x {CONN_COST_PER_KM_USD:,.0f} / {REF_PLANT_MW:.0f} MW reference")
+w("plant, added to every option's capex. The 2010-USD basis is ~1.3-1.4x below")
+w("2024 USD; kept as published rather than inflated by an invented factor.")
+sss = opt_df[(opt_df.option == "solar_plus_storage") & ~opt_df.excluded].cost_per_firm_mw_usd
+w("")
+w(f"Cost per delivered MW now varies with location. s+s nationally: min")
+w(f"${sss.min()/1e6:.2f}M / median ${sss.median()/1e6:.2f}M / max ${sss.max()/1e6:.2f}M per firm MW —")
+w("a range, not a point. Evening-window energy cost (s+s, capex/25yr, no")
+ev = opt_df[(opt_df.option == "solar_plus_storage") & ~opt_df.excluded].evening_mwh_cost_usd
+w(f"discounting, lossless): ${ev.min():.0f}-{ev.max():.0f}/MWh, median ${ev.median():.0f}/MWh.")
 w("")
 w("## Height inconsistency in the spec, resolved openly")
 w("")

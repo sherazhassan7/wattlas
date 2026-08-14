@@ -30,12 +30,18 @@ const PK_BOUNDS: [[number, number], [number, number]] = [
 
 interface SiteOption {
   composite_score: number | null;
+  percentile: number | null;
   firm_factor: number | null;
   resource_score: number | null;
   grid_score: number | null;
   cost_score: number | null;
   capex_usd_per_mw: number | null;
+  conn_cost_per_mw_usd: number | null;
   cost_per_firm_mw_usd: number | null;
+  annual_mwh_per_mw: number | null;
+  evening_mwh_cost_usd: number | null;
+  ref_100mw_annual_gwh: number | null;
+  ref_100mw_peak_mw: number | null;
   saturation_factor: number | null;
   excluded: boolean;
   constraints: string[];
@@ -70,6 +76,9 @@ interface TopCell {
   grid_km_to_substation: number;
   substation: string;
   cost_per_firm_mw_usd: number | null;
+  percentile: number | null;
+  ref_100mw_annual_gwh: number | null;
+  ref_100mw_peak_mw: number | null;
 }
 
 interface Top10 {
@@ -140,18 +149,50 @@ function terrainWord(slopeDeg: number | null): string | null {
   return "steep terrain";
 }
 
-/* Layer-1 supporting sentence, one template per verdict case. */
-function winnerSentence(score: SiteScore, winner: SiteOption): string {
+/* Percentile -> grade word. topPct = how deep into the national ranking. */
+function gradeOf(percentile: number | null): "Strong" | "Good" | "Fair" | "Weak" {
+  if (percentile == null) return "Weak";
+  const topPct = 100 - percentile;
+  if (topPct <= 10) return "Strong";
+  if (topPct <= 35) return "Good";
+  if (topPct <= 70) return "Fair";
+  return "Weak";
+}
+
+function topPctLabel(percentile: number): string {
+  return `top ${Math.max(1, Math.round(100 - percentile))}%`;
+}
+
+/* Layer-1 sentence: what helps and what hurts, built from the terms.
+   The protected-area note appears here once, not as per-option pills. */
+function helpsHurtsSentence(score: SiteScore, winner: SiteOption): string {
+  const helps: string[] = [];
+  const hurts: string[] = [];
   const km = Math.round(score.grid_access.distance_km);
-  if (score.verdict === "wind") {
-    return winner.wind_regime === "measured_corridor"
-      ? "Delivers at the 11pm peak, when Pakistan actually runs short."
-      : "Strong wind on paper, but its evening pattern is unverified here.";
-  }
-  if (score.verdict === "solar_plus_storage") {
-    return `Strong sun and a battery that covers the evening peak. ${km} km to the grid.`;
-  }
-  return "Serves daytime demand only.";
+  const res = winner.resource_score ?? 0;
+  const sunWord = score.verdict === "wind" ? "Strong wind" : "Strong sun";
+  if (res >= 0.7) helps.push(sunWord);
+  else if (res >= 0.45) helps.push(sunWord.replace("Strong", "Decent"));
+  const t = terrainWord(score.slope.slope_deg);
+  if (t === "flat terrain") helps.push("flat land");
+  if ((winner.grid_score ?? 0) >= 0.8) helps.push("the grid is close by");
+  if (km > 30)
+    hurts.push(`the ${km} km grid connection is the main cost`);
+  if (
+    score.verdict === "wind" &&
+    winner.wind_regime !== "measured_corridor"
+  )
+    hurts.push("its evening output is unverified here");
+  if (score.verdict === "solar_plus_storage" && helps.length === 0)
+    helps.push("a battery that covers the evening peak");
+  const helpTxt = helps.length ? helps.join(" and ") : "A workable site";
+  let s = hurts.length ? `${helpTxt}; ${hurts.join("; ")}.` : `${helpTxt}.`;
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  const protectedNote = Object.values(score.options).some((o) =>
+    o.constraints.some((c) => c.includes("consultation required"))
+  );
+  if (protectedNote) s += " Protected area: consultation needed.";
+  return s;
 }
 
 /* ── component ──────────────────────────────────────────────────────────── */
@@ -324,8 +365,18 @@ export function SitingView() {
   /* A weighted-product composite under ~0.15 means every term is weak — the
      "winner" is just the least-bad option, and the header should say so
      instead of announcing a recommendation. */
+  const winnerGrade = winner ? gradeOf(winner.percentile) : "Weak";
   const marginal =
-    !excludedVerdict && score?.winning_score != null && score.winning_score < 0.15;
+    !excludedVerdict &&
+    ((score?.winning_score != null && score.winning_score < 0.15) ||
+      winnerGrade === "Weak");
+  // constraints shared by ALL options say nothing option-specific — they move
+  // to the header sentence (protected area) or are dropped from the rows
+  const sharedConstraints = score
+    ? Object.values(score.options)
+        .map((o) => new Set(o.constraints))
+        .reduce((a, b) => new Set(Array.from(a).filter((c) => b.has(c))))
+    : new Set<string>();
   const maxComp = Math.max(
     0,
     ...ranked.map(([, o]) => o.composite_score ?? 0)
@@ -401,8 +452,14 @@ export function SitingView() {
                   {excludedVerdict
                     ? "Not buildable here"
                     : marginal
-                    ? "No strong option here"
-                    : `Best option here: ${TECH_LABEL[score.verdict] ?? score.verdict}`}
+                    ? "A weak site"
+                    : `${winnerGrade} ${(
+                        TECH_LABEL[score.verdict] ?? score.verdict
+                      ).toLowerCase()} site${
+                        winner?.percentile != null
+                          ? ` — ${topPctLabel(winner.percentile)} in Pakistan`
+                          : ""
+                      }`}
                 </div>
                 <div className="text-[11px] text-muted">
                   {score.cell.district ?? "—"} ({score.cell.province}) ·{" "}
@@ -423,9 +480,9 @@ export function SitingView() {
             {excludedVerdict
               ? `Not buildable: ${exclusionWords(score.options)}.`
               : marginal
-              ? "None of the three options performs well at this location."
+              ? "Better options exist elsewhere — see the national top sites."
               : winner
-              ? winnerSentence(score, winner)
+              ? helpsHurtsSentence(score, winner)
               : ""}
           </p>
 
@@ -456,9 +513,14 @@ export function SitingView() {
                 opt.cost_per_firm_mw_usd != null &&
                 natBestCost != null &&
                 opt.cost_per_firm_mw_usd > 5 * natBestCost;
+              // keep only option-SPECIFIC pills; shared ones (protected area)
+              // are said once in the header sentence
               const pills = opt.constraints
+                .filter((c) => !sharedConstraints.has(c))
                 .map((c) => ({ c, tag: plainTag(c) }))
                 .filter((x): x is { c: string; tag: string } => x.tag != null);
+              const isVerdictWinner =
+                !excludedVerdict && key === score.verdict && !marginal;
               return (
                 <div
                   key={key}
@@ -492,6 +554,15 @@ export function SitingView() {
                   <div className="mt-1 text-[11px] text-muted">
                     {optionPhrase(key, opt)}
                   </div>
+                  {isVerdictWinner &&
+                    opt.ref_100mw_annual_gwh != null &&
+                    opt.ref_100mw_peak_mw != null && (
+                      <p className="num mt-1 text-[11px] text-fg">
+                        100 MW here ≈ {Math.round(opt.ref_100mw_annual_gwh)}{" "}
+                        GWh/yr, {Math.round(opt.ref_100mw_peak_mw)} MW at the
+                        11pm peak.
+                      </p>
+                    )}
                   {pricey && needMw != null && (
                     <p className="mt-1 text-[10px] leading-snug text-amber">
                       Would need {needMw} MW installed to deliver 1 MW at peak.
@@ -642,7 +713,13 @@ export function SitingView() {
                     className="flex w-full items-center justify-between gap-2 px-1 py-1.5 text-left text-[11px] hover:bg-elevated"
                   >
                     <span className="truncate text-fg">
-                      {i + 1}. {c.district ?? c.nearest_city} ({c.province})
+                      {i + 1}.{" "}
+                      {c.percentile != null && (
+                        <span className="font-semibold">
+                          {gradeOf(c.percentile)} ·{" "}
+                        </span>
+                      )}
+                      {c.district ?? c.nearest_city} ({c.province})
                     </span>
                     <span className="num shrink-0 text-right leading-tight text-muted">
                       {tab === "solar" ? (

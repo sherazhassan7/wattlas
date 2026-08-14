@@ -37,12 +37,20 @@
     "Sindh"
   ],
   "headroom_source": "CDPR brief, The Limits of Sunshine (~1,500 MW national, almost all Punjab); corroborated by outputs/brief/partB_solar_sweep.csv Punjab surplus onset at +1,500 MW",
+  "conn_cost_source": "WB, Understanding the Cost of Transmission Infrastructure (2026), Table 3.5: 110-161 kV double circuit, WB developing-market data, US$0.110M/km (2010 USD); the WB VRE Locational Study includes connection costs in its maps but publishes no usable per-km figure",
+  "conn_cost_per_km_usd": 110000.0,
+  "ref_plant_mw": 50.0,
+  "amort_years": 25.0,
   "value_labels": {
     "firm_factor": "measured (solar 0.0) / derived (wind binding CF, s+s 4h/6h)",
     "resource_score": "derived (min-max of GSA PVOUT / GWA pd100 within Pakistan)",
     "grid_score": "derived (exp(-d/50 km), KMZ/PSS-E fused stations)",
-    "capex_usd_per_mw": "estimated, IRENA 2024 global weighted averages",
+    "capex_usd_per_mw": "estimated, IRENA 2024 + WB 2026 spur-line benchmark",
+    "conn_cost_per_mw_usd": "estimated, WB Understanding the Cost of Transmission Infrastructure (2026) Table 3.5, 110-161 kV double circuit, $0.110M/km (2010 USD), amortized over a 50 MW reference plant",
     "cost_per_firm_mw_usd": "derived from estimated capex / derived firm factor",
+    "annual_mwh_per_mw": "derived (GSA PVOUT / GWA-anchored wind CF)",
+    "evening_mwh_cost_usd": "derived+estimated (capex/25yr, no discounting, lossless 4h daily cycle)",
+    "percentile": "derived (rank among non-excluded cells, per option)",
     "saturation_factor": "measured source (CDPR brief, The Limits of Sunshine)"
   }
 }
