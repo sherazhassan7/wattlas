@@ -284,6 +284,11 @@ export function SitingView() {
     : [];
   const excludedVerdict = score?.verdict === "excluded";
   const winner = score && !excludedVerdict ? score.options[score.verdict] : null;
+  /* A weighted-product composite under ~0.15 means every term is weak — the
+     "winner" is just the least-bad option, and the header should say so
+     instead of announcing a recommendation. */
+  const marginal =
+    !excludedVerdict && score?.winning_score != null && score.winning_score < 0.15;
 
   return (
     <div className="absolute inset-0">
@@ -342,6 +347,8 @@ export function SitingView() {
                 <div className="font-display text-sm font-bold leading-tight text-fg">
                   {excludedVerdict
                     ? "Not buildable here"
+                    : marginal
+                    ? "Marginal site"
                     : TECH_LABEL[score.verdict] ?? score.verdict}
                 </div>
                 <div className="text-[11px] text-muted">
@@ -374,7 +381,14 @@ export function SitingView() {
           ) : (
             winner && (
               <p className="mt-2 text-xs leading-relaxed text-fg">
-                {reasonLine(score.verdict, winner)}
+                {marginal
+                  ? `Best of weak options is ${
+                      TECH_LABEL[score.verdict] ?? score.verdict
+                    } (score ${score.winning_score!.toFixed(2)}). ${reasonLine(
+                      score.verdict,
+                      winner
+                    )}`
+                  : reasonLine(score.verdict, winner)}
               </p>
             )
           )}

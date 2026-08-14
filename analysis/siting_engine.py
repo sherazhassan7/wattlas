@@ -230,12 +230,19 @@ pts["wind_cf_binding"] = np.minimum(
 
 
 def minmax(s):
-    """Percentile-clipped (p1/p99) 0-1 normalization. GWA power density has an
-    extreme right tail (Hindu Kush gorge ridges, ~2,000+ W/m2) that raw min-max
-    would use as the ceiling, compressing 99% of cells below 0.2."""
+    """Percentile-clipped (p1/p99) normalization, FLOORED at 0.05:
+    resource_score = 0.05 + 0.95 * normalized. The composite is a weighted
+    product, so a raw 0 at the national minimum would zero the entire option
+    regardless of its other terms - e.g. a Lahore-area cell with s+s firm 0.67
+    and grid 0.89 scored composite 0.000 purely because its PVOUT sat at the
+    clipped national minimum, handing the cell to a far worse wind option. The
+    floor keeps 'worst resource in Pakistan' as a heavy penalty (x0.05 before
+    weighting) without making it an absolute veto; hard vetoes belong to the
+    exclusion layer, not to a relative quality ranking."""
     s = s.astype(float)
     lo, hi = np.nanpercentile(s, 1), np.nanpercentile(s, 99)
-    return ((s - lo) / (hi - lo)).clip(0, 1) if hi > lo else s * 0
+    norm = ((s - lo) / (hi - lo)).clip(0, 1) if hi > lo else s * 0
+    return 0.05 + 0.95 * norm
 
 
 inc_solar = ~pts.excluded_wdpa & ~pts.excl_slope_solar
@@ -315,6 +322,18 @@ opt_df["solar_secondary_rank"] = solar_rank.where(opt_df.option == "solar")
 winners = opt_df.loc[opt_df.groupby(["lat", "lon"]).composite.idxmax(),
                      ["lat", "lon", "option", "composite"]]
 winners.loc[winners.composite <= 0, "option"] = "none/excluded"
+
+# how many cells changed winner vs the previously SHIPPED payload (api/data)
+winner_delta = None
+try:
+    prev = pd.read_parquet(ROOT / "api" / "data" / "siting_grid.parquet")
+    pw = prev.loc[prev.groupby(["lat", "lon"]).composite.idxmax(),
+                  ["lat", "lon", "option", "composite"]]
+    pw.loc[pw.composite <= 0, "option"] = "none/excluded"
+    merged_w = winners.merge(pw, on=["lat", "lon"], suffixes=("_new", "_old"))
+    winner_delta = int((merged_w.option_new != merged_w.option_old).sum())
+except Exception as e:  # no previous payload — first run
+    print("  (no previous api/data payload to diff winners against:", e, ")")
 
 # labels
 LABELS = {
@@ -466,6 +485,12 @@ wc = winners.option.value_counts()
 w(f"![verdict map](siting_verdict_map.png)")
 w("")
 w("Cell winners: " + ", ".join(f"{k}: {v}" for k, v in wc.items()) + ".")
+if winner_delta is not None:
+    w("")
+    w(f"Resource-floor fix (0.05 + 0.95 x normalized): **{winner_delta} cells changed")
+    w("winner** versus the previously shipped payload — cells at the clipped")
+    w("national resource minimum were being zeroed outright by the weighted")
+    w("product and handed to whichever option had any nonzero score.")
 w("")
 for opt in OPTIONS:
     w(f"## Top 10 — {opt}")
