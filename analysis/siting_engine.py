@@ -50,9 +50,15 @@ FIRM_S_PLUS_S = min(1.0, STORAGE_H / EVENING_WINDOW_H)   # 0.667, derived
 WIND_ANCHOR_PD = 259.0        # W/m2 at 100 m, Jhimpir (GWA, measured)
 WIND_ANCHOR_CF = 0.30         # engine anchor (estimated, wind_resource.csv)
 WIND_CF_CAP = 0.50
-CORRIDOR_PD = 200.0           # W/m2 at 100 m
-MID_PD = 100.0
-BINDING_MULT = {"corridor": 2.0, "mid": 1.0, "inland": 0.5}
+CORRIDOR_PD = 200.0           # W/m2 at 100 m, still required inside the box
+# Step-2 correction: the 2.0x evening multiplier was MEASURED only in the
+# Sindh coastal corridor (Gharo-Jhimpir axis). Geographic gate, ~100 km of
+# the axis: box 24.0-25.8 N, 66.8-68.8 E. Everywhere else 1.0x regardless of
+# pd — "no diurnal evidence outside measured corridor".
+CORRIDOR_BOX = (24.0, 25.8, 66.8, 68.8)   # latmin, latmax, lonmin, lonmax
+WIND_BINDING_CAP = 0.75
+SLOPE_SOLAR_DEG = 5.0         # WB VRE 2021 thresholds
+SLOPE_WIND_DEG = 15.0
 
 # Capex, 2024 USD/MW — estimated, IRENA Renewable Power Generation Costs in
 # 2024 (global weighted average total installed cost, Table S1 + BESS text):
@@ -139,10 +145,35 @@ for name, path in RASTERS.items():
 dem_files = sorted(DEM_DIR.glob("*.tif"))
 DEM_PRESENT = bool(dem_files)
 if DEM_PRESENT:
-    # Copernicus GLO-90 slots in here: sample elevation at the 5x5 subpoints,
-    # slope from central differences, then the exclusions below activate.
-    raise NotImplementedError("DEM arrived — implement slope sampling")
-print(f"  DEM present: {DEM_PRESENT} (slope exclusion {'active' if DEM_PRESENT else 'SKIPPED'})")
+    # Copernicus GLO-90: sample elevation at the same 5x5 subpoints, slope by
+    # central differences over the 0.02-deg subpoint spacing, E-W spacing
+    # scaled by cos(latitude). Cell slope = mean over the 3x3 interior points.
+    print(f"  sampling DEM ({len(dem_files)} tile(s)) ...")
+    elev = np.full((len(pts), 25), np.nan)
+    for tile in dem_files:
+        with rasterio.open(tile) as src:
+            vals = np.array([v[0] for v in src.sample(coords)], dtype=float)
+            if src.nodata is not None:
+                vals[vals == src.nodata] = np.nan
+        vals = vals.reshape(len(pts), 25)
+        elev = np.where(np.isnan(elev), vals, elev)
+    e = elev.reshape(len(pts), 5, 5)          # [cell, dx-index, dy-index]
+    step_deg = 0.02
+    dy_m = step_deg * 111_320.0
+    dx_m = dy_m * np.cos(np.radians(pts.lat.values))[:, None, None]
+    dz_dx = (e[:, 2:, 1:-1] - e[:, :-2, 1:-1]) / (2 * dx_m)   # E-W (lon axis)
+    dz_dy = (e[:, 1:-1, 2:] - e[:, 1:-1, :-2]) / (2 * dy_m)   # N-S
+    slope_deg = np.degrees(np.arctan(np.sqrt(dz_dx ** 2 + dz_dy ** 2)))
+    pts["slope_deg"] = np.nanmean(slope_deg.reshape(len(pts), -1), axis=1)
+    pts["excl_slope_solar"] = pts.slope_deg > SLOPE_SOLAR_DEG
+    pts["excl_slope_wind"] = pts.slope_deg > SLOPE_WIND_DEG
+else:
+    pts["slope_deg"] = np.nan
+    pts["excl_slope_solar"] = False
+    pts["excl_slope_wind"] = False
+print(f"  DEM present: {DEM_PRESENT} (slope exclusion {'ACTIVE' if DEM_PRESENT else 'SKIPPED'}); "
+      f"solar cells excluded >{SLOPE_SOLAR_DEG} deg: {int(pts.excl_slope_solar.sum())}, "
+      f"wind cells excluded >{SLOPE_WIND_DEG} deg: {int(pts.excl_slope_wind.sum())}")
 
 # ── 3. WDPA exclusions / penalties ──────────────────────────────────────────
 print("applying WDPA ...")
@@ -171,36 +202,31 @@ pts["sub_name"] = st.kmz_name.values[ix]
 pts["sub_kv"] = st.kmz_voltage_kv.values[ix]
 pts["grid_score"] = np.exp(-pts.sub_km / GRID_DECAY_KM)
 
-# ── 5. Saturation: engine average-scenario absorption headroom ───────────────
-# The engine has NO stored provincial solar-saturation figures; this is the
-# closest engine-native construct (derived, method stated in the report):
-# headroom_mw = max(0, average-scenario demand - average-scenario availability)
-# per province, transfer-free. A province with headroom < 100 MW is treated as
-# exhausted for BARE solar only: storage-coupled solar shifts its midday energy
-# to the evening window and does not add to the midday surplus.
-print("computing provincial headroom from the engine ...")
-import sys
-
-sys.path.insert(0, str(ROOT / "src"))
-from regional_balance import load_regional_state, compute_regional_balance  # noqa: E402
-
-_state = load_regional_state(plants_path=str(ROOT / "data/clean/plants_master.csv"),
-                             weights_path=str(ROOT / "data/clean/pk_spatial_weights.csv"))
-avg = compute_regional_balance(_state, "average")
-headroom = {p: max(0.0, float(avg.loc[p, "demand_mw"] - avg.loc[p, "avail_mw"]))
-            for p in avg.index if p != "SYSTEM"}
+# ── 5. Saturation: CDPR brief headroom (step-2 correction) ───────────────────
+# Source: CDPR brief, "The Limits of Sunshine" — ~1,500 MW national remaining
+# bare-solar headroom, almost all Punjab. Corroborated in-repo by
+# outputs/brief/partB_solar_sweep.csv: Punjab midday-surplus onset at
+# +1,500 MW added solar; Sindh/KPK/Balochistan/AJK-GB already in surplus at
+# +0 (onset 0). The sweep's islanded-province logic would grant ICT
+# 1,750-2,000 MW, but ICT's daytime deficit is met by transfers in the pooled
+# system and the brief's national figure allocates the headroom to Punjab, so
+# ICT is set to 0 here (nuance reported, not hidden). Applies to BARE solar
+# only: storage-coupled solar shifts its midday energy into the evening.
+headroom = {"Punjab": 1500.0, "Sindh": 0.0, "KPK": 0.0,
+            "Balochistan": 0.0, "ICT": 0.0, "AJK/GB": 0.0}
 exhausted = {p for p, h in headroom.items() if h < 100.0}
-print("  headroom MW:", {k: round(v) for k, v in headroom.items()}, "| exhausted:", exhausted)
+print("  CDPR headroom MW:", headroom, "| exhausted:", sorted(exhausted))
 
 # ── 6. Per-option terms ──────────────────────────────────────────────────────
 print("scoring ...")
 pts["pvout_yr"] = pts.pvout_daily * 365.0                              # derived
 pts["wind_cf_annual"] = np.minimum(WIND_CF_CAP, WIND_ANCHOR_CF * pts.pd100 / WIND_ANCHOR_PD)  # derived
-regime = np.where(pts.pd100 >= CORRIDOR_PD, "corridor",
-                  np.where(pts.pd100 >= MID_PD, "mid", "inland"))
-pts["wind_regime"] = regime
-mult = pd.Series(regime).map(BINDING_MULT).values
-pts["wind_cf_binding"] = np.minimum(1.0, pts.wind_cf_annual * mult)    # derived
+latmin, latmax, lonmin, lonmax = CORRIDOR_BOX
+in_box = pts.lat.between(latmin, latmax) & pts.lon.between(lonmin, lonmax)
+corridor = in_box & (pts.pd100 >= CORRIDOR_PD)
+pts["wind_regime"] = np.where(corridor, "measured_corridor", "unverified")
+pts["wind_cf_binding"] = np.minimum(
+    WIND_BINDING_CAP, pts.wind_cf_annual * np.where(corridor, 2.0, 1.0))   # derived
 
 
 def minmax(s):
@@ -212,11 +238,12 @@ def minmax(s):
     return ((s - lo) / (hi - lo)).clip(0, 1) if hi > lo else s * 0
 
 
-inc = ~pts.excluded_wdpa
+inc_solar = ~pts.excluded_wdpa & ~pts.excl_slope_solar
+inc_wind = ~pts.excluded_wdpa & ~pts.excl_slope_wind
 res_solar = pd.Series(np.nan, index=pts.index)
 res_wind = pd.Series(np.nan, index=pts.index)
-res_solar[inc] = minmax(pts.loc[inc, "pvout_yr"])
-res_wind[inc] = minmax(pts.loc[inc, "pd100"])
+res_solar[inc_solar] = minmax(pts.loc[inc_solar, "pvout_yr"])
+res_wind[inc_wind] = minmax(pts.loc[inc_wind, "pd100"])
 
 OPTIONS = ["solar", "wind", "solar_plus_storage"]
 rows = []
@@ -227,18 +254,28 @@ for r in pts.itertuples():
         resource = res_wind[r.Index] if opt == "wind" else res_solar[r.Index]
         capex = CAPEX_USD_PER_MW[opt]
         cost_per_firm = capex / firm if firm and firm > 0 else None
+        slope_excl = r.excl_slope_wind if opt == "wind" else r.excl_slope_solar
+        excluded = bool(r.excluded_wdpa or slope_excl)
         constraints = []
         if r.excluded_wdpa:
             constraints.append("hard exclusion: WDPA IUCN I-IV + 500 m buffer (WB VRE 2021)")
+        if slope_excl:
+            lim = SLOPE_WIND_DEG if opt == "wind" else SLOPE_SOLAR_DEG
+            constraints.append(
+                f"hard exclusion: slope {r.slope_deg:.1f} deg > {lim:g} deg (WB VRE 2021)")
         if r.soft_wdpa:
             constraints.append("protected-area consultation required")
+        if opt == "wind" and r.wind_regime == "unverified" and r.pd100 >= CORRIDOR_PD:
+            constraints.append(
+                f"strong wind resource (~{r.pd100:.0f} W/m2) but evening-peak "
+                "coincidence unverified outside the measured Sindh corridor")
         sat = 1.0
         if opt == "solar" and r.province in exhausted:
             sat = SATURATION_CAP
             constraints.append(
-                f"{r.province} midday absorption exhausted (engine average-scenario "
-                f"surplus {avg.loc[r.province, 'balance_mw']:+,.0f} MW): bare solar adds "
-                "curtailment risk, not served evening energy")
+                f"{r.province} bare-solar headroom exhausted (CDPR brief, The Limits "
+                "of Sunshine): additional bare solar adds curtailment risk, not "
+                "served evening energy")
         if opt == "solar":
             constraints.append("does not serve the evening peak (firm 0.0, measured FY25 top-10 hours)")
         rows.append({
@@ -248,7 +285,8 @@ for r in pts.itertuples():
             "sub_kv": r.sub_kv, "capex_usd_per_mw": capex,
             "cost_per_firm_mw_usd": cost_per_firm, "saturation_factor": sat,
             "soft_penalty": SOFT_WDPA_PENALTY if r.soft_wdpa else 1.0,
-            "excluded": bool(r.excluded_wdpa), "constraints": "; ".join(constraints),
+            "excluded": excluded, "slope_deg": r.slope_deg,
+            "constraints": "; ".join(constraints),
             "wind_regime": r.wind_regime if opt == "wind" else None,
         })
 opt_df = pd.DataFrame(rows)
@@ -285,15 +323,20 @@ LABELS = {
     "grid_score": "derived (exp(-d/50 km), KMZ/PSS-E fused stations)",
     "capex_usd_per_mw": "estimated, IRENA 2024 global weighted averages",
     "cost_per_firm_mw_usd": "derived from estimated capex / derived firm factor",
-    "saturation_factor": "derived (engine average-scenario provincial headroom)",
+    "saturation_factor": "measured source (CDPR brief, The Limits of Sunshine)",
 }
 opt_df["labels"] = opt_df.option.map(lambda o: json.dumps(LABELS))
 
 meta = {
     "dem_present": DEM_PRESENT, "slope_exclusion_applied": DEM_PRESENT,
+    "slope_thresholds_deg": {"solar": SLOPE_SOLAR_DEG, "wind": SLOPE_WIND_DEG},
     "weights": WEIGHTS, "capex_source": "IRENA Renewable Power Generation Costs in 2024 (estimated; IGCEP PDF not in repo)",
     "wind_height_note": "anchor+thresholds are 100 m quantities; 150 m stored as secondary",
+    "wind_corridor_box": {"latmin": latmin, "latmax": latmax, "lonmin": lonmin, "lonmax": lonmax},
+    "wind_binding_cap": WIND_BINDING_CAP,
+    "wind_binding_note": "2.0x only inside the measured Sindh corridor; 1.0x elsewhere - no diurnal evidence outside measured corridor",
     "headroom_mw": headroom, "exhausted_provinces": sorted(exhausted),
+    "headroom_source": "CDPR brief, The Limits of Sunshine (~1,500 MW national, almost all Punjab); corroborated by outputs/brief/partB_solar_sweep.csv Punjab surplus onset at +1,500 MW",
 }
 opt_df.attrs["meta"] = meta
 opt_df.to_parquet(OUTDIR / "siting_grid.parquet", index=False)
@@ -354,8 +397,17 @@ w(f"Cells: {len(pts)} land cells at 0.1 deg (~10 km), clipped to pak_admin0.")
 w(f"Hard-excluded (WDPA IUCN I-IV + 500 m, WB VRE 2021): {int(pts.excluded_wdpa.sum())}; ")
 w(f"soft penalty x{SOFT_WDPA_PENALTY} (other WDPA incl. Not Reported): {int(pts.soft_wdpa.sum())} "
   "(rationale: Cholistan PWR hosts Quaid-e-Azam Solar Park — blanket exclusion contradicts reality).")
-w(f"DEM present: {DEM_PRESENT} -> slope exclusion "
-  f"{'active' if DEM_PRESENT else 'SKIPPED, flagged in metadata; slots in without code change'}.")
+if DEM_PRESENT:
+    w(f"DEM present -> slope exclusion ACTIVE (WB VRE 2021): solar/s+s cells excluded")
+    w(f">{SLOPE_SOLAR_DEG:g} deg: {int(pts.excl_slope_solar.sum())}; wind cells excluded "
+      f">{SLOPE_WIND_DEG:g} deg: {int(pts.excl_slope_wind.sum())}.")
+else:
+    w("**DEM: the step-2 spec said the GLO-90 file had arrived, but")
+    w("data/external/siting/dem/ is EMPTY** (checked at run time; no .tif anywhere")
+    w("under siting/). The slope path is fully implemented (5x5 subpoint elevations,")
+    w("central differences, cos-latitude E-W spacing, mean over the 3x3 interior)")
+    w("and activates on rerun the moment the file lands; until then slope exclusion")
+    w("is SKIPPED and flagged in metadata.")
 w("")
 w("## Weights and cost basis")
 w("")
@@ -374,15 +426,29 @@ w("thresholds are 100 m quantities (Jhimpir pd100 = 254.6 measured in step 0),")
 w("so all wind scoring uses the 100 m layers; the 150 m pair is sampled into")
 w("secondary columns (pd150, ws150) in the parquet and used for nothing else.")
 w("")
-w("## Saturation (derived construct — the engine stores no such figures)")
+w("## Wind binding multiplier (step-2 correction: geographic)")
 w("")
-w("The engine has no provincial solar-saturation table; headroom is derived from")
-w("it as max(0, average-scenario demand - availability) per province, transfer-free:")
-w(f"`{ {k: round(v) for k, v in headroom.items()} }` MW -> exhausted: {sorted(exhausted)}.")
-w("Every province except ICT runs a midday surplus, so bare solar is capped at")
-w(f"x{SATURATION_CAP} nationally outside ICT, with the constraint string naming the")
-w("province's surplus. Applied to BARE solar only: storage-coupled solar shifts")
-w("its midday energy into the evening window and does not add to the surplus.")
+w("The 2.0x evening multiplier was MEASURED only in the Sindh coastal corridor,")
+w(f"so it now applies only inside the box {CORRIDOR_BOX} (latmin, latmax, lonmin,")
+w(f"lonmax; ~100 km of the Gharo-Jhimpir axis) AND pd100 >= {CORRIDOR_PD:g} W/m2.")
+w("Everywhere else the multiplier is 1.0 regardless of pd — label: \"no diurnal")
+w(f"evidence outside measured corridor\". Binding CF capped at {WIND_BINDING_CAP}.")
+w("Out-of-corridor cells with pd100 >= 200 carry the constraint that the resource")
+w("is strong but its evening-peak coincidence is unverified.")
+w("")
+w("## Saturation (step-2 correction: CDPR brief headroom)")
+w("")
+w("Source: CDPR brief, \"The Limits of Sunshine\" — ~1,500 MW national remaining")
+w("bare-solar headroom, almost all Punjab. Corroborated in-repo by")
+w("outputs/brief/partB_solar_sweep.csv: Punjab's midday-surplus onset sits at")
+w("+1,500 MW added solar; Sindh, KPK, Balochistan and AJK/GB are already in")
+w("surplus at +0. Values used: " + str({k: int(v) for k, v in headroom.items()}) + " MW.")
+w("**ICT nuance, reported not hidden:** the sweep's islanded-province logic would")
+w("grant ICT 1,750-2,000 MW, but ICT's daytime deficit is met by transfers in the")
+w("pooled system and the brief's national figure allocates the headroom to Punjab,")
+w("so ICT is set to 0 (this removes step 1's nine-ICT-cell artifact). Exhausted")
+w(f"provinces cap bare solar at x{SATURATION_CAP} with the CDPR constraint string; bare")
+w("solar only — storage-coupled solar shifts its midday energy into the evening.")
 w("")
 w("## Term distributions (included cells)")
 w("")
@@ -419,36 +485,38 @@ jh = wind_all[haversine_km(wind_all.lat, wind_all.lon, 24.80, 67.51) < 40]
 jh_rank = int((wind_all.composite > jh.composite.max()).sum()) + 1
 STEEP = {"Kohistan Lower", "Kohistan Upper", "Kolai Palas Kohistan", "Shangla",
          "Swat", "Chitral Lower", "Chitral Upper", "Harnai", "Kachhi", "Ziarat"}
-top40 = wind_all.nlargest(40, "composite")
-steep_n = int(top40.district.isin(STEEP).sum())
+top10w = wind_all.nlargest(10, "composite")
+steep10 = int(top10w.district.isin(STEEP).sum())
 ss_all = opt_df[(opt_df.option == "solar_plus_storage") & ~opt_df.excluded]
 chol = ss_all[ss_all.district.fillna("").str.contains("Bahawalpur|Rahim Yar|Bahawalnagar")]
 chol_rank = int((ss_all.composite > chol.composite.max()).sum()) + 1
 chol_ss = [c for c in top["solar_plus_storage"] if c["province"] == "Punjab"]
-chol_s = [c for c in top["solar"] if c["province"] == "Punjab"]
+pj_solar = [c for c in top["solar"] if c["province"] == "Punjab"]
+ict_solar = [c for c in top["solar"] if c["province"] == "ICT"]
 nan_wind = int(opt_df[(opt_df.option == "wind")].firm_factor.isna().sum())
-w("## Sanity anchors")
+w("## Sanity anchors (step 2)")
 w("")
-w(f"- **Jhimpir: FAIL as built (rank {jh_rank} of {len(wind_all)} wind cells), and")
-w("  the cause is the missing DEM, not the corridor.** The best Jhimpir-area cell")
-w(f"  scores {jh.composite.max():.3f}, but {steep_n} of the national top-40 wind cells sit in")
-w("  steep-terrain districts (Kohistan, Shangla, Harnai, Kachhi...) where GWA gorge-")
-w("  ridge power densities exceed 1,000 W/m2 on slopes the >15-degree exclusion")
-w("  would remove. Until the Copernicus GLO-90 DEM arrives, the wind ranking is")
-w("  dominated by terrain no one can build on; the scoring was NOT tuned to force")
-w("  the anchor to pass. Jhimpir-corridor cells reach firm 0.95, regime 'corridor',")
-w("  10-25 km from 500 kV — they lead the buildable field.")
-w(f"- **Cholistan/Bahawalpur: PASS with nuance.** Best Cholistan-area s+s cell ranks")
-w(f"  {chol_rank} of {len(ss_all)} nationally (top {chol_rank / len(ss_all) * 100:.1f}%) — high, but outside the top-10,")
-w("  which is legitimately swept by Balochistan (Quetta/Khuzdar/Loralai: better")
-w("  PVOUT and closer 220/500 kV stations). Punjab headroom IS exhausted (engine")
-w(f"  average-scenario surplus +3,033 MW), the bare-solar cap x{SATURATION_CAP} is active, and")
-w(f"  Punjab cells in the bare-solar top-10: {len(chol_s)} — bare solar correctly does not")
-w("  rank there.")
+w(f"- **Jhimpir in wind top-10: {'PASS' if jh_rank <= 10 else 'FAIL'}** — best")
+w(f"  Jhimpir-area cell ranks {jh_rank} of {len(wind_all)} wind cells (composite")
+w(f"  {jh.composite.max():.3f}). Steep-district (Shangla/Kohistan/Harnai/Kachhi...) cells in")
+w(f"  the wind top-10: {steep10}." +
+  ("" if DEM_PRESENT else " NOTE: with the DEM absent this dropout is driven by the"))
+if not DEM_PRESENT:
+    w("  geographic corridor gate (their firm fell from 1.0 to <=0.5 outside the")
+    w("  measured corridor), NOT by the slope exclusion the spec asked to confirm —")
+    w("  that confirmation still awaits the DEM file.")
+w(f"- **Cholistan/Bahawalpur high for s+s: best cell ranks {chol_rank} of {len(ss_all)}")
+w(f"  (top {chol_rank / len(ss_all) * 100:.1f}%); Punjab cells in the s+s top-10: {len(chol_ss)}.**")
+w(f"- **Bare-solar top-10 led by Punjab: {'PASS' if (pj_solar and len(pj_solar) >= 5) else 'CHECK'}** — "
+  f"{len(pj_solar)} of 10 are Punjab")
+w(f"  ({sorted(set(c['district'] for c in pj_solar))}); ICT cells: {len(ict_solar)} "
+  "(step 1's nine-ICT-cell artifact " + ("gone" if not ict_solar else "REMAINS") + ").")
 w(f"- {nan_wind} cells (far-north GB, above the GWA grid's 36.93 N edge) have no wind")
 w("  data; their wind option scores 0 and they cannot win as wind.")
 w("")
 REPORT.write_text("\n".join(L))
 print("wrote", REPORT)
 print("\nwinners:", wc.to_dict())
-print("sanity: jhimpir_rank_above =", jh_rank, "| punjab in s+s top10 =", len(chol_ss), "| punjab in solar top10 =", len(chol_s))
+print(f"sanity: jhimpir_rank = {jh_rank} | steep in wind top10 = {steep10} | "
+      f"punjab in s+s top10 = {len(chol_ss)} | punjab in solar top10 = {len(pj_solar)} | "
+      f"ict in solar top10 = {len(ict_solar)}")
