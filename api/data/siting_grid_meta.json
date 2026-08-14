@@ -1,0 +1,48 @@
+{
+  "dem_present": true,
+  "slope_exclusion_applied": true,
+  "slope_thresholds_deg": {
+    "solar": 5.0,
+    "wind": 15.0
+  },
+  "weights": {
+    "firm": 0.4,
+    "resource": 0.25,
+    "grid": 0.2,
+    "cost": 0.15
+  },
+  "capex_source": "IRENA Renewable Power Generation Costs in 2024 (estimated; IGCEP PDF not in repo)",
+  "wind_height_note": "anchor+thresholds are 100 m quantities; 150 m stored as secondary",
+  "wind_corridor_box": {
+    "latmin": 24.0,
+    "latmax": 25.8,
+    "lonmin": 66.8,
+    "lonmax": 68.8
+  },
+  "wind_binding_cap": 0.75,
+  "wind_binding_note": "2.0x only inside the measured Sindh corridor; 1.0x elsewhere - no diurnal evidence outside measured corridor",
+  "headroom_mw": {
+    "Punjab": 1500.0,
+    "Sindh": 0.0,
+    "KPK": 0.0,
+    "Balochistan": 0.0,
+    "ICT": 0.0,
+    "AJK/GB": 0.0
+  },
+  "exhausted_provinces": [
+    "AJK/GB",
+    "Balochistan",
+    "ICT",
+    "KPK",
+    "Sindh"
+  ],
+  "headroom_source": "CDPR brief, The Limits of Sunshine (~1,500 MW national, almost all Punjab); corroborated by outputs/brief/partB_solar_sweep.csv Punjab surplus onset at +1,500 MW",
+  "value_labels": {
+    "firm_factor": "measured (solar 0.0) / derived (wind binding CF, s+s 4h/6h)",
+    "resource_score": "derived (min-max of GSA PVOUT / GWA pd100 within Pakistan)",
+    "grid_score": "derived (exp(-d/50 km), KMZ/PSS-E fused stations)",
+    "capex_usd_per_mw": "estimated, IRENA 2024 global weighted averages",
+    "cost_per_firm_mw_usd": "derived from estimated capex / derived firm factor",
+    "saturation_factor": "measured source (CDPR brief, The Limits of Sunshine)"
+  }
+}

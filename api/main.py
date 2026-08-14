@@ -64,17 +64,31 @@ from battery_scenario import evening_battery_analysis  # noqa: E402
 _state: Any = None          # RegionalState, populated at startup
 _plants_df: pd.DataFrame    # plants_master.csv, populated at startup
 _corridors: list = []       # measured cut-set edges, populated at startup
+_siting_df: Optional[pd.DataFrame] = None   # siting grid (api/data), at startup
+_siting_meta: dict = {}
+_siting_top10: dict = {}
+
+SITING_DATA = Path(__file__).resolve().parent / "data"
+SITING_CELL_DEG = 0.1
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _state, _plants_df, _corridors
+    global _state, _plants_df, _corridors, _siting_df, _siting_meta, _siting_top10
     _state = load_regional_state(
         plants_path  = str(ROOT / "data" / "clean" / "plants_master.csv"),
         weights_path = str(ROOT / "data" / "clean" / "pk_spatial_weights.csv"),
     )
     _plants_df = pd.read_csv(ROOT / "data" / "clean" / "plants_master.csv")
     _corridors = load_corridors()
+    # Siting layer: derived scores from open data (GSA/GWA/WDPA/IRENA),
+    # precomputed by analysis/siting_engine.py; nothing from data/external/.
+    _siting_df = pd.read_parquet(SITING_DATA / "siting_grid.parquet")
+    _siting_df["_key"] = (_siting_df.lat.round(3).astype(str) + ","
+                          + _siting_df.lon.round(3).astype(str))
+    import json as _json
+    _siting_meta = _json.loads((SITING_DATA / "siting_grid_meta.json").read_text())
+    _siting_top10 = _json.loads((SITING_DATA / "siting_top10.json").read_text())
     yield
 
 
@@ -372,6 +386,74 @@ def scenario(request: Request, req: ScenarioRequest):
         "zones_after": zone_balances(result.after_prov),
         "corridor_model": CORRIDOR_MODEL_LABEL,
     })
+
+
+@app.get("/site-score")
+@limiter.limit("60/minute")
+def site_score(
+    request: Request,
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+):
+    """
+    Siting verdict for the 0.1-degree (~10 km) cell containing (lat, lon).
+    Derived scores from open data (GSA / GWA / WDPA / IRENA 2024); computed by
+    analysis/siting_engine.py. 404 for points outside Pakistan's land cells.
+    """
+    # containing cell centre (cells are centred on the 0.05 half-step)
+    clat = round((lat // SITING_CELL_DEG) * SITING_CELL_DEG + SITING_CELL_DEG / 2, 3)
+    clon = round((lon // SITING_CELL_DEG) * SITING_CELL_DEG + SITING_CELL_DEG / 2, 3)
+    rows = _siting_df[_siting_df._key == f"{clat},{clon}"]
+    if rows.empty:
+        raise HTTPException(
+            status_code=404,
+            detail="Point is outside Pakistan's land area (no siting cell here). "
+                   "The siting grid covers onshore Pakistan only.",
+        )
+    options = {}
+    for r in rows.itertuples():
+        options[r.option] = {
+            "composite_score": r.composite,
+            "firm_factor": r.firm_factor,
+            "resource_score": r.resource_score,
+            "grid_score": r.grid_score,
+            "cost_score": r.cost_score,
+            "capex_usd_per_mw": r.capex_usd_per_mw,
+            # null-safe: bare solar has no firm contribution, never Infinity
+            "cost_per_firm_mw_usd": (None if pd.isna(r.cost_per_firm_mw_usd)
+                                     else r.cost_per_firm_mw_usd),
+            "saturation_factor": r.saturation_factor,
+            "excluded": bool(r.excluded),
+            "constraints": [c for c in r.constraints.split("; ") if c],
+            "wind_regime": r.wind_regime,
+        }
+    best = rows.loc[rows.composite.idxmax()]
+    verdict = ("excluded" if bool(rows.excluded.all()) or best.composite <= 0
+               else best.option)
+    any_row = rows.iloc[0]
+    return _json_safe({
+        "cell": {"lat": clat, "lon": clon, "size_deg": SITING_CELL_DEG,
+                 "province": any_row.province, "district": any_row.district},
+        "verdict": verdict,
+        "winning_score": best.composite if verdict != "excluded" else None,
+        "options": options,
+        "grid_access": {"substation": any_row.sub_name,
+                        "substation_kv": any_row.sub_kv,
+                        "distance_km": any_row.sub_km},
+        "slope": {"slope_deg": (None if pd.isna(any_row.slope_deg) else any_row.slope_deg),
+                  "dem_present": _siting_meta.get("dem_present", False),
+                  "exclusion_applied": _siting_meta.get("slope_exclusion_applied", False)},
+        "labels": _siting_meta.get("value_labels", {}),
+        "meta": {k: _siting_meta.get(k) for k in
+                 ("weights", "capex_source", "headroom_source", "wind_binding_note")},
+    })
+
+
+@app.get("/site-top10")
+@limiter.limit("60/minute")
+def site_top10(request: Request):
+    """Precomputed national top-10 cells per technology (siting engine)."""
+    return _json_safe(_siting_top10)
 
 
 @app.get("/plants")
