@@ -69,6 +69,7 @@ interface TopCell {
   firm_factor: number;
   grid_km_to_substation: number;
   substation: string;
+  cost_per_firm_mw_usd: number | null;
 }
 
 interface Top10 {
@@ -99,23 +100,58 @@ function money(usd: number): string {
   return usd >= 1e6 ? `$${(usd / 1e6).toFixed(1)}M` : `$${Math.round(usd / 1e3)}k`;
 }
 
-/* Short tags out of the engine's constraint sentences. Full sentence stays as
-   the title attribute so nothing is lost. */
-function tagOf(c: string): string {
-  if (c.startsWith("hard exclusion: slope")) return "slope exclusion";
-  if (c.startsWith("hard exclusion: WDPA")) return "protected area (IUCN I-IV)";
-  if (c.includes("consultation required")) return "protected-area consultation";
-  if (c.includes("coincidence unverified")) return "corridor evidence unverified";
-  if (c.includes("headroom exhausted")) return "solar headroom exhausted";
-  if (c.includes("does not serve the evening peak")) return "no evening contribution";
+/* Plain-language pills. Full engine sentence stays as the hover title so
+   nothing is lost; the analytical version lives in the expander. */
+function plainTag(c: string): string | null {
+  if (c.startsWith("hard exclusion: slope")) return "steep terrain";
+  if (c.startsWith("hard exclusion: WDPA")) return "protected area: no building";
+  if (c.includes("consultation required")) return "protected area: consultation needed";
+  if (c.includes("coincidence unverified")) return "evening wind pattern unverified here";
+  if (c.includes("headroom exhausted")) return "no room for more bare solar";
+  if (c.includes("does not serve the evening peak")) return null; // said by the row itself
   return c.length > 42 ? c.slice(0, 40) + "…" : c;
 }
 
-function reasonLine(verdict: string, opt: SiteOption): string {
-  const firm = opt.firm_factor ?? 0;
-  const cost =
-    opt.cost_per_firm_mw_usd != null ? `, ${money(opt.cost_per_firm_mw_usd)} per firm MW` : "";
-  return `${TECH_LABEL[verdict]}: delivers ${firm.toFixed(2)} MW per MW installed at the 11pm binding hour${cost}.`;
+/* One plain phrase per option row (layer 2) — no term names, no decimals. */
+function optionPhrase(key: string, opt: SiteOption): string {
+  if (opt.excluded) return "can't be built here";
+  if (key === "solar") return "doesn't generate at 11pm";
+  if (key === "solar_plus_storage") return "battery covers the evening peak";
+  if (opt.wind_regime === "measured_corridor") return "delivers at the evening peak";
+  if ((opt.firm_factor ?? 0) < 0.15) return "barely blows at 11pm";
+  return "evening output unverified here";
+}
+
+/* Plain words for the hard-exclusion reasons (layer 1, excluded verdicts). */
+function exclusionWords(options: Record<string, SiteOption>): string {
+  const cs = Object.values(options).flatMap((o) => o.constraints);
+  const parts: string[] = [];
+  if (cs.some((c) => c.startsWith("hard exclusion: slope")))
+    parts.push("the terrain is too steep to build on");
+  if (cs.some((c) => c.startsWith("hard exclusion: WDPA")))
+    parts.push("this is a protected area");
+  return parts.join(" and ") || "a hard exclusion applies here";
+}
+
+function terrainWord(slopeDeg: number | null): string | null {
+  if (slopeDeg == null) return null;
+  if (slopeDeg < 2) return "flat terrain";
+  if (slopeDeg < 5) return "gently sloped";
+  return "steep terrain";
+}
+
+/* Layer-1 supporting sentence, one template per verdict case. */
+function winnerSentence(score: SiteScore, winner: SiteOption): string {
+  const km = Math.round(score.grid_access.distance_km);
+  if (score.verdict === "wind") {
+    return winner.wind_regime === "measured_corridor"
+      ? "Delivers at the 11pm peak, when Pakistan actually runs short."
+      : "Strong wind on paper, but its evening pattern is unverified here.";
+  }
+  if (score.verdict === "solar_plus_storage") {
+    return `Strong sun and a battery that covers the evening peak. ${km} km to the grid.`;
+  }
+  return "Serves daytime demand only.";
 }
 
 /* ── component ──────────────────────────────────────────────────────────── */
@@ -289,6 +325,19 @@ export function SitingView() {
      instead of announcing a recommendation. */
   const marginal =
     !excludedVerdict && score?.winning_score != null && score.winning_score < 0.15;
+  const maxComp = Math.max(
+    0,
+    ...ranked.map(([, o]) => o.composite_score ?? 0)
+  );
+  // national best cost per delivered MW, for the "5x pricier" translation line
+  const natBestCost = (() => {
+    if (!top10) return null;
+    let m = Infinity;
+    for (const list of Object.values(top10.top10))
+      for (const c of list)
+        if (c.cost_per_firm_mw_usd != null) m = Math.min(m, c.cost_per_firm_mw_usd);
+    return Number.isFinite(m) ? m : null;
+  })();
 
   return (
     <div className="absolute inset-0">
@@ -333,10 +382,13 @@ export function SitingView() {
               : "panel absolute right-3 top-14 z-10 max-h-[calc(100%-80px)] w-[330px] overflow-y-auto p-3"
           }
         >
+          {/* ── layer 1: the verdict ─────────────────────────────────── */}
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2">
               {excludedVerdict ? (
                 <Ban className="h-5 w-5 shrink-0 text-danger" strokeWidth={1.75} />
+              ) : marginal ? (
+                <MapPin className="h-5 w-5 shrink-0 text-muted" strokeWidth={1.75} />
               ) : (
                 (() => {
                   const Icon = TECH_ICON[score.verdict] ?? MapPin;
@@ -344,12 +396,12 @@ export function SitingView() {
                 })()
               )}
               <div>
-                <div className="font-display text-sm font-bold leading-tight text-fg">
+                <div className="font-display text-base font-bold leading-tight text-fg">
                   {excludedVerdict
                     ? "Not buildable here"
                     : marginal
-                    ? "Marginal site"
-                    : TECH_LABEL[score.verdict] ?? score.verdict}
+                    ? "No strong option here"
+                    : `Best option here: ${TECH_LABEL[score.verdict] ?? score.verdict}`}
                 </div>
                 <div className="text-[11px] text-muted">
                   {score.cell.district ?? "—"} ({score.cell.province}) ·{" "}
@@ -366,75 +418,113 @@ export function SitingView() {
             </button>
           </div>
 
-          {/* one-line reason, or the exclusion explanation */}
-          {excludedVerdict ? (
-            <div className="mt-2 rounded-md border border-danger/30 bg-danger/5 p-2 text-xs leading-relaxed text-fg">
-              This cell is excluded, not scored low.{" "}
-              {Array.from(
-                new Set(
-                  Object.values(score.options)
-                    .flatMap((o) => o.constraints)
-                    .filter((c) => c.startsWith("hard exclusion"))
-                )
-              ).join(" · ") || "Hard exclusion applies."}
-            </div>
-          ) : (
-            winner && (
-              <p className="mt-2 text-xs leading-relaxed text-fg">
-                {marginal
-                  ? `Best of weak options is ${
-                      TECH_LABEL[score.verdict] ?? score.verdict
-                    } (score ${score.winning_score!.toFixed(2)}). ${reasonLine(
-                      score.verdict,
-                      winner
-                    )}`
-                  : reasonLine(score.verdict, winner)}
-              </p>
-            )
-          )}
+          <p className="mt-2 text-xs leading-relaxed text-fg">
+            {excludedVerdict
+              ? `Not buildable: ${exclusionWords(score.options)}.`
+              : marginal
+              ? "None of the three options performs well at this location."
+              : winner
+              ? winnerSentence(score, winner)
+              : ""}
+          </p>
 
-          {/* nearest grid */}
-          <div className="mt-2 flex items-center justify-between rounded-md bg-elevated px-2 py-1.5 text-[11px]">
-            <span className="text-muted">Nearest substation</span>
-            <span className="num text-fg">
-              {score.grid_access.substation} ·{" "}
-              {score.grid_access.distance_km.toFixed(0)} km
-            </span>
-          </div>
-          {score.slope.slope_deg != null && (
-            <div className="mt-1 flex items-center justify-between px-2 text-[11px] text-muted">
-              <span>Terrain slope (Copernicus GLO-90)</span>
-              <span className="num">{score.slope.slope_deg.toFixed(1)}°</span>
-            </div>
-          )}
+          {/* context line: grid + terrain in one breath */}
+          <p className="mt-1 text-[11px] text-muted">
+            {Math.round(score.grid_access.distance_km)} km from{" "}
+            {score.grid_access.substation}
+            {terrainWord(score.slope.slope_deg)
+              ? ` · ${terrainWord(score.slope.slope_deg)}`
+              : ""}
+          </p>
 
-          {/* the three options, ranked */}
+          {/* ── layer 2: the three options, ranked ───────────────────── */}
           <div className="mt-3 space-y-2">
             {ranked.map(([key, opt]) => {
               const Icon = TECH_ICON[key] ?? MapPin;
+              const isWinner = !excludedVerdict && !marginal && key === score.verdict;
+              const rel =
+                maxComp > 0 && (opt.composite_score ?? 0) > 0
+                  ? Math.max(0.05, (opt.composite_score ?? 0) / maxComp)
+                  : 0;
+              const noPeak = opt.cost_per_firm_mw_usd == null;
+              const needMw =
+                opt.firm_factor && opt.firm_factor > 0
+                  ? Math.ceil(1 / opt.firm_factor)
+                  : null;
+              const pricey =
+                opt.cost_per_firm_mw_usd != null &&
+                natBestCost != null &&
+                opt.cost_per_firm_mw_usd > 5 * natBestCost;
+              const pills = opt.constraints
+                .map((c) => ({ c, tag: plainTag(c) }))
+                .filter((x): x is { c: string; tag: string } => x.tag != null);
               return (
                 <div
                   key={key}
                   className={`rounded-md border p-2 ${
-                    !excludedVerdict && key === score.verdict
-                      ? "border-amber/50 bg-amber/5"
-                      : "border-line"
-                  } ${opt.excluded ? "opacity-60" : ""}`}
+                    isWinner ? "border-amber/50 bg-amber/5" : "border-line"
+                  } ${opt.excluded || noPeak ? "opacity-60" : ""}`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-1.5 font-semibold text-fg">
                       <Icon className="h-3.5 w-3.5 text-muted" />
                       {TECH_LABEL[key]}
                     </span>
-                    <span className="num text-[11px] text-muted">
-                      score{" "}
+                    {!noPeak && (
+                      <span className="num shrink-0 text-[11px] text-fg">
+                        {money(opt.cost_per_firm_mw_usd!)}{" "}
+                        <span className="text-muted">per delivered MW</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-line/40">
+                    <div
+                      className={`h-1.5 rounded-full ${
+                        isWinner ? "bg-amber" : "bg-muted/60"
+                      }`}
+                      style={{ width: `${rel * 100}%` }}
+                    />
+                  </div>
+                  <div className="mt-1 text-[11px] text-muted">
+                    {optionPhrase(key, opt)}
+                  </div>
+                  {pricey && needMw != null && (
+                    <p className="mt-1 text-[10px] leading-snug text-amber">
+                      Would need {needMw} MW installed to deliver 1 MW at peak.
+                    </p>
+                  )}
+                  {pills.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {pills.map(({ c, tag }) => (
+                        <span key={c} title={c} className="pill !py-0.5 !text-[9px]">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* ── layer 3: the analytical view, collapsed ──────────────── */}
+          <details className="mt-3 rounded-md border border-line">
+            <summary className="cursor-pointer select-none px-2 py-1.5 text-[11px] font-semibold text-muted hover:text-fg">
+              How this is scored
+            </summary>
+            <div className="space-y-2 border-t border-line p-2">
+              {ranked.map(([key, opt]) => (
+                <div key={key}>
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-fg">
+                    <span>{TECH_LABEL[key]}</span>
+                    <span className="num text-muted">
+                      composite{" "}
                       {opt.excluded || opt.composite_score == null
                         ? "—"
                         : opt.composite_score.toFixed(3)}
                     </span>
                   </div>
-
-                  <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                  <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]">
                     <div className="flex items-baseline justify-between">
                       <span className="text-muted">Firm at 23:00</span>
                       <span className="num text-fg">
@@ -467,9 +557,7 @@ export function SitingView() {
                     <div className="flex items-baseline justify-between">
                       <span className="text-muted">Cost / firm MW</span>
                       {opt.cost_per_firm_mw_usd == null ? (
-                        <span className="text-right font-medium text-amber">
-                          no evening service
-                        </span>
+                        <span className="text-amber">no evening service</span>
                       ) : (
                         <span className="num text-fg">
                           {money(opt.cost_per_firm_mw_usd)}
@@ -480,33 +568,18 @@ export function SitingView() {
                       )}
                     </div>
                   </div>
-
-                  {opt.cost_per_firm_mw_usd == null && !opt.excluded && (
-                    <p className="mt-1 text-[10px] leading-snug text-amber">
-                      Does not serve the evening peak — solar output at 23:00 is
-                      zero (measured, FY25 top-10 hours).
-                    </p>
-                  )}
-
-                  {opt.constraints.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {opt.constraints.map((c) => (
-                        <span key={c} title={c} className="pill !py-0.5 !text-[9px]">
-                          {tagOf(c)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
-              );
-            })}
-          </div>
-
-          <p className="mt-2 text-[10px] leading-snug text-faint">
-            Scores are derived from open data (GSA solar, GWA wind, WDPA,
-            IRENA 2024 costs) on a 10 km grid. Firm contribution weights 0.4;
-            resource 0.25; grid 0.2; cost 0.15.
-          </p>
+              ))}
+              <p className="text-[10px] leading-snug text-faint">
+                Weighted product: firm 0.4 · resource 0.25 · grid 0.2 · cost
+                0.15. Sources: GSA solar, GWA wind, WDPA protected areas,
+                Copernicus GLO-90 slope, IRENA 2024 costs, on a 10 km grid.{" "}
+                <a href="/methodology" className="underline hover:text-fg">
+                  Full methodology
+                </a>
+              </p>
+            </div>
+          </details>
         </div>
       )}
 
@@ -558,7 +631,9 @@ export function SitingView() {
                     {i + 1}. {c.district ?? c.nearest_city} ({c.province})
                   </span>
                   <span className="num shrink-0 text-muted">
-                    {c.grid_km_to_substation.toFixed(0)} km grid
+                    {c.cost_per_firm_mw_usd != null
+                      ? `${money(c.cost_per_firm_mw_usd)} per delivered MW`
+                      : "no 11pm output"}
                   </span>
                 </button>
               </li>
