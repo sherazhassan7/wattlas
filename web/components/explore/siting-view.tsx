@@ -11,6 +11,7 @@ import {
   BatteryCharging,
   Ban,
   MapPin,
+  Info,
 } from "lucide-react";
 import { API_BASE } from "@/lib/api";
 import { useIsNarrow } from "./use-narrow";
@@ -142,6 +143,22 @@ function exclusionWords(options: Record<string, SiteOption>): string {
   return parts.join(" and ") || "a hard exclusion applies here";
 }
 
+/* One-paragraph cost explainer, adapted to the option's own numbers. */
+function costExplainer(key: string, opt: SiteOption): string {
+  const firmPct = Math.round((opt.firm_factor ?? 0) * 100);
+  const cost =
+    opt.cost_per_firm_mw_usd != null ? money(opt.cost_per_firm_mw_usd) : "—";
+  const tech = (TECH_LABEL[key] ?? key).toLowerCase();
+  return (
+    "Pakistan's grid runs short at 11pm, when solar is off. This number is " +
+    "what it costs to get one megawatt that is actually producing at that " +
+    "hour: build cost plus grid connection, divided by the share of capacity " +
+    `still running at 11pm. Example: ${tech} here delivers ${firmPct}% of its ` +
+    `capacity at 11pm, so a ${cost} price tag per useful MW. The same money ` +
+    "at a weak site buys far less 11pm power."
+  );
+}
+
 function terrainWord(slopeDeg: number | null): string | null {
   if (slopeDeg == null) return null;
   if (slopeDeg < 2) return "flat terrain";
@@ -209,6 +226,7 @@ export function SitingView() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [top10, setTop10] = useState<Top10 | null>(null);
   const [tab, setTab] = useState<string>("wind");
+  const [costInfoFor, setCostInfoFor] = useState<string | null>(null);
   const [showAllTop, setShowAllTop] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -534,17 +552,41 @@ export function SitingView() {
                       {TECH_LABEL[key]}
                     </span>
                     {!noPeak && (
-                      <span
-                        className="num shrink-0 text-[11px] text-fg"
-                        title="Cost per firm (delivered) MW at the 11pm binding hour. Technology cost for this wind/solar regime; installed capacity scales linearly."
-                      >
-                        {money(opt.cost_per_firm_mw_usd!)}{" "}
-                        <span className="text-muted">
-                          per MW that shows up at 11pm
+                      <span className="relative flex shrink-0 items-center gap-1">
+                        <span
+                          className="num text-[11px] text-fg"
+                          title="Cost per firm (delivered) MW at the 11pm binding hour. Technology cost for this wind/solar regime; installed capacity scales linearly."
+                        >
+                          {money(opt.cost_per_firm_mw_usd!)}{" "}
+                          <span className="text-muted">
+                            per MW that shows up at 11pm
+                          </span>
                         </span>
+                        <button
+                          onClick={() =>
+                            setCostInfoFor(costInfoFor === key ? null : key)
+                          }
+                          aria-expanded={costInfoFor === key}
+                          aria-label="What does this cost mean?"
+                          className="rounded p-0.5 text-muted hover:text-fg"
+                        >
+                          <Info className="h-3 w-3" />
+                        </button>
+                        {/* desktop: small popover anchored to the row;
+                            phones: rendered inline below instead */}
+                        {costInfoFor === key && !narrow && (
+                          <span className="absolute right-0 top-6 z-20 w-64 rounded-md border border-line bg-panel p-2 text-[10px] font-normal normal-case leading-snug text-fg shadow-md">
+                            {costExplainer(key, opt)}
+                          </span>
+                        )}
                       </span>
                     )}
                   </div>
+                  {costInfoFor === key && narrow && (
+                    <p className="mt-1.5 rounded-md border border-line bg-elevated p-2 text-[10px] leading-snug text-fg">
+                      {costExplainer(key, opt)}
+                    </p>
+                  )}
                   <div className="mt-1.5 h-1.5 rounded-full bg-line/40">
                     <div
                       className={`h-1.5 rounded-full ${
