@@ -168,6 +168,7 @@ export function SitingView() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [top10, setTop10] = useState<Top10 | null>(null);
   const [tab, setTab] = useState<string>("wind");
+  const [showAllTop, setShowAllTop] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
 
@@ -471,7 +472,10 @@ export function SitingView() {
                       {TECH_LABEL[key]}
                     </span>
                     {!noPeak && (
-                      <span className="num shrink-0 text-[11px] text-fg">
+                      <span
+                        className="num shrink-0 text-[11px] text-fg"
+                        title="Technology cost for this wind/solar regime; installed capacity scales linearly."
+                      >
                         {money(opt.cost_per_firm_mw_usd!)}{" "}
                         <span className="text-muted">per delivered MW</span>
                       </span>
@@ -610,7 +614,10 @@ export function SitingView() {
             {Object.keys(top10.top10).map((k) => (
               <button
                 key={k}
-                onClick={() => setTab(k)}
+                onClick={() => {
+                  setTab(k);
+                  setShowAllTop(false);
+                }}
                 aria-pressed={tab === k}
                 className={`flex-1 rounded px-1.5 py-1 text-[10px] font-semibold ${
                   tab === k ? "bg-amber/15 text-amber" : "text-muted hover:text-fg"
@@ -620,25 +627,49 @@ export function SitingView() {
               </button>
             ))}
           </div>
-          <ul className="mt-1.5 max-h-[210px] divide-y divide-line/60 overflow-y-auto">
-            {(top10.top10[tab] ?? []).map((c, i) => (
-              <li key={`${c.lat},${c.lon}`}>
-                <button
-                  onClick={() => flyTo(c)}
-                  className="flex w-full items-center justify-between gap-2 px-1 py-1.5 text-left text-[11px] hover:bg-elevated"
-                >
-                  <span className="truncate text-fg">
-                    {i + 1}. {c.district ?? c.nearest_city} ({c.province})
-                  </span>
-                  <span className="num shrink-0 text-muted">
-                    {c.cost_per_firm_mw_usd != null
-                      ? `${money(c.cost_per_firm_mw_usd)} per delivered MW`
-                      : "no 11pm output"}
-                  </span>
-                </button>
-              </li>
-            ))}
+          {/* Ranked by composite (list order), but the visible stats are the
+              ones that actually vary between rows: peak delivery per 100 MW
+              installed, and distance to the grid. Cost/delivered-MW is nearly
+              constant within one technology, so it lives in the verdict card
+              instead. Capped at 5 rows so laptop screens keep the map. */}
+          <ul className="mt-1.5 divide-y divide-line/60">
+            {(top10.top10[tab] ?? [])
+              .slice(0, showAllTop ? undefined : 5)
+              .map((c, i) => (
+                <li key={`${c.lat},${c.lon}`}>
+                  <button
+                    onClick={() => flyTo(c)}
+                    className="flex w-full items-center justify-between gap-2 px-1 py-1.5 text-left text-[11px] hover:bg-elevated"
+                  >
+                    <span className="truncate text-fg">
+                      {i + 1}. {c.district ?? c.nearest_city} ({c.province})
+                    </span>
+                    <span className="num shrink-0 text-right leading-tight text-muted">
+                      {tab === "solar" ? (
+                        <>no 11pm output</>
+                      ) : (
+                        <>
+                          {Math.round(c.firm_factor * 100)} MW at peak / 100
+                          installed
+                        </>
+                      )}
+                      <br />
+                      {Math.round(c.grid_km_to_substation)} km to grid
+                    </span>
+                  </button>
+                </li>
+              ))}
           </ul>
+          {(top10.top10[tab] ?? []).length > 5 && (
+            <button
+              onClick={() => setShowAllTop((s) => !s)}
+              className="mt-1 w-full rounded px-1 py-1 text-center text-[10px] font-semibold text-muted hover:text-fg"
+            >
+              {showAllTop
+                ? "Show fewer"
+                : `Show all ${(top10.top10[tab] ?? []).length}`}
+            </button>
+          )}
         </div>
       )}
 
