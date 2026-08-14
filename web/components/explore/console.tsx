@@ -40,6 +40,10 @@ const ForecastView = dynamic(
   { ssr: false }
 );
 
+const SitingView = dynamic(
+  () => import("./siting-view").then((m) => m.SitingView),
+  { ssr: false }
+);
 const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
   ssr: false,
   loading: () => (
@@ -172,12 +176,12 @@ export function ExploreConsole() {
   const [selected, setSelected] = useState<Selection>(null);
   // Map mode: "grid" = the network view; "demand" = district demand
   // choropleth. Switching modes swaps the map rather than stacking layers.
-  const [view, setView] = useState<"grid" | "demand" | "forecast">("grid");
-  // deep link: /explore?view=demand|forecast (read once on mount; keeps
+  const [view, setView] = useState<"grid" | "demand" | "forecast" | "site">("grid");
+  // deep link: /explore?view=demand|forecast|site (read once on mount; keeps
   // SSR happy without useSearchParams suspense plumbing)
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get("view");
-    if (v === "demand" || v === "forecast") setView(v);
+    if (v === "demand" || v === "forecast" || v === "site") setView(v);
   }, []);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
@@ -709,13 +713,15 @@ export function ExploreConsole() {
               />
             ) : view === "demand" ? (
               <DemandMap />
-            ) : (
+            ) : view === "forecast" ? (
               <ForecastView />
+            ) : (
+              <SitingView />
             )}
 
             {/* view switcher */}
             <div className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line bg-panel/85 p-0.5 backdrop-blur-sm">
-              {(["grid", "demand", "forecast"] as const).map((v) => (
+              {(["grid", "demand", "forecast", "site"] as const).map((v) => (
                 <button
                   key={v}
                   onClick={() => {
@@ -723,13 +729,19 @@ export function ExploreConsole() {
                     if (v !== "grid") setSelected(null);
                   }}
                   aria-pressed={view === v}
-                  className={`rounded-full px-2.5 py-1.5 text-[11px] font-semibold capitalize transition-colors sm:px-3 sm:py-1 ${
+                  className={`rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition-colors sm:px-3 sm:py-1 ${
                     view === v
                       ? "bg-amber/15 text-amber"
                       : "text-muted hover:text-fg"
                   }`}
                 >
-                  {v === "grid" ? "Grid" : v === "demand" ? "Demand" : "Forecast"}
+                  {v === "grid"
+                    ? "Grid"
+                    : v === "demand"
+                    ? "Demand"
+                    : v === "forecast"
+                    ? "Forecast"
+                    : "Where to build"}
                 </button>
               ))}
             </div>

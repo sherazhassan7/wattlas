@@ -1,0 +1,579 @@
+"use client";
+
+import "maplibre-gl/dist/maplibre-gl.css";
+import maplibregl from "maplibre-gl";
+import { useEffect, useRef, useState } from "react";
+import {
+  Loader2,
+  X,
+  Wind,
+  Sun,
+  BatteryCharging,
+  Ban,
+  MapPin,
+} from "lucide-react";
+import { API_BASE } from "@/lib/api";
+import { useIsNarrow } from "./use-narrow";
+
+/* "Where to build" — click anywhere, get the siting engine's verdict for that
+   10 km cell. Scores are precomputed by analysis/siting_engine.py from open
+   data (GSA solar, GWA wind, WDPA protected areas, IRENA 2024 costs) and
+   served by /site-score; this view only renders them. */
+
+const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+const PK_BOUNDS: [[number, number], [number, number]] = [
+  [60.5, 23.0],
+  [78.0, 37.5],
+];
+
+/* ── API types ──────────────────────────────────────────────────────────── */
+
+interface SiteOption {
+  composite_score: number | null;
+  firm_factor: number | null;
+  resource_score: number | null;
+  grid_score: number | null;
+  cost_score: number | null;
+  capex_usd_per_mw: number | null;
+  cost_per_firm_mw_usd: number | null;
+  saturation_factor: number | null;
+  excluded: boolean;
+  constraints: string[];
+  wind_regime: string | null;
+}
+
+interface SiteScore {
+  cell: { lat: number; lon: number; province: string; district: string | null };
+  verdict: string;
+  winning_score: number | null;
+  options: Record<string, SiteOption>;
+  grid_access: {
+    substation: string;
+    substation_kv: number;
+    distance_km: number;
+  };
+  slope: {
+    slope_deg: number | null;
+    dem_present: boolean;
+    exclusion_applied: boolean;
+  };
+}
+
+interface TopCell {
+  lat: number;
+  lon: number;
+  province: string;
+  district: string | null;
+  nearest_city: string;
+  score: number;
+  firm_factor: number;
+  grid_km_to_substation: number;
+  substation: string;
+}
+
+interface Top10 {
+  top10: Record<string, TopCell[]>;
+}
+
+/* ── labels & copy ──────────────────────────────────────────────────────── */
+
+const TECH_LABEL: Record<string, string> = {
+  wind: "Wind",
+  solar: "Solar",
+  solar_plus_storage: "Solar + storage",
+};
+const TECH_ICON: Record<string, typeof Wind> = {
+  wind: Wind,
+  solar: Sun,
+  solar_plus_storage: BatteryCharging,
+};
+/* firm at 23:00: solar's zero is measured (FY25 top-10 hours); the wind
+   binding CF and the 4h/6h storage factor are derived. */
+const FIRM_LABEL: Record<string, string> = {
+  wind: "derived",
+  solar: "measured",
+  solar_plus_storage: "derived",
+};
+
+function money(usd: number): string {
+  return usd >= 1e6 ? `$${(usd / 1e6).toFixed(1)}M` : `$${Math.round(usd / 1e3)}k`;
+}
+
+/* Short tags out of the engine's constraint sentences. Full sentence stays as
+   the title attribute so nothing is lost. */
+function tagOf(c: string): string {
+  if (c.startsWith("hard exclusion: slope")) return "slope exclusion";
+  if (c.startsWith("hard exclusion: WDPA")) return "protected area (IUCN I-IV)";
+  if (c.includes("consultation required")) return "protected-area consultation";
+  if (c.includes("coincidence unverified")) return "corridor evidence unverified";
+  if (c.includes("headroom exhausted")) return "solar headroom exhausted";
+  if (c.includes("does not serve the evening peak")) return "no evening contribution";
+  return c.length > 42 ? c.slice(0, 40) + "…" : c;
+}
+
+function reasonLine(verdict: string, opt: SiteOption): string {
+  const firm = opt.firm_factor ?? 0;
+  const cost =
+    opt.cost_per_firm_mw_usd != null ? `, ${money(opt.cost_per_firm_mw_usd)} per firm MW` : "";
+  return `${TECH_LABEL[verdict]}: delivers ${firm.toFixed(2)} MW per MW installed at the 11pm binding hour${cost}.`;
+}
+
+/* ── component ──────────────────────────────────────────────────────────── */
+
+export function SitingView() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const narrow = useIsNarrow();
+
+  const [score, setScore] = useState<SiteScore | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [top10, setTop10] = useState<Top10 | null>(null);
+  const [tab, setTab] = useState<string>("wind");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+
+  function say(msg: string) {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 4000);
+  }
+
+  async function fetchScore(lat: number, lon: number) {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/site-score?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`
+      );
+      if (res.status === 404) {
+        say("Pick a point on land — the siting grid covers onshore Pakistan.");
+        setScore(null);
+        markerRef.current?.remove();
+        return;
+      }
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        console.error(`[api] /site-score failed: HTTP ${res.status}`, body);
+        say(
+          res.status === 429
+            ? "A few too many clicks at once — wait a moment and try again."
+            : `The siting service hit a server error (HTTP ${res.status}). Try again.`
+        );
+        return;
+      }
+      const data = (await res.json()) as SiteScore;
+      setScore(data);
+      if (narrow) setSheetOpen(true);
+      const map = mapRef.current;
+      if (map) {
+        markerRef.current?.remove();
+        markerRef.current = new maplibregl.Marker({ color: "#E8A13C" })
+          .setLngLat([lon, lat])
+          .addTo(map);
+      }
+    } catch (e) {
+      console.error("[api] /site-score network failure:", e);
+      say("Cannot reach the siting service — the backend may be starting up.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const [mapFailed, setMapFailed] = useState(false);
+
+  /* map */
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: STYLE,
+        bounds: PK_BOUNDS,
+        fitBoundsOptions: { padding: 28 },
+        minZoom: 4.55,
+        maxBounds: [
+          [54.0, 18.5],
+          [84.5, 41.5],
+        ],
+        attributionControl: false,
+      });
+    } catch (e) {
+      // WebGL unavailable (old hardware, headless browsers). Keep the panel
+      // alive: the top-sites list still works without the map.
+      console.error("siting map could not initialise:", e);
+      setMapFailed(true);
+      return;
+    }
+    mapRef.current = map;
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true }),
+      "bottom-left"
+    );
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: false }),
+      "top-right"
+    );
+    map.on("load", async () => {
+      try {
+        const [provinces, mask, kashmir] = await Promise.all([
+          fetch("/data/provinces.geojson").then((r) => r.json()),
+          fetch("/data/pk_mask.geojson").then((r) => r.json()),
+          fetch("/data/kashmir_region.geojson")
+            .then((r) => r.json())
+            .catch(() => null),
+        ]);
+        if (kashmir) {
+          map.addSource("kashmir-ext", { type: "geojson", data: kashmir });
+          map.addLayer({
+            id: "kashmir-ext",
+            type: "fill",
+            source: "kashmir-ext",
+            paint: { "fill-color": "#E7E9E6", "fill-opacity": 0.55 },
+          });
+        }
+        map.addSource("provinces", { type: "geojson", data: provinces });
+        map.addLayer({
+          id: "province-borders",
+          type: "line",
+          source: "provinces",
+          paint: { "line-color": "#9AA5B1", "line-width": 0.8 },
+        });
+        map.addSource("pk-mask", { type: "geojson", data: mask });
+        map.addLayer({
+          id: "pk-mask",
+          type: "fill",
+          source: "pk-mask",
+          paint: { "fill-color": "#F5F5F2", "fill-opacity": 0.72 },
+        });
+      } catch (e) {
+        console.error("siting map layers failed to load:", e);
+      }
+    });
+    map.on("click", (e) => {
+      fetchScore(e.lngLat.lat, e.lngLat.lng);
+    });
+    return () => {
+      markerRef.current?.remove();
+      map.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* national top-10 (precomputed) */
+  useEffect(() => {
+    fetch(`${API_BASE}/site-top10`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setTop10(d as Top10))
+      .catch((e) => console.error("[api] /site-top10 failed:", e));
+  }, []);
+
+  function flyTo(c: TopCell) {
+    mapRef.current?.flyTo({ center: [c.lon, c.lat], zoom: 8.2, speed: 1.6 });
+    fetchScore(c.lat, c.lon);
+    if (narrow) setListOpen(false);
+  }
+
+  const ranked = score
+    ? Object.entries(score.options).sort(
+        (a, b) => (b[1].composite_score ?? 0) - (a[1].composite_score ?? 0)
+      )
+    : [];
+  const excludedVerdict = score?.verdict === "excluded";
+  const winner = score && !excludedVerdict ? score.options[score.verdict] : null;
+
+  return (
+    <div className="absolute inset-0">
+      <div ref={containerRef} className="absolute inset-0" />
+      {mapFailed && (
+        <div className="absolute inset-0 z-[5] flex items-center justify-center p-6 text-center text-sm text-muted">
+          The map needs WebGL, which this browser has disabled. The national
+          top-sites list below still works.
+        </div>
+      )}
+
+      {/* explainer strip */}
+      <div className="pointer-events-none absolute left-1/2 top-12 z-10 w-[min(94%,540px)] -translate-x-1/2 rounded-md border border-line bg-panel/85 px-3 py-1.5 text-center text-[11px] leading-snug text-muted backdrop-blur-sm sm:top-3 sm:left-3 sm:w-[300px] sm:translate-x-0 sm:text-left">
+        Ranked by what a megawatt delivers at 11pm, the hour Pakistan&apos;s
+        grid actually runs short, not by resource quality alone. Click anywhere
+        to score a site.
+      </div>
+
+      {busy && (
+        <div className="absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-md bg-panel/90 p-2">
+          <Loader2 className="h-5 w-5 animate-spin text-amber" />
+        </div>
+      )}
+
+      {/* toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute bottom-6 left-1/2 z-30 -translate-x-1/2 rounded-md border border-line bg-panel/95 px-3 py-2 text-xs text-fg shadow-md backdrop-blur-sm"
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* verdict card: floating panel on desktop, bottom sheet on phones */}
+      {score && (!narrow || sheetOpen) && (
+        <div
+          className={
+            narrow
+              ? "absolute inset-x-0 bottom-0 z-30 max-h-[68%] overflow-y-auto rounded-t-xl border-t border-line bg-panel/95 p-3 backdrop-blur-sm"
+              : "panel absolute right-3 top-14 z-10 max-h-[calc(100%-80px)] w-[330px] overflow-y-auto p-3"
+          }
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {excludedVerdict ? (
+                <Ban className="h-5 w-5 shrink-0 text-danger" strokeWidth={1.75} />
+              ) : (
+                (() => {
+                  const Icon = TECH_ICON[score.verdict] ?? MapPin;
+                  return <Icon className="h-5 w-5 shrink-0 text-amber" strokeWidth={1.75} />;
+                })()
+              )}
+              <div>
+                <div className="font-display text-sm font-bold leading-tight text-fg">
+                  {excludedVerdict
+                    ? "Not buildable here"
+                    : TECH_LABEL[score.verdict] ?? score.verdict}
+                </div>
+                <div className="text-[11px] text-muted">
+                  {score.cell.district ?? "—"} ({score.cell.province}) ·{" "}
+                  {score.cell.lat.toFixed(2)}°N {score.cell.lon.toFixed(2)}°E
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => (narrow ? setSheetOpen(false) : setScore(null))}
+              aria-label="Close verdict card"
+              className="rounded p-1 text-muted hover:text-fg"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* one-line reason, or the exclusion explanation */}
+          {excludedVerdict ? (
+            <div className="mt-2 rounded-md border border-danger/30 bg-danger/5 p-2 text-xs leading-relaxed text-fg">
+              This cell is excluded, not scored low.{" "}
+              {Array.from(
+                new Set(
+                  Object.values(score.options)
+                    .flatMap((o) => o.constraints)
+                    .filter((c) => c.startsWith("hard exclusion"))
+                )
+              ).join(" · ") || "Hard exclusion applies."}
+            </div>
+          ) : (
+            winner && (
+              <p className="mt-2 text-xs leading-relaxed text-fg">
+                {reasonLine(score.verdict, winner)}
+              </p>
+            )
+          )}
+
+          {/* nearest grid */}
+          <div className="mt-2 flex items-center justify-between rounded-md bg-elevated px-2 py-1.5 text-[11px]">
+            <span className="text-muted">Nearest substation</span>
+            <span className="num text-fg">
+              {score.grid_access.substation} ·{" "}
+              {score.grid_access.distance_km.toFixed(0)} km
+            </span>
+          </div>
+          {score.slope.slope_deg != null && (
+            <div className="mt-1 flex items-center justify-between px-2 text-[11px] text-muted">
+              <span>Terrain slope (Copernicus GLO-90)</span>
+              <span className="num">{score.slope.slope_deg.toFixed(1)}°</span>
+            </div>
+          )}
+
+          {/* the three options, ranked */}
+          <div className="mt-3 space-y-2">
+            {ranked.map(([key, opt]) => {
+              const Icon = TECH_ICON[key] ?? MapPin;
+              return (
+                <div
+                  key={key}
+                  className={`rounded-md border p-2 ${
+                    !excludedVerdict && key === score.verdict
+                      ? "border-amber/50 bg-amber/5"
+                      : "border-line"
+                  } ${opt.excluded ? "opacity-60" : ""}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+                      <Icon className="h-3.5 w-3.5 text-muted" />
+                      {TECH_LABEL[key]}
+                    </span>
+                    <span className="num text-[11px] text-muted">
+                      score{" "}
+                      {opt.excluded || opt.composite_score == null
+                        ? "—"
+                        : opt.composite_score.toFixed(3)}
+                    </span>
+                  </div>
+
+                  <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-muted">Firm at 23:00</span>
+                      <span className="num text-fg">
+                        {(opt.firm_factor ?? 0).toFixed(2)}
+                        <span className="ml-1 text-[9px] uppercase tracking-wide text-faint">
+                          {FIRM_LABEL[key]}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-muted">Resource</span>
+                      <span className="num text-fg">
+                        {opt.resource_score == null
+                          ? "—"
+                          : opt.resource_score.toFixed(2)}
+                        <span className="ml-1 text-[9px] uppercase tracking-wide text-faint">
+                          derived
+                        </span>
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-muted">Grid access</span>
+                      <span className="num text-fg">
+                        {opt.grid_score == null ? "—" : opt.grid_score.toFixed(2)}
+                        <span className="ml-1 text-[9px] uppercase tracking-wide text-faint">
+                          derived
+                        </span>
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-muted">Cost / firm MW</span>
+                      {opt.cost_per_firm_mw_usd == null ? (
+                        <span className="text-right font-medium text-amber">
+                          no evening service
+                        </span>
+                      ) : (
+                        <span className="num text-fg">
+                          {money(opt.cost_per_firm_mw_usd)}
+                          <span className="ml-1 text-[9px] uppercase tracking-wide text-faint">
+                            estimated
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {opt.cost_per_firm_mw_usd == null && !opt.excluded && (
+                    <p className="mt-1 text-[10px] leading-snug text-amber">
+                      Does not serve the evening peak — solar output at 23:00 is
+                      zero (measured, FY25 top-10 hours).
+                    </p>
+                  )}
+
+                  {opt.constraints.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {opt.constraints.map((c) => (
+                        <span key={c} title={c} className="pill !py-0.5 !text-[9px]">
+                          {tagOf(c)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="mt-2 text-[10px] leading-snug text-faint">
+            Scores are derived from open data (GSA solar, GWA wind, WDPA,
+            IRENA 2024 costs) on a 10 km grid. Firm contribution weights 0.4;
+            resource 0.25; grid 0.2; cost 0.15.
+          </p>
+        </div>
+      )}
+
+      {/* national top sites */}
+      {top10 && (!narrow || listOpen) && (
+        <div
+          className={
+            narrow
+              ? "absolute inset-x-0 bottom-0 z-20 max-h-[58%] overflow-y-auto rounded-t-xl border-t border-line bg-panel/95 p-3 backdrop-blur-sm"
+              : "panel absolute bottom-3 left-3 z-10 w-[300px] p-2"
+          }
+        >
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+              National top sites
+            </span>
+            {narrow && (
+              <button
+                onClick={() => setListOpen(false)}
+                aria-label="Close top sites"
+                className="rounded p-1 text-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div className="mt-1.5 flex gap-0.5 rounded-md bg-elevated p-0.5">
+            {Object.keys(top10.top10).map((k) => (
+              <button
+                key={k}
+                onClick={() => setTab(k)}
+                aria-pressed={tab === k}
+                className={`flex-1 rounded px-1.5 py-1 text-[10px] font-semibold ${
+                  tab === k ? "bg-amber/15 text-amber" : "text-muted hover:text-fg"
+                }`}
+              >
+                {TECH_LABEL[k]}
+              </button>
+            ))}
+          </div>
+          <ul className="mt-1.5 max-h-[210px] divide-y divide-line/60 overflow-y-auto">
+            {(top10.top10[tab] ?? []).map((c, i) => (
+              <li key={`${c.lat},${c.lon}`}>
+                <button
+                  onClick={() => flyTo(c)}
+                  className="flex w-full items-center justify-between gap-2 px-1 py-1.5 text-left text-[11px] hover:bg-elevated"
+                >
+                  <span className="truncate text-fg">
+                    {i + 1}. {c.district ?? c.nearest_city} ({c.province})
+                  </span>
+                  <span className="num shrink-0 text-muted">
+                    {c.grid_km_to_substation.toFixed(0)} km grid
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* phone: buttons to reopen the sheets */}
+      {narrow && (
+        <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 gap-2">
+          {score && !sheetOpen && (
+            <button
+              onClick={() => setSheetOpen(true)}
+              className="rounded-full border border-line bg-panel/90 px-3 py-1.5 text-[11px] font-semibold text-fg backdrop-blur-sm"
+            >
+              Verdict
+            </button>
+          )}
+          {top10 && !listOpen && !sheetOpen && (
+            <button
+              onClick={() => setListOpen(true)}
+              className="rounded-full border border-line bg-panel/90 px-3 py-1.5 text-[11px] font-semibold text-fg backdrop-blur-sm"
+            >
+              Top sites
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
