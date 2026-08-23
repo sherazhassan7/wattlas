@@ -4,6 +4,7 @@ import {
   CONTEXT_KEY,
   CONTEXT_VERSION,
   contextNumbers,
+  contextSummaryMessage,
   greeting,
   parseContext,
   readContext,
@@ -179,13 +180,16 @@ describe('3. context numbers pass the guard', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('4. the system prompt summary stays small', () => {
-  it('is under 100 tokens for a fully populated context', () => {
+  it('is under 160 tokens for a fully populated context', () => {
     // The system prompt goes out on EVERY turn, so a fat summary taxes the
     // whole conversation rather than one call. Four characters per token is the
     // conservative English estimate; the real count is lower.
     const summary = summariseForPrompt(full);
     const tokens = Math.ceil(summary.length / 4);
-    expect(tokens, `${tokens} tokens: ${summary}`).toBeLessThan(100);
+    // Raised from 100 when the appliance list and the household's own bill
+    // figures moved into the prompt. Still a budget, and still the reason a
+    // computed result must never land here.
+    expect(tokens, `${tokens} tokens: ${summary}`).toBeLessThan(160);
   });
 
   it('says the things a tool cannot infer, and nothing else', () => {
@@ -198,7 +202,7 @@ describe('4. the system prompt summary stays small', () => {
     expect(s).toMatch(/already has 5 kW/);
     // Not the engine result. That is what produced the 48,000-token turn.
     expect(s).not.toMatch(/payback|annualNetBenefit|monthly/i);
-    expect(s.length).toBeLessThan(400);
+    expect(s.length).toBeLessThan(640);
   });
 
   it('says plainly when there is no solar and no TOU meter', () => {
@@ -208,6 +212,115 @@ describe('4. the system prompt summary stays small', () => {
     });
     expect(s).toContain('no solar yet');
     expect(s).toContain('no time-of-use meter');
+  });
+
+  /* The appliance list gets a clause of its own because its ABSENCE was doing
+     the damage. With nothing said either way the model could not tell an empty
+     list from one it had not looked at, so it hedged by asking for everything.
+     Observed live: someone with results on screen was told to go and fill in
+     the form. */
+  it('lists the appliances rather than counting them', () => {
+    // The count alone was not enough. "8 appliance types listed" tells the
+    // model something exists without telling it what, so it either called a
+    // tool to find out or hedged; naming them is a handful of tokens and
+    // removes both.
+    const s = summariseForPrompt(full);
+    expect(s).toContain('appliances:');
+    for (const item of full.inventory) expect(s).toContain(item.id);
+    expect(summariseForPrompt({ ...full, inventory: [] })).toContain('no appliance list yet');
+  });
+
+  it('carries every figure the household typed, not just the ones tools want', () => {
+    /* The reported bug, generalised: the assistant could not repeat back a
+       figure sitting in its own context. Inputs belong in the prompt; results
+       stay behind a tool. */
+    const s = summariseForPrompt({
+      ...full,
+      billAmountPkr: 15340,
+      daysElapsed: 12,
+      daysInCycle: 31,
+      household: { ...full.household, mdiKw: 4.2 },
+    });
+    expect(s).toContain('15340');
+    expect(s).toContain('MDI 4.2 kW');
+    expect(s).toContain('12 of 31 days');
+  });
+
+  it('still leaves computed results out', () => {
+    const s = summariseForPrompt(full);
+    expect(s).not.toMatch(/payback|breakdown|headroom|marginal/i);
+  });
+});
+
+describe('the summary the reader can see', () => {
+  /* Inserted as a USER turn, not an assistant one, and worded to match. As a
+     user turn it reads as "here is what I told it", which is true and can be
+     checked against the form on the left. As an assistant turn it would read
+     as the tool announcing what it knows about you, which is a different and
+     worse thing to put on a screen. It also means its figures reach the guard
+     through userMessages, on the same footing as anything else typed. */
+  it('is written in the first person and carries the figures', () => {
+    const s = contextSummaryMessage(full);
+    expect(s).toMatch(/^Here are my figures\./);
+    expect(s).toContain('271 units');
+    expect(s).toContain('3 kW sanctioned load');
+    expect(s).toContain('Lahore');
+  });
+
+  /* The reported bug, in the reader's words: "it still doesn't have the
+     appliances info". The message said "13 appliance types listed", which told
+     them a number and nothing about whether the right things had crossed over.
+     Naming them makes the handoff checkable against the form still on screen. */
+  it('names every appliance rather than counting them', () => {
+    const s = contextSummaryMessage(full);
+    expect(s).toContain('Appliances I run:');
+    for (const item of full.inventory) {
+      // Readable, not the raw id: "1 x ac 1.5 ton inverter".
+      expect(s).toContain(String(item.count));
+      expect(s).toContain(item.id.split('_')[0]!);
+    }
+  });
+
+  it('carries the bill total and the meter split', () => {
+    const s = contextSummaryMessage({
+      ...full,
+      billAmountPkr: 23223,
+      hasTouMeter: true,
+      household: { ...full.household, offPeakUnits: 338, peakUnits: 113 },
+    });
+    expect(s).toContain('23223');
+    expect(s).toContain('338 off-peak');
+    expect(s).toContain('113 peak');
+  });
+
+  it('passes the guard as a user message', () => {
+    // The whole handoff depends on this: a summary the guard would strip would
+    // be worse than no summary, because the reply to it would be a refusal.
+    const message = contextSummaryMessage(full);
+    const allowed = buildAllowed({
+      config: configNumbers(),
+      userMessages: [message],
+      contextNumbers: contextNumbers(full),
+      solarToolCalled: false,
+    });
+    const r = guardReply(message, allowed);
+    expect(r.ok, `rejected for ${r.reasons.join(', ')}`).toBe(true);
+  });
+
+  it('says what is missing rather than staying quiet about it', () => {
+    /* Reversed deliberately. This used to assert that an empty appliance list
+       produced no mention of appliances, on the reasoning that a message should
+       carry only what exists. That reasoning was wrong here: silence about the
+       list is exactly what left the model unable to tell an empty one from one
+       it had not been shown, and hedging by asking for everything. Naming the
+       absence costs six words and removes the ambiguity. */
+    const s = contextSummaryMessage({
+      ...full,
+      inventory: [],
+      household: { ...full.household, existingSystem: undefined },
+    });
+    expect(s).toContain('not listed any appliances');
+    expect(s).toContain('No solar yet');
   });
 });
 

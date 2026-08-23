@@ -1,6 +1,8 @@
 {
   "_README": "Answers the regex router returns with ZERO provider calls. Two reasons: cost and latency, and the fact that a fixed answer to 'what is a unit' is more reliable than a model's. Every answer still goes through the numeric guard, so the only figures permitted here are ones that appear in data/2026-CY.json or data/solar-costs.json. Where a number would otherwise need whitelisting - 'twelve months', 'three phase' - it is written as a word on purpose. Roman Urdu spelling varies wildly, so triggers match on stems and accept common variants.",
   "_matching": "An answer fires when EVERY trigger group has at least one member present. More matched tokens wins ties, so the specific answer beats the general one.",
+  "_alwaysCanned": "alwaysCanned:true pins an answer in place: it is returned even when we know the household and even when the question is asked in the first person. Exactly one entry has it, and it is not a performance decision. How long protected status is lost for after the threshold is crossed is UNRESOLVED in the notified documents and the sources contradict each other. The canned text says so. Routing 'how long do I lose protected status for' to a model would aim the question straight at the thing protected_lookback_duration exists to catch, and a guard rejection there means the household gets a stonewall instead of the honest answer we already have written down. Do not add entries here to save money; the only reason to pin an answer is that improvising it would be harmful.",
+  "_generalOnly": "generalOnly:true means this answer is a DEFINITION, and a household we already know deserves a real calculation instead. When the chat has a household context, the router skips these and the question falls through to the model, which answers it with the engine and their own figures. Without the flag, someone who has just filled in the form and asked 'how much will solar save me' got a generic three-tips paragraph, which is what made the assistant look like it never received their bill. Do NOT set it on entries whose answer is the same regardless of who is asking (what is a unit, what is FPA); sending those to a model costs money for a worse reply. Do NOT set it on 'lookback' either: how long protected status is lost for is UNRESOLVED in the notified documents, the canned text says so, and that is the one answer that must never be improvised.",
   "answers": [
     {
       "id": "what-is-a-unit",
@@ -16,18 +18,21 @@
     },
     {
       "id": "protected-vs-unprotected",
+      "generalOnly": true,
       "triggers": [["protect", "protected", "unprotect", "unprotected", "mehfooz"], ["what", "kya", "kia", "mean", "matlab", "differ", "difference", "farq", "vs", "versus"]],
       "answer": "Protected households pay a much lower rate per unit and are the only ones who get the benefit of one previous slab. It applies to sanctioned load up to 5 kW and to households that stay under the threshold on their consumption. Unprotected households pay the ordinary domestic rates with no slab benefit. Your bill prints which one you are on.",
       "answerUr": "پروٹیکٹڈ صارفین کا ریٹ بہت کم ہوتا ہے اور انہیں پچھلے سلیب کا فائدہ ملتا ہے۔ آپ کے بل پر لکھا ہوتا ہے کہ آپ کون سے زمرے میں ہیں۔"
     },
     {
       "id": "two-hundred-threshold",
+      "generalOnly": true,
       "triggers": [["200", "threshold", "limit", "hadd"], ["unit", "yunit", "protect", "protected", "cross", "over", "upar"]],
       "answer": "200 units a month is the line between protected and unprotected status. Cross it and the rates that apply to you change to the unprotected table, which is several times higher per unit. This is the single most valuable number on your bill to watch, because staying a few units under it can be worth more than any appliance change.",
       "answerUr": "دو سو یونٹ وہ حد ہے جہاں پروٹیکٹڈ اور نان پروٹیکٹڈ کا فرق پڑتا ہے۔ اس سے اوپر جانے پر ریٹ کئی گنا بڑھ جاتا ہے۔"
     },
     {
       "id": "lookback",
+      "alwaysCanned": true,
       "triggers": [["protect", "protected", "mehfooz"], ["how long", "kitne", "kitna", "months", "mahine", "regain", "back", "wapas", "restore", "lose", "lost"]],
       "answer": "How long protected status is lost for after you cross the threshold is not settled in the notified documents. Sources contradict each other and we will not guess, because the answer changes every rate in your bill. Ask your DISCO customer service centre directly and they will tell you for your connection.",
       "answerUr": "حد عبور کرنے کے بعد پروٹیکٹڈ درجہ کتنے عرصے کے لیے ختم ہوتا ہے، یہ سرکاری دستاویزات میں طے نہیں۔ ہم اندازہ نہیں لگائیں گے۔ اپنے ڈسکو سے پوچھیں۔"
@@ -124,6 +129,7 @@
     },
     {
       "id": "lower-my-bill",
+      "generalOnly": true,
       "triggers": [["lower", "reduce", "kam", "save", "bachat", "cut", "less"], ["bill", "bijli", "electricity", "unit", "units", "how", "kaise", "kese"]],
       "answer": "Three things move the needle for most households. First, watch the slab boundary: if you are a little over one, dropping a few units can be worth more than everything else put together. Second, cut the biggest continuous load rather than the loudest one, which usually means air conditioning, a water heater or a pump rather than lights. Third, pay before the due date, because the late payment surcharge is pure loss. Tell me your units and your sanctioned load and I can be specific.",
       "answerUr": "تین چیزیں سب سے زیادہ فرق ڈالتی ہیں: سلیب کی حد سے نیچے رہنا، سب سے بڑی مسلسل چلنے والی چیز کم کرنا، اور بل وقت پر ادا کرنا۔"

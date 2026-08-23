@@ -15,6 +15,7 @@
 
 import tariffJson from '@/data/2026-CY.json';
 import costsJson from '@/data/solar-costs.json';
+import appliancesJson from '@/data/appliance-wattages.json';
 
 import { collectNumbers } from './guard';
 
@@ -58,6 +59,23 @@ export function configNumbers(): readonly number[] {
   collectNumbers(credit.ratePkrPerUnit, out);
   collectNumbers(credit.range, out);
   collectNumbers(credit.previousNetMeteringRate, out);
+
+  /* Numbers that are part of an appliance's NAME.
+     "Air conditioner, 1.5 ton inverter" carries a 1.5, and that 1.5 is not a
+     claim about money or energy - it is half of what the thing is called. The
+     guard had no way to know that, so every reply that read the appliance list
+     back to a household with an AC in it was rejected on the size of the AC and
+     replaced with a stonewall. That was the whole of the reported
+     "it still doesn't have the appliance info" bug: the model had the list and
+     was answering correctly, and the answer was being thrown away at the door.
+
+     Safe to whitelist wholesale because these are catalogue labels, fixed text
+     shipped with the app. The WATTAGES are not included here - those are
+     claims, and they come through tool results when buildBreakdown runs, which
+     is where a figure about consumption should come from. */
+  for (const spec of (appliancesJson as { appliances?: { label?: string }[] }).appliances ?? []) {
+    collectNumbers(spec.label ?? '', out);
+  }
 
   // The cutover date for net billing. Quoted in the canned answers.
   out.push(9, 2, 2026);

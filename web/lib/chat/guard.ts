@@ -33,6 +33,23 @@ export interface AllowedNumbers {
   /** Notified tariff rates, fixed charges, export credit. */
   readonly fromConfig: readonly number[];
   /**
+   * Every figure in the assistant's own EARLIER replies this conversation.
+   *
+   * A conversation refers back to itself: "the 174 units your AC takes" in
+   * turn four quotes the breakdown from turn two, whose tools did not run
+   * again this turn. Without this bucket, every one of those figures was
+   * untraceable and the guard binned the whole reply - which meant the second
+   * question about any answer got a stonewall, and the product looked broken
+   * precisely when someone engaged with it.
+   *
+   * The justification is that these figures already passed this guard once, on
+   * the turn they were first emitted. Quoting an approved figure back is not a
+   * new claim. What this deliberately does NOT license is new arithmetic on
+   * old figures - a sum of two history numbers matches nothing and still
+   * fails, exactly as it does for tool results.
+   */
+  readonly fromHistory?: readonly number[];
+  /**
    * Figures read off a photo of the bill. Whitelisted so they can be QUOTED,
    * but never comparable to an engine figure - see `bill_comparison` below.
    */
@@ -241,9 +258,50 @@ export function collectNumbers(value: unknown, into: number[] = []): number[] {
   return into;
 }
 
-/** Numbers the user typed. Same extractor, so "Rs 8,970" is caught. */
+/**
+ * A magnitude suffix written the way people write it, and what it multiplies by.
+ *
+ * "k" is the common one and it caused a real rejection: a household typed "help
+ * me reduce bill to 15k/month", the assistant sensibly answered in terms of
+ * Rs 15,000, and the guard threw the reply away because the whitelist held 15
+ * and 15,000 is not 15. The household's own target, quoted back at them, was
+ * treated as an invented figure.
+ *
+ * Lakh and crore are here for the same reason: they are how South Asian
+ * readers write large amounts, and a solar quote in this market is far more
+ * often "2.5 lakh" than "250,000".
+ */
+const MAGNITUDES: readonly [RegExp, number][] = [
+  [/^k$/i, 1_000],
+  [/^(thousand|hazaar|hazar)$/i, 1_000],
+  [/^(lakh|lac|lakhs)$/i, 100_000],
+  [/^(crore|crores|karor)$/i, 10_000_000],
+  [/^(m|mn|million)$/i, 1_000_000],
+];
+
+/** A number followed by a magnitude word, e.g. "15k", "2.5 lakh". */
+const SCALED = /(\d+(?:\.\d+)?)\s*(k|thousand|hazaar|hazar|lakhs?|lac|crores?|karor|m|mn|million)\b/gi;
+
+/**
+ * Numbers the user typed. Same extractor, so "Rs 8,970" is caught.
+ *
+ * Plus the scaled forms. Both the bare number and its expansion go in: the
+ * household wrote "15k" and may be answered in either "15k" or "Rs 15,000",
+ * and neither should be the one that gets the reply discarded.
+ */
 export function numbersInText(text: string): number[] {
-  return collectNumbers(text);
+  const out = collectNumbers(text);
+  for (const m of Array.from(text.matchAll(SCALED))) {
+    const base = Number(m[1]);
+    if (!Number.isFinite(base)) continue;
+    for (const [re, mult] of MAGNITUDES) {
+      if (re.test(m[2]!)) {
+        out.push(base * mult);
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -274,18 +332,27 @@ export function buildAllowed(input: {
   contextNumbers?: readonly number[];
   config?: readonly number[];
   printed?: readonly number[];
+  /** The assistant's own earlier replies this conversation. See `fromHistory`. */
+  assistantMessages?: readonly string[];
   solarToolCalled?: boolean;
   hasTouMeter?: boolean;
 }): AllowedNumbers {
   const fromTools: number[] = [];
-  for (const r of input.toolResults ?? []) collectNumbers(r, fromTools);
+  for (const r of input.toolResults ?? []) {
+    collectNumbers(r, fromTools);
+    // Subtotals of the additive lists in that result. See `additiveSums`.
+    additiveSums(r, fromTools);
+  }
   const fromUser: number[] = [];
   for (const m of input.userMessages ?? []) fromUser.push(...numbersInText(m));
   fromUser.push(...(input.contextNumbers ?? []));
+  const fromHistory: number[] = [];
+  for (const m of input.assistantMessages ?? []) fromHistory.push(...numbersInText(m));
   return {
     fromTools: withPercentForms(fromTools),
     fromUser: withPercentForms(fromUser),
     fromConfig: withPercentForms(input.config ?? []),
+    ...(fromHistory.length ? { fromHistory: withPercentForms(fromHistory) } : {}),
     ...(input.printed ? { printed: input.printed } : {}),
     ...(input.solarToolCalled !== undefined ? { solarToolCalled: input.solarToolCalled } : {}),
     ...(input.hasTouMeter !== undefined ? { hasTouMeter: input.hasTouMeter } : {}),
@@ -330,6 +397,93 @@ export function labelFigures(
     }
   }
   return out;
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* Sums of additive lists                                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Above this many items, only running totals are offered, not every subset. */
+const SUBSET_LIMIT = 12;
+
+/**
+ * Totals a reply may legitimately quote from a list the engine returned.
+ *
+ * Every remaining guard rejection was the same shape. The engine returns
+ * thirteen appliances; a person reading thirteen things groups them, so the
+ * assistant wrote "the top six account for 305 units, leaving 146" - and 146,
+ * being a sum nothing returned, took the whole reply down with it. Naming one
+ * more total each time it happened was whack-a-mole: `coveragePercent`, then
+ * `cumulativeTopKKwh`, then a combined saving, and there was always another
+ * grouping a sentence could reasonably want.
+ *
+ * The principle underneath all of them is that these lists are ADDITIVE.
+ * Appliance kWh add. Step savings add. Monthly flows add. A subtotal of items
+ * from one such list is not a new claim about the world, it is the same claim
+ * with a bracket round part of it, and every component was already quotable on
+ * its own. So the sums are whitelisted rather than the groupings enumerated.
+ *
+ * WHAT THIS DOES NOT LICENSE, and the distinction is the whole safety argument:
+ *
+ *  - Sums ACROSS lists. Each array is summed only within itself, so a rupee
+ *    figure cannot be added to a kWh figure and land somewhere plausible.
+ *  - Products, quotients, differences. Multiplying a month by twelve still
+ *    fails, which is the case the guard was built for: the slab a household
+ *    sits in moves across the year, so annual money is not monthly money times
+ *    twelve. Summing twelve real monthly figures is a different operation and
+ *    a correct one.
+ *  - Anything reaching the model. These are computed here, for the whitelist
+ *    only, and never enter the tool payload - 2^12 numbers in a prompt would
+ *    cost more than the problem.
+ *
+ * Bounded by SUBSET_LIMIT. Beyond that, running totals from each end, which
+ * covers "the top few" and "everything else" without going exponential.
+ */
+export function additiveSums(value: unknown, into: number[] = []): number[] {
+  if (Array.isArray(value)) {
+    // Numeric columns of this array: the array itself if it holds numbers, and
+    // each numeric field if it holds objects.
+    const columns: number[][] = [];
+    const bare = value.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    if (bare.length === value.length && bare.length > 1) columns.push(bare);
+    if (value.length > 1 && value.every((v) => v && typeof v === 'object' && !Array.isArray(v))) {
+      const keys = new Set<string>();
+      for (const row of value) for (const k of Object.keys(row as object)) keys.add(k);
+      for (const k of Array.from(keys)) {
+        const col = value
+          .map((row) => (row as Record<string, unknown>)[k])
+          .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+        if (col.length > 1) columns.push(col);
+      }
+    }
+    for (const col of columns) sumsOf(col, into);
+    for (const v of value) additiveSums(v, into);
+    return into;
+  }
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value as Record<string, unknown>)) additiveSums(v, into);
+  }
+  return into;
+}
+
+function sumsOf(col: readonly number[], into: number[]): void {
+  if (col.length <= SUBSET_LIMIT) {
+    // Every subset. n is small and bounded; the alternative is guessing which
+    // groupings a sentence will want, which is what failed.
+    let sums: number[] = [0];
+    for (const n of col) {
+      const next = sums.slice();
+      for (const s of sums) next.push(s + n);
+      sums = next;
+    }
+    for (const s of sums) if (s !== 0) into.push(s);
+    return;
+  }
+  let running = 0;
+  for (const n of col) into.push((running += n));
+  running = 0;
+  for (let i = col.length - 1; i >= 0; i--) into.push((running += col[i]!));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -462,7 +616,12 @@ function sentences(reply: string): { text: string; start: number }[] {
 export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult {
   checked++;
   const figures = extractFigures(reply);
-  const whitelist = [...allowed.fromTools, ...allowed.fromUser, ...allowed.fromConfig];
+  const whitelist = [
+    ...allowed.fromTools,
+    ...allowed.fromUser,
+    ...allowed.fromConfig,
+    ...(allowed.fromHistory ?? []),
+  ];
   const printed = allowed.printed ?? [];
   const reasons: RejectionCode[] = [];
   const offending: GuardFigure[] = [];

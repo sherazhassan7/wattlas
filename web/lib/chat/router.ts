@@ -9,6 +9,13 @@
  * and these are exactly the questions where being wrong would undermine
  * everything else the product says.
  *
+ * Two exceptions to "answers the most common questions", both of which only
+ * apply once we know the household. An entry marked `generalOnly` is skipped,
+ * and so is ANY entry when the question is phrased in the first person. Both
+ * exist for the same reason: a stock answer to someone who has already given us
+ * their figures reads as the tool having forgotten them, and that impression is
+ * expensive to undo.
+ *
  * Matching is on stems, not exact strings, because Roman Urdu spelling varies
  * by writer and there is no correct form to match against. "kaise", "kese",
  * "kaisay" are the same word to the person typing it and have to be the same
@@ -22,6 +29,25 @@ export interface CannedAnswer {
   readonly triggers: readonly (readonly string[])[];
   readonly answer: string;
   readonly answerUr?: string;
+  /**
+   * This answer is a DEFINITION, and a household we already know deserves a
+   * calculation instead of one. See `_generalOnly` in the JSON for the full
+   * reasoning; the short version is that "how much will solar save me" was
+   * returning a generic three-tips paragraph to someone who had just typed in
+   * their units, their city and their appliance list.
+   */
+  readonly generalOnly?: boolean;
+  /**
+   * Pinned. Returned even for a known household asking in the first person.
+   *
+   * Exactly one entry carries this and it is not an optimisation. See
+   * `_alwaysCanned` in the JSON: the lookback duration is unresolved in the
+   * notified documents, the canned text is the honest answer, and sending the
+   * question to a model aims it at the very thing the guard's
+   * `protected_lookback_duration` rule exists to reject - which would replace a
+   * good answer with a stonewall.
+   */
+  readonly alwaysCanned?: boolean;
 }
 
 const ANSWERS = (cannedJson as { answers: CannedAnswer[] }).answers;
@@ -69,6 +95,31 @@ function hasStem(tokens: readonly string[], normalisedText: string, stem: string
  */
 const MAX_ROUTABLE_WORDS = 14;
 
+/**
+ * Is this question about THEM, rather than about the world?
+ *
+ * The `generalOnly` flag on individual answers turned out to be necessary but
+ * not sufficient. It requires somebody to have foreseen which entries would be
+ * asked personally, and the first thing that got past it was "what was my bill
+ * amount and my sanctioned load", which matched the sanctioned-load glossary
+ * entry and returned its definition to a household whose sanctioned load we
+ * were holding at the time.
+ *
+ * A stock definition is a fine answer to "what is sanctioned load" and a bad
+ * one to "what is MY sanctioned load", and the difference between those is not
+ * a property of the entry - it is a property of how the question was asked. So
+ * this is checked per question rather than per answer, and it catches the
+ * entries nobody thought to flag.
+ *
+ * Only consulted when a household is known. Asked by a stranger, "what is my
+ * sanctioned load" has no better answer than the definition.
+ *
+ * Roman Urdu included, since it is half of what this router exists to match.
+ * "mera", "meri", "mujhe", "mere" all carry the same possessive.
+ */
+const FIRST_PERSON =
+  /\b(my|mine|i|i'm|im|me|we|our|mera|meri|mere|mujhe|mujh|hamara|hamari|apna|apni)\b/i;
+
 export interface RouteHit {
   readonly id: string;
   readonly answer: string;
@@ -91,14 +142,23 @@ export interface RouteHit {
  * the unresolved-lookback answer rather than the general threshold explainer,
  * which matters: one of those two says nothing the documents do not settle.
  */
-export function route(input: string): RouteHit | null {
+export function route(
+  input: string,
+  opts: { hasHousehold?: boolean } = {},
+): RouteHit | null {
   const text = normalise(input);
   if (!text) return null;
   const tokens = text.split(' ');
   if (tokens.length > MAX_ROUTABLE_WORDS) return null;
 
+  const personal = !!opts.hasHousehold && FIRST_PERSON.test(text);
+
   let best: RouteHit | null = null;
   for (const entry of ANSWERS) {
+    // A known household outranks a stock definition. Falling through costs a
+    // fraction of a cent and buys an answer about THEM, which is the whole
+    // reason they filled the form in.
+    if (opts.hasHousehold && !entry.alwaysCanned && (entry.generalOnly || personal)) continue;
     let score = 0;
     let all = true;
     for (const group of entry.triggers) {

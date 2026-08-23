@@ -248,3 +248,107 @@ describe('guardStats', () => {
     expect(s.recent[0].reply).toContain('34.90');
   });
 });
+
+describe('a conversation may quote its own earlier replies', () => {
+  /* The multi-turn hole. Turn two ran buildBreakdown and said "your AC takes
+     174 units"; turn four ran only planToTarget and referred back to that 174.
+     No tool this turn produced it, so the guard binned the reply - and every
+     follow-up question about any earlier answer hit the same wall. The second
+     question about your own results is the most natural thing to ask, and it
+     was the one guaranteed to fail. */
+  const allowed = buildAllowed({
+    config: configNumbers(),
+    userMessages: ['tell me how to reduce my bill to 15000 per month'],
+    assistantMessages: [
+      'Your air conditioner takes about 174 units a month, estimated. Moving all 113 peak units would save 1392 rupees.',
+    ],
+    solarToolCalled: false,
+  });
+
+  it('accepts a figure that appeared in an earlier assistant turn', () => {
+    const r = guardReply(
+      'Your air conditioner is still the place to look: it takes about 174 units a month.',
+      allowed,
+    );
+    expect(r.ok, r.offending.map((f) => f.raw).join(',')).toBe(true);
+  });
+
+  it('still rejects new arithmetic on old figures', () => {
+    // 174 + 1392 licenses neither their sum nor any other invention. Quoting
+    // an approved figure is not a claim; combining two of them is.
+    const r = guardReply('Together that is 1566 rupees of opportunity.', allowed);
+    expect(r.ok).toBe(false);
+    expect(r.reasons).toContain('unwhitelisted_figure');
+  });
+
+  it('does not let history smuggle a figure past the structural rules', () => {
+    // The lexical bill-comparison rule fires on phrasing, not on provenance,
+    // so a history whitelist must not soften it.
+    const r = guardReply('Your bill is too high by 174 rupees.', allowed);
+    expect(r.ok).toBe(false);
+    expect(r.reasons).toContain('bill_comparison');
+  });
+});
+
+describe('subtotals of an additive list are quotable', () => {
+  /* Every rejection left over after the earlier fixes was this same shape: the
+     engine returns thirteen appliances, a person reading thirteen things groups
+     them, and the group total matched nothing. Naming one more total each time
+     it happened was whack-a-mole. These lists add, so their subtotals are the
+     same claim with a bracket round part of it. */
+  const breakdown = {
+    items: [
+      { id: 'ac', monthlyKwh: 174 },
+      { id: 'fan', monthlyKwh: 43 },
+      { id: 'fridge', monthlyKwh: 41 },
+      { id: 'motor', monthlyKwh: 23 },
+      { id: 'tv', monthlyKwh: 12 },
+      { id: 'iron', monthlyKwh: 12 },
+    ],
+    estimatedMonthlyKwh: 305,
+  };
+  const allowed = buildAllowed({
+    config: configNumbers(),
+    toolResults: [breakdown],
+    solarToolCalled: false,
+  });
+
+  it('accepts an arbitrary grouping the engine never named', () => {
+    // 43 + 41 + 23 = 107. No field returns it; a sentence reasonably might.
+    const r = guardReply('The fan, fridge and motor together take about 107 units.', allowed);
+    expect(r.ok, r.offending.map((f) => f.raw).join(',')).toBe(true);
+  });
+
+  it('accepts the top-few total and the remainder', () => {
+    const r = guardReply('The top two account for 217 units, and the rest come to 88.', allowed);
+    expect(r.ok, r.offending.map((f) => f.raw).join(',')).toBe(true);
+  });
+
+  it('still refuses a product', () => {
+    /* The case the guard exists for. 174 x 12 is not a subset sum of anything,
+       and it must keep failing: the slab a household sits in moves across the
+       year, so an annual figure is not a monthly one multiplied out. */
+    const r = guardReply('Over a year that is 2088 units.', allowed);
+    expect(r.ok).toBe(false);
+    expect(r.reasons).toContain('unwhitelisted_figure');
+  });
+
+  it('still refuses a figure that is nothing to do with the list', () => {
+    const r = guardReply('That works out at 3312 units a month.', allowed);
+    expect(r.ok).toBe(false);
+  });
+
+  it('does not add across two different lists', () => {
+    // A rupee column and a kWh column are summed only within themselves, so a
+    // total cannot be assembled from one of each and land somewhere plausible.
+    const two = buildAllowed({
+      config: configNumbers(),
+      toolResults: [{ a: [{ kwh: 100 }, { kwh: 200 }], b: [{ pkr: 7 }, { pkr: 9 }] }],
+      solarToolCalled: false,
+    });
+    expect(guardReply('That comes to 300 units.', two).ok).toBe(true);
+    expect(guardReply('That comes to 16 rupees.', two).ok).toBe(true);
+    // 200 + 9, one from each list.
+    expect(guardReply('That comes to 209 rupees.', two).ok).toBe(false);
+  });
+});

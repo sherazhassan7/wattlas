@@ -108,6 +108,21 @@ export interface Breakdown {
    * wrong. The Phase 4 gate is within roughly 20 percent.
    */
   readonly coverageRatio: number | null;
+  /**
+   * The same ratio the two ways a sentence actually puts it: "covering 38 per
+   * cent of what you used" and "running 25 per cent high". Both are here
+   * because the assistant was computing them itself and having the replies
+   * discarded as invented figures - see the note on the return statement.
+   */
+  /** Running total of the top k items, and everything below them. See the return statement. */
+  readonly cumulativeTopKKwh: readonly number[];
+  readonly remainderAfterTopKKwh: readonly number[];
+  /** Top-k subtotal measured against the bill's units rather than the model's. */
+  readonly unitsBeyondTopKVsActual: readonly number[] | null;
+  readonly coveragePercent: number | null;
+  readonly overOrUnderPercent: number | null;
+  /** Metered units the appliance list does not explain. Negative if it over-explains. */
+  readonly unitsUnaccountedFor: number | null;
   readonly provenance: Provenance;
   readonly caveats: readonly string[];
 }
@@ -242,6 +257,59 @@ export function buildBreakdown(
     estimatedMonthlyKwh: total,
     actualMonthlyUnits,
     coverageRatio: coverage,
+    /* Stated, not left to be worked out.
+       The gap between the modelled total and the bill is the first thing any
+       reader asks about, so the assistant reached for it every time - and,
+       having no tool that returned it, computed it in its head. The guard threw
+       those replies away as invented figures, correctly, and the household got
+       a stonewall on the most natural question about their own appliances. Both
+       forms are here because both get written: "covering 38 per cent of what
+       you used" and "running 25 per cent high" are the same fact and a reply
+       may reasonably use either. */
+    /* Running totals down the ranked list, and what is left after each.
+       These exist because the model kept needing a subtotal and, having none,
+       kept adding the per-appliance figures in its head - "your two computers,
+       iron, television and lights together account for 57 units". The guard
+       cannot trace a figure the model computed, so it discarded reply after
+       reply, and the household saw a stonewall on the most natural question
+       about their own appliances.
+
+       Grouping is what a person does when reading a list of thirteen things,
+       so it is the engine's job to have grouped it. Linear, not every possible
+       subset: `cumulative[k]` is the top k items and `remainderAfter[k]` is
+       everything below them, which between them cover "the top three are most
+       of it" and "the rest is small change". Any other grouping is still
+       arithmetic and still correctly refused.
+
+       Note these are kWh, which add. That is why summing them is safe in a way
+       that multiplying a monthly figure by twelve is not: the slab a household
+       sits in moves across the year, so annual money is not monthly money times
+       twelve, and the guard must keep refusing that. */
+    cumulativeTopKKwh: withShare.map((_, k) =>
+      Math.round(withShare.slice(0, k + 1).reduce((sum, i) => sum + i.monthlyKwh, 0)),
+    ),
+    remainderAfterTopKKwh: withShare.map((_, k) =>
+      Math.round(withShare.slice(k + 1).reduce((sum, i) => sum + i.monthlyKwh, 0)),
+    ),
+    /* The same remainder measured against the BILL rather than against the
+       model. "The top five are 282 of your 451 units, leaving 169" is the
+       sentence people write, and 169 is actual minus a modelled subtotal -
+       two different lists, which the general subtotal rule deliberately will
+       not add across. Providing it is cheaper and safer than loosening that. */
+    unitsBeyondTopKVsActual:
+      actualMonthlyUnits && actualMonthlyUnits > 0
+        ? withShare.map((_, k) =>
+            Math.round(
+              actualMonthlyUnits - withShare.slice(0, k + 1).reduce((sum, i) => sum + i.monthlyKwh, 0),
+            ),
+          )
+        : null,
+    coveragePercent: coverage === null ? null : Math.round(coverage * 100),
+    overOrUnderPercent: coverage === null ? null : Math.round((coverage - 1) * 100),
+    unitsUnaccountedFor:
+      actualMonthlyUnits && actualMonthlyUnits > 0
+        ? Math.round(actualMonthlyUnits - total)
+        : null,
     provenance: 'estimated',
     caveats,
   };
@@ -409,9 +477,15 @@ export function rankedActions(
       actions.push({
         id: 'shift_to_offpeak',
         kind: 'free',
+        /* This used to end "we will not guess it", written when nothing in the
+           system could say when peak was. peakHourWindows can now give a
+           tentative window with its sources, so a flat refusal here is both
+           out of date and, worse, contradicts the assistant in the same reply:
+           it was ranking the action and declining to say when in one breath.
+           The engine still names no times - it has no city and the windows are
+           per-DISCO - it just stops slamming the door on the tool that does. */
         label:
-          'Move heavy jobs out of your peak hours. Ask your DISCO when your peak window is - it is not ' +
-          'printed on the bill and we will not guess it',
+          'Move heavy jobs, the washing machine and the iron, out of your peak hours',
         unitsSavedPerMonth: 0,
         monthlySavingPkr: shiftable * split.shiftValuePkrPerUnit,
         costPkr: null,

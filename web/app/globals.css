@@ -222,6 +222,15 @@
     min-height: 60px;
   }
 
+  /* Outlined button for the NAV bar specifically.
+     `.btn-ghost` cannot be used there: it is built on --line/--elevated/--fg,
+     the page-surface tokens, and the nav is a dark plateau in both themes, so
+     in light mode a .btn-ghost on it renders dark text on a dark bar. This one
+     is tied to the bar's own white-alpha palette, same as the links beside it. */
+  .btn-nav-ghost {
+    @apply btn border border-white/20 bg-white/5 text-white transition-colors hover:border-white/40 hover:bg-white/10;
+  }
+
   .btn-ghost {
     @apply btn border border-line bg-elevated text-fg hover:border-amber/60 hover:text-amber;
   }

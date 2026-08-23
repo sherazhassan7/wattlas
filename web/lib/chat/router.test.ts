@@ -89,3 +89,86 @@ describe('canned answers go through the guard like everything else', () => {
     });
   }
 });
+
+describe('a known household outranks a stock definition', () => {
+  /* The bug this pins down, in the words it was reported in: "the pre-made
+     answers do not take into account that the user has already read or
+     uploaded their bill". The router ran before anything looked at the
+     context, so someone who had just typed in their units, city and appliance
+     list and asked how much solar would save them got a generic paragraph
+     about watching the slab. It read exactly like the tool had forgotten them,
+     because from the reader's side that is indistinguishable from what
+     happened. */
+  const personal = [
+    'How much will solar save me?',
+    'What can I do to lower my bill?',
+    'Am I close to 200 units?',
+  ];
+
+  for (const q of personal) {
+    it(`"${q}" is canned when we know nothing`, () => {
+      // Still free, still instant, still correct for a stranger.
+      expect(route(q)).not.toBeNull();
+    });
+
+    it(`"${q}" falls through once we know the household`, () => {
+      expect(route(q, { hasHousehold: true })).toBeNull();
+    });
+  }
+
+  /* The flag alone was not enough. It needs somebody to have foreseen which
+     entries would be asked personally, and the first thing past it was "what
+     was my bill amount and my sanctioned load", which matched the
+     sanctioned-load glossary entry and handed its definition to a household
+     whose sanctioned load we were holding at that moment. Whether a stock
+     answer fits is a property of how the question was asked, not of the entry,
+     so it is checked per question. */
+  const firstPerson = [
+    'What is my sanctioned load?',
+    'What is my MDI?',
+    'Mera bill kitna hai?',
+    'Am I on a TOU meter?',
+  ];
+
+  for (const q of firstPerson) {
+    it(`"${q}" falls through when we know the household`, () => {
+      expect(route(q, { hasHousehold: true })).toBeNull();
+    });
+  }
+
+  it('a stranger asking in the first person still gets the definition', () => {
+    // There is no better answer available. Falling through would spend money
+    // to produce "I do not know your sanctioned load", which the canned text
+    // already implies while also saying where to find it.
+    expect(route('What is my sanctioned load?')?.id).toBe('sanctioned-load');
+  });
+
+  /* The other half of the rule, and the more important half to hold: a
+     definition does not become personal just because we know who is asking.
+     Sending these to a model would cost money for a worse answer. */
+  const definitions: [string, string][] = [
+    ['What is a unit?', 'what-is-a-unit'],
+    ['What is FPA?', 'what-is-fpa'],
+    ['What is a TOU meter?', 'tou-meter'],
+    ['What is a DISCO?', 'what-is-a-disco'],
+  ];
+
+  for (const [q, id] of definitions) {
+    it(`"${q}" stays canned either way`, () => {
+      expect(route(q)?.id).toBe(id);
+      expect(route(q, { hasHousehold: true })?.id).toBe(id);
+    });
+  }
+
+  it('the unresolved lookback stays canned even for a known household', () => {
+    /* This one must never reach the model. How long protected status is lost
+       for is genuinely unsettled in the notified documents; the canned answer
+       says so, and `protected_lookback_duration` in the guard exists to catch
+       a model that improvises a figure. Flagging it generalOnly would route it
+       straight at the thing the guard is there to stop. */
+    expect(route('How long do I lose protected status for?')?.id).toBe('lookback');
+    expect(route('How long do I lose protected status for?', { hasHousehold: true })?.id).toBe(
+      'lookback',
+    );
+  });
+});

@@ -3,7 +3,12 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { writeContext } from '@/lib/chat/context';
+import {
+  CONTEXT_HANDOFF,
+  contextSummaryMessage,
+  writeContext,
+} from '@/lib/chat/context';
+import type { HandoffDetail } from '@/lib/chat/context';
 
 import { contextFromRequest } from './toContext';
 import tariffJson from '@/data/2026-CY.json';
@@ -337,6 +342,39 @@ function TouSplit({ tou }: { tou: NonNullable<Extract<AdviceResult, { ok: true }
   );
 }
 
+/**
+ * Hand a question to the chat.
+ *
+ * At the wide breakpoint the chat is a column on this same page, listening for
+ * CONTEXT_HANDOFF, so the event is the whole mechanism and nothing navigates.
+ * Below it the chat is its own route: fire the event first so a panel that is
+ * already mounted picks it up, then navigate for the case where it is not.
+ * The event is cheap and idempotent, so doing both is simpler than working out
+ * which case we are in.
+ */
+function handoff(detail: HandoffDetail): void {
+  window.dispatchEvent(new CustomEvent<HandoffDetail>(CONTEXT_HANDOFF, { detail }));
+}
+
+/**
+ * "Ask about this" beside a section.
+ *
+ * Prefills rather than sends. The reader sees the exact question sitting in the
+ * composer and presses Ask themselves - one click is not consent to spend money
+ * on their behalf, and a question they can edit first is a better question.
+ */
+function AskAbout({ question, label = 'Ask about this' }: { question: string; label?: string }) {
+  return (
+    <button
+      type="button"
+      className="wb-askabout"
+      onClick={() => handoff({ prefill: question })}
+    >
+      {label}
+    </button>
+  );
+}
+
 export default function Results({ result }: { result: Extract<AdviceResult, { ok: true }> }) {
   const router = useRouter();
 
@@ -372,7 +410,10 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
     <div>
       {/* --- where you stand --------------------------------------------- */}
       <section className="wb-section">
-        <h2>Where you stand this month</h2>
+        <div className="wb-sechead">
+          <h2>Where you stand this month</h2>
+          <AskAbout question="Where do I stand on the slabs this month, and what happens if I go up one?" />
+        </div>
 
         {/* Above 34rem the ladder sits beside the figure rather than under it.
             They are one thought - here is your number, here is the staircase it
@@ -432,7 +473,10 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
       {/* --- where the units go ------------------------------------------ */}
       {breakdown && breakdown.items.length > 0 && (
         <section className="wb-section">
-          <h2>Where your units go</h2>
+          <div className="wb-sechead">
+            <h2>Where your units go</h2>
+            <AskAbout question="Which of my appliances is costing me the most, and why?" />
+          </div>
           <ul className="wb-bars">
             {breakdown.items.map((i) => (
               <li
@@ -477,7 +521,10 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
       {/* --- actions ------------------------------------------------------ */}
       {actions.length > 0 && (
         <section className="wb-section">
-          <h2>What is worth doing</h2>
+          <div className="wb-sechead">
+            <h2>What is worth doing</h2>
+            <AskAbout question="Of these changes, which one should I do first and what would it save me?" />
+          </div>
           <ul className="wb-actions">
             {actions.map((a) => (
               <li
@@ -512,7 +559,10 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
 
       {/* --- solar -------------------------------------------------------- */}
       <section className="wb-section">
-        <h2>Solar, honestly</h2>
+        <div className="wb-sechead">
+          <h2>Solar, honestly</h2>
+          <AskAbout question="Explain this solar verdict for my house. Why that size, and how long until it pays for itself?" />
+        </div>
 
         {/* The verdict comes before any number. A reader who has never bought
             solar wants to be told whether to do this, not handed a table. */}
@@ -606,17 +656,35 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
         </ul>
       </section>
 
-      {/* The handoff. It writes the INPUTS to session storage and navigates; the
-          chat re-runs the engine from them, so the two views cannot disagree.
-          Hidden at the wide breakpoint, where the chat is already on screen in
-          the column beside this one and a link to it would be a link to here. */}
+      {/* The handoff.
+
+          The figures already reached the chat the moment these results
+          rendered - see the effect above - so this button is not what makes the
+          transfer happen. What it does is make the transfer VISIBLE: it puts a
+          message in the transcript, in the household's own words, saying
+          exactly what was handed over. That was the gap. A silent transfer is
+          indistinguishable from no transfer at all, and the assistant then
+          looks like it forgot a bill the reader can see on the left.
+
+          No longer hidden on wide screens. There the chat is the column beside
+          this one, so the click writes into a conversation already on screen
+          rather than navigating anywhere. */}
       <div className="wb-handoff">
         <button
           type="button"
           className="wb-submit"
-          onClick={() => router.push('/bill/chat')}
+          onClick={() => {
+            const ctx = contextFromRequest(result.request);
+            handoff({ message: contextSummaryMessage(ctx) });
+            // Below 60rem the chat is its own route and no panel is mounted to
+            // hear that event, so go there. The context is in session storage
+            // either way.
+            if (!window.matchMedia('(min-width: 60rem)').matches) {
+              router.push('/bill/chat');
+            }
+          }}
         >
-          Ask a question about this
+          Ask about these figures
         </button>
         <p className="wb-hint">
           Your figures go with you, so you will not be asked for them again. They stay in this

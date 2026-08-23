@@ -195,6 +195,28 @@ export function parseContext(raw: unknown): HouseholdContext | null {
  */
 export const CONTEXT_EVENT = 'wattlas:billContext';
 
+/**
+ * "Put my figures into the conversation, visibly, now."
+ *
+ * Separate from CONTEXT_EVENT on purpose. That one is a data event - the
+ * context changed, anything holding it should re-read - and it fires on every
+ * form submission, which is not something the reader asked for. This one is a
+ * user INTENT, fired only by a button press, and the chat responds by adding a
+ * turn the reader can see. Firing a visible message on every silent context
+ * write would put a wall of figures in the transcript nobody requested.
+ *
+ * The detail carries the message text so the sender decides the wording; the
+ * results page knows which section the button sat under and the chat does not.
+ */
+export const CONTEXT_HANDOFF = 'wattlas:billHandoff';
+
+export interface HandoffDetail {
+  /** Sent immediately as a user turn. */
+  readonly message?: string;
+  /** Put in the composer and focused, but NOT sent. */
+  readonly prefill?: string;
+}
+
 export function writeContext(ctx: HouseholdContext): void {
   if (typeof window === 'undefined') return;
   try {
@@ -254,7 +276,8 @@ const MONTHS = [
 /**
  * The terse summary that goes into the system prompt.
  *
- * Around sixty tokens, and it must stay that way. The temptation is to paste
+ * Around a hundred tokens for a fully-filled household, and it must stay in
+ * that region. The temptation is to paste
  * the engine result in here so the model "knows everything", and that
  * reintroduces the token problem through a different door: the prompt is sent
  * on every turn, so a fat summary is a tax on the whole conversation rather
@@ -277,8 +300,36 @@ export function summariseForPrompt(ctx: HouseholdContext): string {
       ? `already has ${h.existingSystem.kwp} kW of solar`
       : 'no solar yet',
   ];
+
+  // Everything the household actually told us, whether or not a tool happens to
+  // want it. The earlier version listed only the fields the tools consumed,
+  // which meant the model could not answer "what was my bill" about a figure
+  // sitting in its own context, and could not tell an empty appliance list from
+  // one it had not been shown.
+  if (ctx.billAmountPkr !== null) bits.push(`bill was Rs ${ctx.billAmountPkr}`);
+  if (h.mdiKw !== undefined) bits.push(`MDI ${h.mdiKw} kW`);
+  if (ctx.daysElapsed !== null) {
+    bits.push(`${ctx.daysElapsed} of ${ctx.daysInCycle ?? 30} days into the cycle`);
+  }
+  if (ctx.consumptionHistory?.length) {
+    bits.push(
+      `history: ${ctx.consumptionHistory.map((m) => `${m.month} ${m.units}`).join(', ')}`,
+    );
+  }
+
+  // The appliance LIST, not just its length. This is an input the household
+  // typed, so quoting it back is quoting them to themselves; the breakdown of
+  // what each one costs stays behind buildBreakdown, because that is a
+  // calculation and calculations are the tools' job.
+  bits.push(
+    ctx.inventory.length
+      ? `appliances: ${ctx.inventory.map((i) => `${i.count} ${i.id}`).join(', ')}`
+      : 'no appliance list yet',
+  );
+
   return bits.join('; ') + '.';
 }
+
 
 /**
  * Every number in the context, for the guard whitelist.
@@ -311,6 +362,97 @@ export function contextNumbers(ctx: HouseholdContext): number[] {
   for (const m of ctx.consumptionHistory ?? []) out.push(m.units);
   return out;
 }
+
+/**
+ * The figures, written out as the household would say them.
+ *
+ * Phrased in the first person because it is inserted as a USER turn, not an
+ * assistant one. That distinction is not cosmetic. As a user turn it reads as
+ * "here is what I told it", which is true and checkable against the form on the
+ * left; as an assistant turn it would read as the tool announcing what it
+ * knows about you, which is a different and worse thing to put on a screen.
+ * It also means every figure in it reaches the guard through `userMessages`,
+ * on the same footing as anything else the household typed.
+ */
+export function contextSummaryMessage(ctx: HouseholdContext): string {
+  const h = ctx.household;
+  const lines: string[] = [];
+
+  lines.push(
+    `${h.monthlyUnits} units in ${MONTHS[ctx.billMonth - 1]}, ` +
+      `${h.sanctionedLoadKw} kW sanctioned load, in ${h.city}, ${h.status}.`,
+  );
+
+  if (ctx.hasTouMeter) {
+    lines.push(
+      `Time-of-use meter: ${h.offPeakUnits ?? '?'} off-peak units and ${h.peakUnits ?? '?'} peak units.`,
+    );
+  } else {
+    lines.push('Ordinary meter, not time-of-use.');
+  }
+
+  lines.push(
+    (h.connectionPhase === 'unknown'
+      ? 'I am not sure whether my connection is single or three phase'
+      : `${h.connectionPhase} phase connection`) +
+      `, ${h.occupancy === 'someone_home' ? 'someone home during the day' : 'house empty during the day'}.`,
+  );
+  if (ctx.billAmountPkr !== null) lines.push(`Bill total printed: Rs ${ctx.billAmountPkr}.`);
+  if (h.mdiKw !== undefined) lines.push(`MDI ${h.mdiKw} kW.`);
+  if (ctx.daysElapsed !== null) {
+    lines.push(`${ctx.daysElapsed} days into a ${ctx.daysInCycle ?? 30}-day cycle.`);
+  }
+  if (h.existingSystem) {
+    lines.push(`Already have ${h.existingSystem.kwp} kW of solar.`);
+  } else {
+    lines.push('No solar yet.');
+  }
+  if (ctx.consumptionHistory?.length) {
+    lines.push(
+      `Previous months: ${ctx.consumptionHistory.map((m) => `${m.month} ${m.units} units`).join(', ')}.`,
+    );
+  }
+
+  /* Every appliance, named and counted - not "13 appliance types listed".
+     The count was what the reader saw, and it told them nothing about whether
+     the right things had been carried across; when the next answer then went
+     wrong they had no way to tell whether the list was missing or the answer
+     was. Naming them makes the handoff checkable against the form on the left,
+     which is the entire reason this message is visible rather than silent.
+
+     It also does real work for the guard. This is a USER turn, so every figure
+     in it is whitelisted through `userMessages`, and that includes the counts. */
+  if (ctx.inventory.length) {
+    lines.push(
+      `Appliances I run: ${ctx.inventory
+        .map((i) => `${i.count} × ${applianceName(i.id)}`)
+        .join(', ')}.`,
+    );
+  } else {
+    lines.push('I have not listed any appliances yet.');
+  }
+
+  return `Here are my figures.\n${lines.join('\n')}`;
+}
+
+/**
+ * An appliance id as a person would say it.
+ *
+ * A fallback, not a lookup: the catalogue lives server-side and this runs in the
+ * browser, so importing it here would ship the whole wattage table to a phone to
+ * produce a handful of words. The ids are already written to be read
+ * ("ac_1_5ton_inverter"), so unpicking them is enough - and if one is ever
+ * renamed, the worst case is that the household sees the raw id, not that the
+ * message is wrong.
+ */
+function applianceName(id: string): string {
+  return id
+    .replace(/_/g, ' ')
+    .replace(/\b1 5ton\b/g, '1.5 ton')
+    .replace(/\b(\d+)ton\b/g, '$1 ton')
+    .trim();
+}
+
 
 /** The line the chat opens with when it already knows the household. */
 export function greeting(ctx: HouseholdContext): string {

@@ -395,8 +395,20 @@ describe('9. time-shift advice states a value and never a clock time', () => {
     const shift = actions.find((a) => a.id === 'shift_to_offpeak')!;
     expect(shift).toBeDefined();
     expect(shift.monthlySavingPkr).toBeGreaterThan(0);
+    /* The engine still names no hour, and that has not softened: it has no
+       city, the windows are per-DISCO, and a time invented here would carry
+       the engine's authority. */
     expect(shift.label).not.toMatch(/\d\s*(am|pm)|\d{1,2}:\d{2}|evening peak hours\b/i);
-    expect(shift.label).toMatch(/ask your disco/i);
+
+    /* What it no longer does is slam the door. The label used to end "ask your
+       DISCO when your peak window is - we will not guess it", written when
+       nothing in the system could say. peakHourWindows can now give a tentative
+       window with its sources, so that sentence had started contradicting the
+       assistant inside a single reply: ranking the action and refusing to say
+       when, in the same breath. The deferral moved to the tool, which is where
+       the caveats and the sources live - see the peak-hours tests in
+       lib/chat/tools.test.ts. */
+    expect(shift.label).not.toMatch(/will not guess/i);
   });
 
   it('refuses the split for an ordinary meter', () => {

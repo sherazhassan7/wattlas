@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { executeTool } from './tools';
+import { ToolError, executeTool } from './tools';
 import type { HouseholdContext } from './context';
 
 const household: HouseholdContext = {
@@ -95,5 +95,66 @@ describe('the solar tool result is trimmed for the conversation', () => {
       expect(s.upfrontCostPkr).toHaveLength(2);
       expect(s.paybackYears).toHaveLength(2);
     }
+  });
+});
+
+describe('peak hours are offered as tentative, never as fact', () => {
+  /* The notified schedule does not carry peak windows - 2026-CY.json has an
+     empty array with _confidence "none" - and the secondary sources that do
+     publish them disagree about high summer. Silence was the old answer and it
+     was not a good one: a household on a TOU meter genuinely needs to know
+     roughly when peak falls. So the tool answers, and everything about the
+     shape of what it returns is designed to stop that answer hardening into a
+     fact on the way to the reader. */
+  const tou: HouseholdContext = {
+    ...household,
+    hasTouMeter: true,
+    household: { ...household.household, city: 'Lahore' },
+  };
+
+  it('refuses outright for an ordinary meter', () => {
+    // Not a hedge, a refusal. On a flat tariff the hour makes no difference at
+    // all, so time-shifting advice costs effort and saves nothing.
+    expect(() => executeTool('peakHourWindows', {}, household)).toThrow(ToolError);
+  });
+
+  it('names the DISCO it resolved and the sources it used', () => {
+    const r = executeTool('peakHourWindows', {}, tou) as Record<string, unknown>;
+    expect(r.disco).toBe('LESCO');
+    expect(r.confidence).toBe('low');
+    expect(r.provenance).toBe('estimated');
+    expect(Array.isArray(r.sources) && (r.sources as unknown[]).length).toBeGreaterThan(0);
+    for (const src of r.sources as { publisher: string; primary: boolean }[]) {
+      expect(src.publisher).toBeTruthy();
+      // If a primary source ever turns up, this test should be revisited along
+      // with the caveats - not silently left asserting the old caveat.
+      expect(src.primary).toBe(false);
+    }
+  });
+
+  it('says out loud that this is not in the notified schedule', () => {
+    const r = executeTool('peakHourWindows', {}, tou) as { caveats: string[] };
+    expect(r.caveats.join(' ')).toMatch(/not in the notified schedule/i);
+    expect(r.caveats.join(' ')).toMatch(/DISCO is the only authority/i);
+  });
+
+  it('carries the disagreement into summer rather than picking a side', () => {
+    const summer = { ...tou, billMonth: 7 };
+    const r = executeTool('peakHourWindows', {}, summer) as Record<string, unknown>;
+    expect(r.season).toBe('summer');
+    expect(r.alternativeSummerWindow).toBeTruthy();
+  });
+
+  it('gives K-Electric its half hour', () => {
+    const khi = { ...tou, household: { ...tou.household, city: 'Karachi' } };
+    const r = executeTool('peakHourWindows', {}, khi) as { disco: string; peakStart: string };
+    expect(r.disco).toBe('KE');
+    expect(r.peakStart).toBe('18:30');
+  });
+
+  it('admits when a city is not mapped instead of guessing one', () => {
+    const nowhere = { ...tou, household: { ...tou.household, city: 'Gilgit' } };
+    const r = executeTool('peakHourWindows', {}, nowhere) as { disco: string };
+    expect(r.disco).toBe('unknown');
   });
 });

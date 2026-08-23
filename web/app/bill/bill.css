@@ -5,12 +5,17 @@
 
    Three constraints drove every choice here.
 
-   1. 360 px on a slow connection. No webfonts, no client-side chart library,
-      no images. The system stack is a deliberate choice, not a shortcut: a
-      display face would cost 40-80 KB before a single number appeared, and the
-      people this page is for are the ones paying per megabyte. Numerals are set
-      in tabular-nums with tight tracking so the system stack still reads as
-      considered rather than unstyled.
+   1. 360 px on a slow connection. No client-side chart library, no images.
+      Numerals are set in tabular-nums with tight tracking.
+
+      The type is the site's Inter (--sans below), NOT a system stack. It used
+      to be a system stack for the reason above - a display face costs 40-80 KB
+      before a number appears - and that was overturned deliberately: the saving
+      only lands on a cold direct visit to /bill, while the cost, this page
+      reading as a different website from the one that linked to it, landed on
+      everybody. If you are about to revert this, that is the trade you are
+      making. The system stack is still the fallback, so a cold visit paints
+      immediately rather than waiting on the font.
 
    2. The tariff is DISCONTINUOUS. Crossing 200 units costs about Rs 4,448 for
       one unit. A progress bar would render that as a smooth gradient, which
@@ -56,10 +61,11 @@
   /* Reserved. Slab boundaries and boundary-crossing warnings only. */
   --cliff: #f04438;
   --cliff-wash: color-mix(in srgb, #f04438 12%, rgb(var(--panel)));
-  /* The site's primary button colour (globals.css .btn-primary uses
-     amber-dark with white text, fixed in both themes). */
-  --accent: #c2410c;
-  --accent-ink: #ffffff;
+  /* Bound to the site's accent rather than repeating its hex. These were
+     #c2410c/#ffffff, which happened to be right, and "happened to be right" is
+     how two files drift apart six months later. globals.css owns the value. */
+  --accent: rgb(var(--accent-strong));
+  --accent-ink: rgb(var(--accent-on));
 
   --sun: #f79009;
   --sun-wash: color-mix(in srgb, #f79009 14%, rgb(var(--panel)));
@@ -75,10 +81,15 @@
   --fs-figure: 1.75rem;
   --fs-hero: 2.5rem;
 
-  /* System stack on purpose. The site's Inter is loaded on <body>; .wb
-     overrides it for this subtree so /bill ships no webfont. */
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  /* The site's Inter, loaded once on <body> by app/layout.tsx. This USED to be
+     a system stack, to save the webfont on a 360px phone. That traded a real
+     cost - /bill looking like a different website from every page that links to
+     it - for a saving almost nobody collects: anyone arriving through the nav
+     has already downloaded Inter, so only a cold direct visit to /bill pays,
+     and it pays once. The system stack is kept as the fallback, so a cold visit
+     still renders immediately in it rather than waiting. */
+  --sans: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --urdu: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", var(--sans);
 }
@@ -114,18 +125,111 @@
   border-bottom: 1px solid var(--rule);
 }
 
+/* Matched to the h1 on /explore: bold, tight, 2rem once there is room. The
+   page previously opened with a 1.125rem semibold line, which read as a
+   section label on a site where every other page opens with a display size. */
 .wb-wordmark {
   margin: 0;
-  font-size: var(--fs-lead);
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+@media (min-width: 34rem) {
+  .wb-wordmark {
+    font-size: 2rem;
+  }
 }
 
 .wb-standfirst {
-  margin: 0.375rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--ink-soft);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  max-width: 34rem;
+}
+
+/* --- the three ways in ---------------------------------------------------- */
+
+/* Cards, not a sentence. See RouteNav.tsx for why the previous version - a line
+   of grey text with a middot in it - was failing the two features it named. */
+.wb-routes {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+@media (min-width: 34rem) {
+  .wb-routes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.wb-route {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+a.wb-route:hover {
+  border-color: var(--route);
+  background: color-mix(in srgb, var(--route) 7%, var(--surface));
+}
+
+/* The current page keeps its card and gets a rule in its own colour, rather
+   than being removed from the list. A nav that hides where you are makes you
+   work out where you are from what is missing. */
+.wb-route--current {
+  border-color: var(--route);
+  background: color-mix(in srgb, var(--route) 8%, var(--surface));
+}
+
+.wb-route__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-top: 0.05rem;
+}
+
+.wb-route__text {
+  display: block;
+  min-width: 0;
+}
+
+.wb-route__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.375rem;
   font-size: var(--fs-small);
-  max-width: 30rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.wb-route__desc {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: var(--fs-micro);
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.wb-route__here {
+  flex: none;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--route);
 }
 
 /* --- shared label idiom, borrowed from the bill's own bilingual rows ------ */
@@ -167,6 +271,19 @@
   margin: 0.25rem 0 0;
   font-size: var(--fs-small);
   color: var(--ink-soft);
+}
+
+/* They were inheriting --ink-soft and reading as plain text, so the two routes
+   out of this page - photo, chat - looked like a sentence rather than an offer.
+   The accent is the site's, so a link here matches a link anywhere else. */
+.wb-hint a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.wb-hint a:hover {
+  text-decoration: underline;
 }
 
 .wb-input,
@@ -293,6 +410,49 @@
 
 .wb-section {
   margin-top: 2.25rem;
+}
+
+/* Heading and its "ask about this" on one line. The link is an affordance for
+   the column beside this one, so it belongs on the section it asks about
+   rather than collected in a list at the bottom of the page. */
+.wb-sechead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wb-sechead > h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wb-askabout {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wb-askabout:hover {
+  text-decoration: underline;
 }
 
 .wb-section > h2 {
@@ -863,21 +1023,72 @@
   margin-top: 0.75rem;
 }
 
+/* Pills, in the site accent. Square-cornered buttons here read as more form
+   fields, which is the one thing this row must not look like: it is the part of
+   the panel saying "you can just ask", so it should look like speech, not like
+   input. The radius is the only place on /bill that departs from --radius, and
+   it departs on purpose. */
 .wb-chat__opener {
-  padding: 0.5rem 0.625rem;
-  min-height: 2.25rem;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--paper);
-  color: var(--ink);
+  padding: 0.4rem 0.75rem;
+  min-height: 2rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--rule));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  color: var(--accent);
   font: inherit;
   font-size: var(--fs-small);
+  font-weight: 550;
   text-align: left;
   cursor: pointer;
+  /* The fade the rotation is for. React swaps these nodes on a key change, so
+     each new set mounts and animates in; without the animation the change is a
+     jump and reads as a glitch rather than a suggestion. */
+  animation: wb-suggest-in 0.35s ease-out both;
+}
+
+@keyframes wb-suggest-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* Stated, not implied. Anyone who has asked not to be moved has asked about
+   exactly this, and the rotation itself is already stopped in the component. */
+@media (prefers-reduced-motion: reduce) {
+  .wb-chat__opener {
+    animation: none;
+  }
 }
 
 .wb-chat__opener:hover:not(:disabled) {
-  border-color: var(--rule-strong);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+/* The strip above the composer, once the conversation has started. Smaller and
+   quieter than the empty state's: there is an answer on screen to read and this
+   must not compete with it. */
+.wb-chat__openers--compact {
+  align-items: center;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+  gap: 0.375rem;
+}
+
+.wb-chat__openers-label {
+  flex: none;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.wb-chat__openers--compact .wb-chat__opener {
+  padding: 0.3rem 0.6rem;
+  min-height: 1.75rem;
+  font-size: var(--fs-micro);
 }
 
 .wb-chat__opener:disabled {
@@ -1059,14 +1270,21 @@
 
 @media (min-width: 60rem) {
   .wb {
-    /* The container widens; the reading column does not. */
-    max-width: 96rem;
+    /* Measured against /explore, whose h1 sits at 32px in from the viewport
+       edge at this width. Matching it is what puts the two pages on the same
+       left rule. */
+    max-width: 1560px;
     padding-inline: 2rem;
   }
 
+  /* Sized to the reading cap, not to a ratio. 6fr/4fr gave the first column a
+     782px track that .wb-main then filled only 640px of, so a 180px dead strip
+     ran down the middle of the page between the form and the chat. Naming the
+     cap as the column removes the strip without widening the prose, which is
+     the one thing this layout must not do. */
   .wb-shell {
     display: grid;
-    grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+    grid-template-columns: minmax(0, 40rem) minmax(0, 1fr);
     gap: 2.5rem;
     align-items: start;
   }
@@ -1088,7 +1306,11 @@
     --wb-header: 5.5rem;
     position: sticky;
     top: var(--wb-header);
-    height: calc(100vh - var(--wb-header));
+    /* max-height, not height: a cold conversation should be as tall as its
+       greeting and four openers, not a full-height empty rectangle. Once the
+       transcript outgrows the viewport the cap takes over and the log scrolls
+       inside itself, which is the behaviour this column was built for. */
+    max-height: calc(100vh - var(--wb-header));
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -1105,26 +1327,41 @@
 
   /* The log takes the slack and scrolls inside itself, so the composer stays
      pinned to the bottom of the viewport rather than drifting down the page. */
+  /* `flex: 1 1 0` would stretch the log to the full column height even with
+     one greeting in it, which is what put 600px of empty panel between the
+     openers and the composer on a cold load. `1 1 auto` lets it size to its
+     content until the content outgrows the space, and only then scroll. */
   .wb-chat--embedded .wb-chat__log {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    /* Reaching the end of the transcript must not hand the scroll to the page
+       behind it. Without this, flicking through the conversation on a trackpad
+       carries straight on into the results column and the reader loses their
+       place in both at once. */
+    overscroll-behavior: contain;
   }
 
   .wb-chat--embedded .wb-chat__composer {
     flex: none;
   }
 
-  /* The handoff button is a link to a column already on screen. */
+  /* It USED to be hidden here, on the reasoning that the chat is already the
+     column beside this one so a link to it would be a link to here. That was
+     right about the navigation and wrong about the point: the button's job is
+     not to take you somewhere, it is to put your figures into the conversation
+     where you can SEE them go. A silent transfer is indistinguishable from no
+     transfer, which is what made the assistant look like it had forgotten a
+     bill the reader can see on the left. It stays. */
   .wb-handoff {
-    display: none;
+    display: block;
   }
 }
 
 /* Cap and centre once there is more room than the layout can use. */
 @media (min-width: 90rem) {
   .wb {
-    max-width: 96rem;
+    max-width: 1560px;
     margin-inline: auto;
   }
 }

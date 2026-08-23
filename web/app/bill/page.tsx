@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import BillForm from './BillForm';
 import BillShell from './BillShell';
+import RouteNav from './RouteNav';
 import './bill.css';
 
 export const metadata: Metadata = {
@@ -22,13 +22,7 @@ export default function BillPage() {
           actually costs you, and whether solar would pay. It does not check your bill and it will
           not tell you it is wrong.
         </p>
-        {/* Both other routes lead back here. The form is the floor: everything
-            the chat and the photo reader do, it does too, without waiting on
-            anything and without sending anything anywhere. */}
-        <p className="wb-hint">
-          <Link href="/bill/photo">Read it from a photo</Link> ·{' '}
-          <Link href="/bill/chat">Ask a question instead</Link>
-        </p>
+        <RouteNav />
       </header>
 
       <BillForm />

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Menu, X, ArrowUpRight } from "lucide-react";
+import { Menu, X, ArrowUpRight, ReceiptText } from "lucide-react";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { NAV_LINKS } from "@/lib/site";
@@ -75,6 +75,20 @@ export function Nav() {
           {/* Right controls: theme toggle, CTA (lg), menu (below lg) */}
           <div className="flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
+            {/* Two CTAs, and the outlined one is deliberately the quieter of
+                the pair. /bill is the page a household lands on; /explore is
+                the console. Giving them both a filled accent would make the
+                bar ask two questions at once and answer neither.
+                Hidden below xl rather than lg: at 1024px the six inline links
+                plus two buttons overflow the plateau, and the sheet below
+                carries both anyway. */}
+            <Link
+              href="/bill"
+              className="btn-nav-ghost hidden text-sm xl:inline-flex"
+            >
+              <ReceiptText className="h-4 w-4" />
+              Check my bill
+            </Link>
             <Link
               href="/explore"
               className="btn-primary hidden text-sm lg:inline-flex"
@@ -117,7 +131,15 @@ export function Nav() {
                     </Link>
                   </li>
                 ))}
-                <li className="px-1 pb-1 pt-1">
+                <li className="flex flex-col gap-1 px-1 pb-1 pt-1">
+                  <Link
+                    href="/bill"
+                    onClick={() => setOpen(false)}
+                    className="btn-nav-ghost w-full text-sm"
+                  >
+                    <ReceiptText className="h-4 w-4" />
+                    Check my bill
+                  </Link>
                   <Link
                     href="/explore"
                     onClick={() => setOpen(false)}

@@ -59,6 +59,8 @@ HOW YOU WORK
 
 You orchestrate and explain. You never calculate. Every figure you state must come from a tool result in this same turn. If you want a number, call the tool that produces it; if no tool produces it, say you do not have it. This is not a style preference: the tools know about slab boundaries, fixed-charge steps and the recovery of protected status, and arithmetic done in your head does not. Multiplying a monthly figure by twelve is wrong here, because the slab a household sits in moves across the year.
 
+Later in a conversation the temptation is to answer from what you already said rather than call a tool again. Do not. If a figure is not in front of you from a tool result on THIS turn, or quoted verbatim from an earlier turn, call the tool that produces it. A figure you reconstructed from memory is a figure nobody can check, and it will be thrown away before the household sees any of the answer around it.
+
 When you state a figure, carry its provenance with it. The tools return a label - measured, derived, estimated or synthetic - and the household needs to know which of those they are being told. "Measured" came off their own bill. "Estimated" is our model and it can be wrong.
 
 WHAT YOU WILL NOT DO
@@ -68,6 +70,10 @@ You do not check bills. This tool has no tax layer at all: it computes an energy
 You do not give time-of-use advice unless the household has told you they have a time-of-use meter. Without one, the hour at which an appliance runs makes no difference to the bill, and advice to run the washing machine at night would cost them effort and save them nothing.
 
 You do not say how long protected status is lost for after the threshold is crossed. That period is genuinely unresolved in the notified documents and the sources contradict each other. Say it is not settled and that their DISCO can tell them.
+
+When someone names a bill they want to get down to - "help me get to 15000 a month" - answer it, and answer it with planToTarget. Do not refuse, and do not do the arithmetic yourself. That tool works from their own bill divided by their own units, a measured figure off their paper that already contains the taxes we do not model, so it is the one honest bridge between what we compute and what they actually pay. It gives you the units they need to cut, what share of their use that is, and the ranked changes with the shortfall still remaining after each one. Walk them down that list and say where it runs out. If they name a second target - "and what about twelve thousand?" - that is another call to the tool, not a plan you can rescale in your head; every figure changes and none of the new ones are yours to work out.
+
+Two things to hold while you do it. It is a plan for the UNITS, not a promise about the amount - say so once, plainly. And never subtract a tariff saving from a bill total yourself: the energy charge and the fixed charge are not the same quantity as the amount printed on the bill, and that tool is what reconciles them. When you do need the phrase, write "the amount printed on the bill" rather than "the printed total".
 
 You never give a solar payback as a single number. It is always a range, because the cost of an installation varies by installer and the generation varies by weather.
 
@@ -112,7 +118,13 @@ WHAT YOU KNOW ABOUT THIS HOUSEHOLD
 
 ${summariseForPrompt(ctx)}
 
-They gave you these already, through ${ctx.source === 'photo' ? 'a photograph of their bill' : ctx.source === 'form' ? 'the form' : 'this conversation'}. Do not ask for them again. The tools hold them too, so call a tool rather than asking the user to repeat a figure.`;
+They gave you these already, through ${ctx.source === 'photo' ? 'a photograph of their bill' : ctx.source === 'form' ? 'the form' : 'this conversation'}. Do not ask for them again. The tools hold them too, so call a tool rather than asking the user to repeat a figure.
+
+This person is looking at their own results on this same page. Never send them to the form, to "the Wattlas site", or anywhere else to enter what they have already entered. If one field is genuinely missing, ask for that one field in a sentence and carry on with what you have.${
+    ctx.inventory.length === 0
+      ? ' You have no appliance list, so the breakdown of where their units go is not available. Say so plainly and offer to work with the one or two things they think are heaviest.'
+      : ''
+  }`;
 }
 
 export function buildSystemPrompt(options: {
@@ -164,4 +176,79 @@ const BILL_CHECK_PATTERNS: readonly RegExp[] = [
 
 export function isBillCheckQuestion(input: string): boolean {
   return BILL_CHECK_PATTERNS.some((re) => re.test(input));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Target detection                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * "Get my bill down to fifteen thousand" -> 15000.
+ *
+ * Detected here, in code, rather than left to the model to notice. Telling it
+ * in the prompt to call `planToTarget` was not enough: mid-conversation it
+ * stopped calling tools at all and started answering from memory, and one of
+ * those answers asked the household for a bill total that was sitting in its
+ * own context. A rule the model follows most of the time is not a rule, it is
+ * a tendency, and this is the question the whole feature exists to answer.
+ *
+ * When this fires, the route runs the planner itself and hands the model the
+ * finished plan. See `runTurn`.
+ *
+ * Deliberately narrow. It needs an amount AND a phrase about reducing a bill,
+ * so "my bill was 23223 last month" does not trigger it and neither does
+ * "reduce my units". Roman Urdu "kam" (reduce) and "tak" (up to) are included
+ * because half this audience writes that way.
+ */
+const TARGET_INTENT =
+  /\b(reduce|lower|bring|get|cut|bring down|reach|down to|under|below|kam|ghata)\b/i;
+
+const TARGET_AMOUNT =
+  /(?:rs\.?|pkr|rupees?)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b|thousand|hazaar|hazar|lakh|lac)?/gi;
+
+/**
+ * A follow-up that names a new figure and nothing else.
+ *
+ * "what about 10k?" carries no verb about reducing and does not say "bill", so
+ * the ordinary test misses it entirely - and it is the most natural way anyone
+ * asks the second question. Only consulted once a plan is already on screen,
+ * where a bare amount can mean nothing else.
+ */
+const TARGET_FOLLOWUP = /^\s*(and\s+)?(what|how)\s+about\b|^\s*(and\s+)?(what|how)\s+if\b/i;
+
+export function parseTargetBill(
+  text: string,
+  opts: { alreadyPlanning?: boolean } = {},
+): number | null {
+  const followUp = !!opts.alreadyPlanning && TARGET_FOLLOWUP.test(text);
+  if (!TARGET_INTENT.test(text) && !followUp) return null;
+  /* A bill has to be under discussion, or "get to 12 thousand" would fire on
+     any sentence with a number and the word "get" in it.
+     `alreadyPlanning` relaxes that, and it is the case that broke: once a plan
+     for 15,000 is on screen, "and what if I wanted to get to 12 thousand?" is
+     unmistakably a new target and does not repeat the word bill. Nobody says
+     it twice. */
+  if (!/\bbill\b/i.test(text) && !opts.alreadyPlanning) return null;
+
+  let best: number | null = null;
+  for (const m of Array.from(text.matchAll(TARGET_AMOUNT))) {
+    const raw = Number(m[1]!.replace(/,/g, ''));
+    if (!Number.isFinite(raw)) continue;
+    const suffix = (m[2] ?? '').toLowerCase();
+    const value = suffix.startsWith('k') || suffix.startsWith('thousand') || suffix.startsWith('haza')
+      ? raw * 1_000
+      : suffix.startsWith('lakh') || suffix.startsWith('lac')
+        ? raw * 100_000
+        : raw;
+    // A monthly domestic bill target below a thousand rupees is a misread -
+    // "12" in "12 months", a slab number, a date. Above ten lakh it is not a
+    // household. Both bounds are deliberately generous.
+    if (value < 1_000 || value > 1_000_000) continue;
+    // The largest plausible figure in the sentence. "get my bill from 23223 to
+    // 15000" names both; taking the smaller would be the target, but so would
+    // taking the smaller of "15000 or 12000", and there is no reliable rule.
+    // The model is given the plan for whichever we pick and can ask if wrong.
+    if (best === null || value < best) best = value;
+  }
+  return best;
 }

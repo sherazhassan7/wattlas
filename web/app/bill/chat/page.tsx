@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
 import ChatPanel from './ChatPanel';
+import RouteNav from '../RouteNav';
 import '../bill.css';
 
 export const metadata: Metadata = {
@@ -21,9 +21,7 @@ export default function ChatPage() {
           calculator behind the form, and anything the model cannot trace to one gets thrown away
           before it reaches you.
         </p>
-        <p className="wb-hint">
-          <Link href="/bill">Use the form instead</Link> · <Link href="/bill/photo">Read my bill from a photo</Link>
-        </p>
+        <RouteNav />
       </header>
 
       <ChatPanel />

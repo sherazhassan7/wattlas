@@ -3,8 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 
-import { CONTEXT_EVENT, clearContext, greeting, readContext, writeContext } from '@/lib/chat/context';
-import type { HouseholdContext } from '@/lib/chat/context';
+import {
+  CONTEXT_EVENT,
+  CONTEXT_HANDOFF,
+  clearContext,
+  greeting,
+  readContext,
+  writeContext,
+} from '@/lib/chat/context';
+import type { HandoffDetail, HouseholdContext } from '@/lib/chat/context';
 
 import PhotoCapture from '../photo/PhotoCapture';
 
@@ -68,11 +75,27 @@ function WithChips({ text, figures }: { text: string; figures: Figure[] }) {
   );
 }
 
+/**
+ * The suggestion pools.
+ *
+ * Deliberately longer than the three shown at once. A fixed row of four
+ * questions teaches the reader that this is a menu with four items on it, and
+ * they stop looking; a row that turns over teaches them the opposite, which is
+ * true - it will take almost anything about a bill, in either language. The
+ * cold pool asks what the tool IS, because a stranger has no figures for it to
+ * work with. The warm pool asks about them, because by then it has.
+ */
 const COLD_OPENERS = [
   'What is a unit?',
   'What happens if I go over 200 units?',
   'How do I lower my bill?',
   'Do I need three phase for solar?',
+  'What is protected status?',
+  'What does SAN LOAD mean?',
+  'What is FPA on my bill?',
+  'Is solar still worth it in 2026?',
+  'What is a time-of-use meter?',
+  'Bijli ka bill kam kaise karun?',
 ];
 
 const WARM_OPENERS = [
@@ -80,7 +103,66 @@ const WARM_OPENERS = [
   'What should I change first?',
   'Is solar worth it for me?',
   'How close am I to the next slab?',
+  'Which appliance costs me the most?',
+  'What would one less hour of AC save me?',
+  'When are my peak hours?',
+  'What size solar system should I get?',
+  'Would a battery be worth it?',
+  'Mere units kahan ja rahe hain?',
 ];
+
+/** How many suggestions are on screen at once, and how long each set stays. */
+const SUGGESTIONS_SHOWN = 3;
+const ROTATE_MS = 6000;
+
+/**
+ * The rotating suggestion strip.
+ *
+ * Keyed on the text so React swaps the nodes and the fade runs; without a key
+ * the same three buttons have their labels rewritten in place and the change is
+ * invisible, which defeats the point of rotating at all.
+ *
+ * `aria-live` is deliberately absent. A screen reader being interrupted every
+ * six seconds to be read three questions it did not ask for is not an
+ * improvement; the buttons are reachable in the tab order whenever the reader
+ * wants them, and rotation pauses the moment focus lands inside.
+ */
+function Suggestions({
+  openers,
+  busy,
+  onPick,
+  onPause,
+  compact = false,
+}: {
+  openers: readonly string[];
+  busy: boolean;
+  onPick: (q: string) => void;
+  onPause: (paused: boolean) => void;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={`wb-chat__openers${compact ? ' wb-chat__openers--compact' : ''}`}
+      onMouseEnter={() => onPause(true)}
+      onMouseLeave={() => onPause(false)}
+      onFocusCapture={() => onPause(true)}
+      onBlurCapture={() => onPause(false)}
+    >
+      {compact && <span className="wb-chat__openers-label">Try asking</span>}
+      {openers.map((o) => (
+        <button
+          key={o}
+          type="button"
+          className="wb-chat__opener"
+          onClick={() => onPick(o)}
+          disabled={busy}
+        >
+          {o}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function ChatPanel({ embedded = false }: { embedded?: boolean }) {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -90,7 +172,18 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
   const [error, setError] = useState<string | null>(null);
   const [context, setContext] = useState<HouseholdContext | null>(null);
   const [capturing, setCapturing] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  /* Rotation stops while the pointer or the keyboard is inside the strip. A
+     suggestion that moves as you reach for it is worse than no suggestion. */
+  const [paused, setPaused] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  /* Whether the reader was following the conversation, updated on THEIR scroll.
+     Not measured at render time: by then the incoming message has already grown
+     the log, so a tall reply pushes the geometry out of range and the check
+     concludes they had scrolled away when all that happened is that the answer
+     arrived. Recording the intent when they express it is the only version of
+     this that holds. */
+  const following = useRef(true);
 
   /* Session storage is a browser API, so it can only be read after mount.
      Rendering the cold state first and filling it in is correct rather than a
@@ -105,8 +198,51 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
     return () => window.removeEventListener(CONTEXT_EVENT, onWrite);
   }, []);
 
+  /* The visible handoff, fired by a button on the results.
+     A `message` is sent; a `prefill` only lands in the composer and takes
+     focus. The split is deliberate: a click that silently spends money is a
+     worse product than one that shows you the question first and waits.
+
+     No dependency array. `send` closes over the current turns, busy flag and
+     context, so a listener registered once would send the first question with
+     a stale history for the rest of the session. Re-registering each render is
+     the cheap, correct version of that. */
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
+    const onHandoff = (e: Event) => {
+      const detail = (e as CustomEvent<HandoffDetail>).detail ?? {};
+      if (detail.message) {
+        void send(detail.message);
+        return;
+      }
+      if (detail.prefill) {
+        setDraft(detail.prefill);
+        const input = inputRef.current;
+        if (input) {
+          input.focus();
+          input.setSelectionRange(detail.prefill.length, detail.prefill.length);
+        }
+      }
+    };
+    window.addEventListener(CONTEXT_HANDOFF, onHandoff);
+    return () => window.removeEventListener(CONTEXT_HANDOFF, onHandoff);
+  });
+
+  /* Scroll the LOG, never the page.
+     This was `endRef.current.scrollIntoView({ block: 'end' })`, and
+     scrollIntoView walks up and scrolls every scrollable ancestor it finds -
+     including the window. At the wide breakpoint that meant asking a question
+     threw the reader from wherever they were in their results back to the top
+     of the document, which reads as the page breaking rather than as a scroll.
+     Setting scrollTop on the container cannot touch an ancestor, which is the
+     entire reason for doing it this way.
+
+     And only while they are following along. Someone re-reading a paragraph
+     three turns up has not asked to be moved; that is the same bug at a
+     smaller scale. See `following` for why that is a ref and not a
+     measurement. */
+  useEffect(() => {
+    const log = logRef.current;
+    if (log && following.current) log.scrollTop = log.scrollHeight;
   }, [turns, busy]);
 
   async function send(text: string) {
@@ -150,11 +286,37 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
     }
   }
 
-  const openers = context ? WARM_OPENERS : COLD_OPENERS;
+  const pool = context ? WARM_OPENERS : COLD_OPENERS;
+
+  /* Which window of the pool is on screen. Reset whenever the pool changes, so
+     filling in the form swaps you onto the warm questions at the top of the
+     list rather than three-quarters of the way through it. */
+  const [offset, setOffset] = useState(0);
+  useEffect(() => setOffset(0), [pool]);
+  useEffect(() => {
+    if (paused || busy || exhausted) return;
+    // Motion in the corner of the eye is a cost, and someone reading an answer
+    // did not ask to pay it. prefers-reduced-motion is a stated preference
+    // about exactly this, so it stops the rotation rather than just shortening
+    // the fade.
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => setOffset((n) => n + SUGGESTIONS_SHOWN), ROTATE_MS);
+    return () => clearInterval(t);
+  }, [paused, busy, exhausted, pool]);
+
+  const openers = Array.from({ length: SUGGESTIONS_SHOWN }, (_, i) => pool[(offset + i) % pool.length]!);
 
   return (
     <div className={`wb-chat${embedded ? ' wb-chat--embedded' : ''}`}>
-      <div className="wb-chat__log" aria-live="polite">
+      <div
+        className="wb-chat__log"
+        ref={logRef}
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
         {turns.length === 0 && !capturing && (
           <div className="wb-chat__empty">
             {context ? (
@@ -167,19 +329,12 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
                 <Link href="/bill">form</Link>, and I will stop asking you for figures.
               </p>
             )}
-            <div className="wb-chat__openers">
-              {openers.map((o) => (
-                <button
-                  key={o}
-                  type="button"
-                  className="wb-chat__opener"
-                  onClick={() => send(o)}
-                  disabled={busy}
-                >
-                  {o}
-                </button>
-              ))}
-            </div>
+            <Suggestions
+              openers={openers}
+              busy={busy}
+              onPick={send}
+              onPause={setPaused}
+            />
           </div>
         )}
 
@@ -201,7 +356,6 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
             <p className="wb-msg__body wb-msg__thinking">Working that out…</p>
           </div>
         )}
-        <div ref={endRef} />
       </div>
 
       {capturing && (
@@ -228,6 +382,19 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
 
       {error && <p className="wb-error">{error}</p>}
 
+      {/* Once the conversation is running the openers are gone from the log,
+          and with them any sign that there is more this can be asked. The strip
+          moves above the composer and keeps turning over. */}
+      {turns.length > 0 && !exhausted && (
+        <Suggestions
+          openers={openers}
+          busy={busy}
+          onPick={send}
+          onPause={setPaused}
+          compact
+        />
+      )}
+
       <form
         className="wb-chat__composer"
         onSubmit={(e) => {
@@ -239,6 +406,7 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
           Your question
         </label>
         <textarea
+          ref={inputRef}
           id="wb-chat-input"
           className="wb-input wb-chat__input"
           rows={2}

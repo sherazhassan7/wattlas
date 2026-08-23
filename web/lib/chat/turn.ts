@@ -37,6 +37,7 @@ import {
   BILL_CHECK_REFUSAL_UR,
   buildSystemPrompt,
   isBillCheckQuestion,
+  parseTargetBill,
 } from './prompt';
 import { costPerCall, selectProvider } from './provider';
 import type { ChatImage, ChatMessage, ChatProvider } from './provider';
@@ -144,13 +145,21 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
 
   const config = configNumbers();
   const userMessages = [...history.filter((m) => m.role === 'user').map((m) => m.content), req.message];
+  // The assistant's own earlier replies. Their figures passed this guard when
+  // they were emitted, so quoting them back is not a new claim - see
+  // `fromHistory` in guard.ts for the full argument and its limits.
+  const assistantMessages = history.filter((m) => m.role === 'assistant').map((m) => m.content);
 
   /* 5. The router: a real answer for zero rupees. ------------------------- */
-  const hit = route(req.message);
+  // ...but not a GENERIC answer to a household we can be specific about. The
+  // router skips its `generalOnly` entries once we have a context, so "how much
+  // will solar save me" reaches the tools instead of the glossary.
+  const hit = route(req.message, { hasHousehold: !!req.household });
   if (hit) {
     const allowed = buildAllowed({
       config,
       userMessages,
+      assistantMessages,
       ...(req.household ? { contextNumbers: contextNumbers(req.household) } : {}),
       ...(req.printed ? { printed: req.printed } : {}),
       solarToolCalled: false,
@@ -179,7 +188,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   }
   if (!provider) return { reply: NO_PROVIDER_MESSAGE, source: 'unavailable' };
 
-  const system = buildSystemPrompt({
+  let system = buildSystemPrompt({
     household: req.household ?? null,
     hasPhoto: !!req.images?.length,
   });
@@ -187,6 +196,40 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   const messages: ChatMessage[] = [...history, { role: 'user', content: req.message }];
   const toolResults: { name: string; result: unknown }[] = [];
   const toolsCalled: string[] = [];
+
+  /* THE TARGET PLAN, RUN BEFORE THE MODEL GETS A TURN.
+     Asking the model to call planToTarget was not reliable. Mid-conversation it
+     stopped calling tools at all and answered from memory - including one reply
+     that asked the household for a bill total sitting in its own context - so
+     the feature worked on the first question and failed on the follow-up.
+     A question this specific should not depend on the model noticing. When the
+     text names a target, the planner runs here and the finished plan is put in
+     front of it. That also puts every figure into `toolResults`, so the reply
+     quoting them survives the guard. */
+  const alreadyPlanning = history.some(
+    (m) => m.role === 'user' && parseTargetBill(m.content) !== null,
+  );
+  const target = parseTargetBill(req.message, { alreadyPlanning });
+  if (target !== null && req.household) {
+    try {
+      const plan = executeTool('planToTarget', { targetBillPkr: target }, req.household);
+      toolResults.push({ name: 'planToTarget', result: plan });
+      toolsCalled.push('planToTarget');
+      system +=
+        `\n\nTHE PLAN FOR THIS TURN\n\nThey have named a target of Rs ${target} a month, so the ` +
+        `planner has already been run for it and this is what it returned. Answer from this. Every ` +
+        `figure you need is in it; none of them are yours to work out, and you must not ask them for ` +
+        `anything it already contains.\n\n${JSON.stringify(plan)}`;
+    } catch (e) {
+      // A refusal here is informative rather than fatal - usually "I need the
+      // bill total" - so it goes in as prose and the model asks for that one
+      // field, which is the correct outcome.
+      system +=
+        `\n\nTHE PLAN FOR THIS TURN\n\nThey named a target of Rs ${target} a month and the planner ` +
+        `could not run: ${e instanceof Error ? e.message : 'unavailable'}. Say exactly what is missing ` +
+        `and ask for that one thing.`;
+    }
+  }
   let inputTokens = 0;
   let outputTokens = 0;
   let text: string | null = null;
@@ -261,6 +304,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   const allowed = buildAllowed({
     config,
     userMessages,
+    assistantMessages,
     ...(req.household ? { contextNumbers: contextNumbers(req.household) } : {}),
     toolResults: toolResults.map((t) => t.result),
     ...(req.printed ? { printed: req.printed } : {}),
@@ -270,7 +314,12 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   const buckets = {
     measured: [...config, ...allowed.fromUser, ...(req.printed ?? [])],
     derived: [] as number[],
-    estimated: [] as number[],
+    // Figures re-quoted from earlier replies land here when nothing this turn
+    // also produced them. `labelFigures` checks measured first, so a figure
+    // that is both (their own 451, say) keeps its measured chip; for the rest,
+    // "estimated" is the humble end of the scale, and underclaiming a derived
+    // figure is the acceptable direction to be wrong in.
+    estimated: [...(allowed.fromHistory ?? [])],
     synthetic: [] as number[],
   };
   for (const t of toolResults) {
@@ -281,7 +330,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   if (!guard.ok) {
     console.warn(
       `[wattlas-chat] GUARD REJECTED (${guard.reasons.join(', ')}) ` +
-        `figures=[${guard.offending.map((f) => f.raw).join(', ')}] :: ${text.slice(0, 300)}`,
+        `figures=[${guard.offending.map((f) => f.raw).join(', ')}] :: ${text.slice(0, 1500)}`,
     );
     return { ...template(), guard };
   }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
 import PhotoUpload from './PhotoUpload';
+import RouteNav from '../RouteNav';
 import '../bill.css';
 
 export const metadata: Metadata = {
@@ -21,9 +21,7 @@ export default function PhotoPage() {
           settles your tariff status from what you actually used rather than from a guess. You check
           everything before a single number is worked out.
         </p>
-        <p className="wb-hint">
-          <Link href="/bill">Type it in instead</Link> · <Link href="/bill/chat">Ask a question</Link>
-        </p>
+        <RouteNav />
       </header>
 
       <PhotoUpload />
