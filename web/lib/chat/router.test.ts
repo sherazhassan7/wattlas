@@ -160,6 +160,28 @@ describe('a known household outranks a stock definition', () => {
     });
   }
 
+  /* A specific stem beats a generic one, however short it is.
+     This shipped: "What happens if I go over 200 units?" is one of the
+     suggestion pills in the chat, and it was answered with the definition of a
+     kilowatt-hour. Under length scoring the unit glossary took it 8-7 - "unit"
+     and "what" are four characters each, "200" is three - so the most
+     informative token in the sentence lost for being short. Matches are now
+     weighted by how many entries share the stem. */
+  describe('specificity beats stem length', () => {
+    it('sends the 200-unit question to the threshold answer, not the glossary', () => {
+      expect(route('What happens if I go over 200 units?')?.id).toBe('two-hundred-threshold');
+    });
+
+    it('still sends a bare definition to the glossary', () => {
+      expect(route('What is a unit?')?.id).toBe('what-is-a-unit');
+      expect(route('kya hai unit')?.id).toBe('what-is-a-unit');
+    });
+
+    it('keeps the lookback question on the lookback answer', () => {
+      expect(route('if I cross 200 units how long until I get protected back')?.id).toBe('lookback');
+    });
+  });
+
   it('the unresolved lookback stays canned even for a known household', () => {
     /* This one must never reach the model. How long protected status is lost
        for is genuinely unsettled in the notified documents; the canned answer

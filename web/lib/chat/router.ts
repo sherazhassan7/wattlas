@@ -141,7 +141,51 @@ export interface RouteHit {
  * scoring, "if I cross 200 units how long until I get protected back" reaches
  * the unresolved-lookback answer rather than the general threshold explainer,
  * which matters: one of those two says nothing the documents do not settle.
+ *
+ * Each match is then weighted by how RARE its stem is across the whole answer
+ * set - see `weightOf`. Length alone was still the wrong measure of fit, and it
+ * shipped a wrong answer to one of our own suggestion pills: "what happens if I
+ * go over 200 units" scored 8 on the unit glossary ("unit" 4 + "what" 4) and 7
+ * on the threshold entry ("200" 3 + "over" 4), so the tool answered a question
+ * about the 200-unit cliff with the definition of a kilowatt-hour. "200" is the
+ * most informative token in that sentence and it lost for being three
+ * characters long.
  */
+/**
+ * How many entries list each stem.
+ *
+ * Computed once. A stem that appears in one entry's triggers identifies that
+ * entry; a stem that appears in six identifies nothing, and matching it is
+ * barely evidence at all. This is the standard inverse-document-frequency idea,
+ * and it is the property length was standing in for badly.
+ */
+const STEM_SPREAD: ReadonlyMap<string, number> = (() => {
+  const counts = new Map<string, number>();
+  for (const entry of ANSWERS) {
+    const seen = new Set<string>();
+    for (const group of entry.triggers) {
+      for (const stem of group) seen.add(normalise(stem));
+    }
+    // Array.from, not `for...of` over the Set: this project compiles to ES5 and
+    // iterating a Set directly needs downlevelIteration.
+    for (const stem of Array.from(seen)) counts.set(stem, (counts.get(stem) ?? 0) + 1);
+  }
+  return counts;
+})();
+
+/**
+ * What a matched stem is worth.
+ *
+ * Length still contributes, because a longer stem is a longer piece of the
+ * question accounted for, but it is divided by how many entries share the stem.
+ * A unique stem keeps its full length; one shared by five entries keeps a
+ * fifth of it.
+ */
+function weightOf(stem: string): number {
+  const normalised = normalise(stem);
+  return normalised.length / (STEM_SPREAD.get(normalised) ?? 1);
+}
+
 export function route(
   input: string,
   opts: { hasHousehold?: boolean } = {},
@@ -167,7 +211,7 @@ export function route(
         all = false;
         break;
       }
-      score += matched.reduce((m, s) => Math.max(m, s.length), 0);
+      score += matched.reduce((m, s) => Math.max(m, weightOf(s)), 0);
     }
     if (!all) continue;
     if (!best || score > best.score) {

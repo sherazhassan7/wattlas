@@ -104,6 +104,9 @@ export async function POST(req: Request) {
       // discarded, and it lives only in a server-side log line for review.
       guarded: result.guard ? result.guard.ok : null,
       figures: result.figures ?? [],
+      // Which face to draw beside this answer. Decided server-side from the
+      // tool results - see lib/chat/mood.ts.
+      mood: result.mood ?? 'rest',
     });
   } catch (e) {
     console.error('[wattlas-chat] route failure', e);
@@ -114,6 +117,7 @@ export async function POST(req: Request) {
           'the same numbers.',
         source: 'error',
         exhausted: true,
+        mood: 'concerned',
       },
       { status: 200 },
     );

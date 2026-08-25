@@ -222,6 +222,18 @@
     min-height: 60px;
   }
 
+  /* Outlined sibling of .btn-launch for a PAGE surface.
+     `.btn-launch-ghost` above cannot be used off the hero: it is white-on-
+     white-alpha, built for a dark photograph, and on a light .panel it renders
+     white text on a near-white card - which is exactly how it disappeared when
+     Bijli Baba's section put a "Just ask him" beside "Check my bill". This one
+     uses the page-surface tokens and keeps the 60px height so the pair still
+     lines up. */
+  .btn-launch-quiet {
+    @apply inline-flex items-center rounded-md border border-line bg-elevated px-8 text-base font-semibold text-fg transition-colors duration-200 cursor-pointer hover:border-amber/60 hover:text-amber;
+    min-height: 60px;
+  }
+
   /* Outlined button for the NAV bar specifically.
      `.btn-ghost` cannot be used there: it is built on --line/--elevated/--fg,
      the page-surface tokens, and the nav is a dark plateau in both themes, so
@@ -292,5 +304,30 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* The launch announcement rises into place rather than appearing.
+   A bar that is simply there on first paint reads as page furniture and gets
+   ignored; one that arrives is noticed once and then left alone. Short, and
+   off entirely for anyone who has asked for less motion. */
+@keyframes baba-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.baba-banner > * {
+  animation: baba-banner-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .baba-banner > * {
+    animation: none;
   }
 }

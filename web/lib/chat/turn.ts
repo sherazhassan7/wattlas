@@ -43,6 +43,8 @@ import { costPerCall, selectProvider } from './provider';
 import type { ChatImage, ChatMessage, ChatProvider } from './provider';
 import { route } from './router';
 import { PAYBACK_TOOLS, SOLAR_TOOLS, TOOL_DECLARATIONS, ToolError, executeTool } from './tools';
+import { moodFromSource, moodFromToolResults } from './mood';
+import type { Mood } from './mood';
 import { contextNumbers } from './context';
 import type { HouseholdContext } from './context';
 
@@ -81,6 +83,14 @@ export interface TurnResponse {
   readonly usage?: { inputTokens: number; outputTokens: number; costUsd: number };
   readonly toolsCalled?: readonly string[];
   readonly figures?: readonly LabelledFigure[];
+  /**
+   * Which face Bijli Baba wears on this answer.
+   *
+   * Computed here rather than in the browser because this is where the tool
+   * results are: the browser only ever sees the finished prose, and deciding a
+   * mood from prose is guessing at the very thing the engine already knows.
+   */
+  readonly mood?: Mood;
 }
 
 /**
@@ -125,14 +135,14 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
 
   /* 1-3. The three caps, cheapest first. ---------------------------------- */
   const rate = await checkRateLimit(req.ip);
-  if (!rate.allowed) return { reply: FORM_FALLBACK, source: 'limit', exhausted: true };
+  if (!rate.allowed) return { reply: FORM_FALLBACK, source: 'limit', exhausted: true, mood: moodFromSource('limit') };
 
   const spend = await checkSpendCap();
-  if (!spend.allowed) return { reply: FORM_FALLBACK, source: 'limit', exhausted: true };
+  if (!spend.allowed) return { reply: FORM_FALLBACK, source: 'limit', exhausted: true, mood: moodFromSource('limit') };
 
   const turnsSoFar = history.filter((m) => m.role === 'user').length;
   if (!checkTurnCap(turnsSoFar).allowed) {
-    return { reply: TURN_CAP_MESSAGE, source: 'limit', exhausted: true };
+    return { reply: TURN_CAP_MESSAGE, source: 'limit', exhausted: true, mood: moodFromSource('limit') };
   }
 
   /* 4. The one question that never reaches the model. --------------------- */
@@ -140,7 +150,9 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   // about whether a bill is correct is not a question we answer better with a
   // model; it is a question we answer identically every time.
   if (isBillCheckQuestion(req.message)) {
-    return { reply: BILL_CHECK_REFUSAL, replyUr: BILL_CHECK_REFUSAL_UR, source: 'refusal' };
+    // A refusal is not bad news, so he does not pull the concerned face for
+    // it. He is declining, not worried.
+    return { reply: BILL_CHECK_REFUSAL, replyUr: BILL_CHECK_REFUSAL_UR, source: 'refusal', mood: 'rest' };
   }
 
   const config = configNumbers();
@@ -173,6 +185,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
         reply: hit.answer,
         ...(hit.answerUr ? { replyUr: hit.answerUr } : {}),
         source: 'canned',
+        mood: 'rest',
         guard,
         figures: chips(guard, { measured: [...config, ...allowed.fromUser] }),
       };
@@ -291,11 +304,17 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
       `cost=$${costUsd.toFixed(5)} tools=${toolsCalled.join(',') || 'none'}`,
   );
 
+  const results = toolResults.map((t) => t.result);
+  const mood = results.length
+    ? moodFromToolResults(results, { monthlyUnits: req.household?.household.monthlyUnits ?? null })
+    : 'rest';
+
   const template = () => ({
     reply: templateFromToolResults(toolResults).text,
     source: 'template' as const,
     usage,
     toolsCalled,
+    mood,
   });
 
   if (refused || !text) return template();
@@ -306,7 +325,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     userMessages,
     assistantMessages,
     ...(req.household ? { contextNumbers: contextNumbers(req.household) } : {}),
-    toolResults: toolResults.map((t) => t.result),
+    toolResults: results,
     ...(req.printed ? { printed: req.printed } : {}),
     solarToolCalled: toolsCalled.some((n) => PAYBACK_TOOLS.has(n)),
     ...(req.household ? { hasTouMeter: req.household.hasTouMeter } : {}),
@@ -343,6 +362,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     guard,
     usage,
     toolsCalled,
+    mood,
     figures: chips(guard, buckets),
   };
 }

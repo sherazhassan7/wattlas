@@ -9,11 +9,14 @@ import {
   clearContext,
   greeting,
   readContext,
+  takePendingHandoff,
   writeContext,
 } from '@/lib/chat/context';
 import type { HandoffDetail, HouseholdContext } from '@/lib/chat/context';
 
 import PhotoCapture from '../photo/PhotoCapture';
+import BijliBaba from '@/components/bijli-baba';
+import type { Mood } from '@/components/bijli-baba';
 
 interface Figure {
   raw: string;
@@ -26,6 +29,10 @@ interface Turn {
   contentUr?: string | null;
   figures?: Figure[];
   source?: string;
+  /* Stored per message, not per session. He is not in a mood - he is reacting
+     to a figure - so a conversation moves between faces and a reloaded
+     transcript replays the right one against each answer. */
+  mood?: Mood;
 }
 
 const PROV_LABEL: Record<Figure['provenance'], string> = {
@@ -172,6 +179,11 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
   const [error, setError] = useState<string | null>(null);
   const [context, setContext] = useState<HouseholdContext | null>(null);
   const [capturing, setCapturing] = useState(false);
+  /* True once session storage has actually been read. The buffered handoff
+     waits on this: draining it during the very first render would send the
+     question with `context` still null, which is precisely the bug the
+     handoff exists to prevent. */
+  const [hydrated, setHydrated] = useState(false);
   /* Rotation stops while the pointer or the keyboard is inside the strip. A
      suggestion that moves as you reach for it is worse than no suggestion. */
   const [paused, setPaused] = useState(false);
@@ -191,6 +203,7 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
      otherwise is what produces a hydration mismatch. */
   useEffect(() => {
     setContext(readContext());
+    setHydrated(true);
     // The form writes the context while this panel is already mounted beside
     // it at the wide breakpoint, so the panel listens rather than reading once.
     const onWrite = () => setContext(readContext());
@@ -209,6 +222,9 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
      the cheap, correct version of that. */
   useEffect(() => {
     const onHandoff = (e: Event) => {
+      // We are handling it live, so the buffer must not hand it to the
+      // drain effect a second time.
+      takePendingHandoff();
       const detail = (e as CustomEvent<HandoffDetail>).detail ?? {};
       if (detail.message) {
         void send(detail.message);
@@ -227,6 +243,33 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
     return () => window.removeEventListener(CONTEXT_HANDOFF, onHandoff);
   });
 
+  /* The handoff that arrived before this panel existed.
+     Pressing "Ask about these figures" opens the launcher, and opening the
+     launcher is what mounts this component - so the event has already been and
+     gone by the time the listener above is attached. It waits for `hydrated`
+     rather than running on mount so that `send` closes over a context that has
+     actually been read; the guard ref keeps it to one delivery. */
+  const drained = useRef(false);
+  useEffect(() => {
+    if (!hydrated || drained.current) return;
+    drained.current = true;
+    const detail = takePendingHandoff();
+    if (!detail) return;
+    if (detail.message) {
+      void send(detail.message);
+      return;
+    }
+    if (detail.prefill) {
+      setDraft(detail.prefill);
+      const input = inputRef.current;
+      if (input) {
+        input.focus();
+        input.setSelectionRange(detail.prefill.length, detail.prefill.length);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
   /* Scroll the LOG, never the page.
      This was `endRef.current.scrollIntoView({ block: 'end' })`, and
      scrollIntoView walks up and scrolls every scrollable ancestor it finds -
@@ -242,7 +285,10 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
      measurement. */
   useEffect(() => {
     const log = logRef.current;
-    if (log && following.current) log.scrollTop = log.scrollHeight;
+    if (log && following.current) {
+      log.scrollTop = log.scrollHeight;
+      log.dataset.atEnd = 'true';
+    }
   }, [turns, busy]);
 
   async function send(text: string) {
@@ -276,11 +322,12 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
           contentUr: data.replyUr ?? null,
           figures: Array.isArray(data.figures) ? data.figures : [],
           source: data.source,
+          mood: (data.mood ?? 'rest') as Mood,
         },
       ]);
       if (data.exhausted) setExhausted(true);
     } catch {
-      setError('No connection. The form on the bill page works offline of this chat.');
+      setError('No connection. The form on the bill page works without me and gives you the same numbers.');
     } finally {
       setBusy(false);
     }
@@ -314,7 +361,14 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
         aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
-          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          const fromEnd = el.scrollHeight - el.scrollTop - el.clientHeight;
+          following.current = fromEnd < 80;
+          // Drives the fade at the foot of the log: there is nothing below when
+          // you are at the end, so nothing should look like it is being cut
+          // off. Written to the DOM rather than to state because it fires on
+          // every scroll frame, and re-rendering a transcript at 60fps to move
+          // a gradient is not a trade worth making.
+          el.dataset.atEnd = fromEnd < 4 ? 'true' : 'false';
         }}
       >
         {turns.length === 0 && !capturing && (
@@ -322,12 +376,20 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
             {context ? (
               <p className="wb-chat__greeting">{greeting(context)}</p>
             ) : (
-              <p className="wb-hint">
-                Ask about anything on your bill. Common questions are answered instantly and cost
-                nothing; the rest go to a model that is only allowed to quote figures the calculator
-                produced. Attach a photo of your bill, or fill in the{' '}
-                <Link href="/bill">form</Link>, and I will stop asking you for figures.
-              </p>
+              <>
+                {/* His line, in his voice, in the serif. The old version opened
+                    by explaining our own cost model to somebody who had come
+                    here about a bill. */}
+                <p className="wb-chat__greeting">
+                  Send me your bill. I have read thirty years of these.
+                </p>
+                <p className="wb-hint wb-chat__coldnote">
+                  Show me a photo of it, or fill in the <Link href="/bill">form</Link>, and I will
+                  stop asking you for figures. Common questions are answered instantly and cost
+                  nothing; the rest go to a model that may only quote figures the calculator
+                  produced.
+                </p>
+              </>
             )}
             <Suggestions
               openers={openers}
@@ -340,20 +402,34 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
 
         {turns.map((t, i) => (
           <div key={i} className={`wb-msg wb-msg--${t.role}`}>
-            <p className="wb-msg__body">
-              {t.role === 'assistant' && t.figures ? (
-                <WithChips text={t.content} figures={t.figures} />
-              ) : (
-                t.content
-              )}
-            </p>
-            {t.contentUr && <p className="wb-msg__ur">{t.contentUr}</p>}
+            {/* The face sits at the TOP of the bubble group, not centred against
+                it. Centring drifts him down the page as an answer gets longer,
+                which reads as him sinking. */}
+            {t.role === 'assistant' && (
+              <BijliBaba mood={t.mood ?? 'rest'} size={60} className="wb-msg__face" />
+            )}
+            <div className="wb-msg__col">
+              <p className="wb-msg__body">
+                {t.role === 'assistant' && t.figures ? (
+                  <WithChips text={t.content} figures={t.figures} />
+                ) : (
+                  t.content
+                )}
+              </p>
+              {t.contentUr && <p className="wb-msg__ur">{t.contentUr}</p>}
+            </div>
           </div>
         ))}
 
+        {/* His own loading state. No spinner over his face - the raised brow is
+            the indicator, and it is paired with words so it is never the only
+            signal that something is happening. */}
         {busy && (
           <div className="wb-msg wb-msg--assistant">
-            <p className="wb-msg__body wb-msg__thinking">Working that out…</p>
+            <BijliBaba mood="reading" size={60} className="wb-msg__face" />
+            <div className="wb-msg__col">
+              <p className="wb-msg__body wb-msg__thinking">Reading that…</p>
+            </div>
           </div>
         )}
       </div>
@@ -412,7 +488,7 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
           rows={2}
           value={draft}
           maxLength={2000}
-          placeholder="e.g. what does SAN LOAD mean on my bill?"
+          placeholder="Ask about this bill"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -429,10 +505,10 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
             onClick={() => setCapturing(true)}
             disabled={busy || exhausted || capturing}
           >
-            {context?.source === 'photo' ? 'Read another bill' : 'Attach a photo of your bill'}
+            {context?.source === 'photo' ? 'Read another bill' : 'Show me the bill'}
           </button>
           <button type="submit" className="wb-submit" disabled={busy || exhausted || !draft.trim()}>
-            {busy ? 'Working…' : 'Ask'}
+            {busy ? 'Reading…' : 'Ask Baba'}
           </button>
         </div>
       </form>
@@ -440,14 +516,16 @@ export default function ChatPanel({ embedded = false }: { embedded?: boolean }) 
       {/* Kept on its own line. Inline right-to-left text inside an English
           sentence reflows unpredictably at 360 px and the punctuation ends up
           on the wrong side of the clause. */}
-      <p className="wb-hint">
-        Roman Urdu works. If a question does not land, the <Link href="/bill">form</Link> asks the
-        same things in fields.
-      </p>
-      <p className="wb-msg__ur">اردو میں بھی پوچھ سکتے ہیں۔</p>
+      <div className="wb-chat__note">
+        <p className="wb-hint">
+          Roman Urdu works. If a question does not land, the <Link href="/bill">form</Link> asks the
+          same things in fields.
+        </p>
+        <p className="wb-msg__ur">اردو میں بھی پوچھ سکتے ہیں۔</p>
+      </div>
 
       {context && (
-        <p className="wb-hint">
+        <p className="wb-hint wb-chat__privacy">
           Your bill details are held in this browser tab until you close it, and are sent to the AI
           provider when you ask a question.{' '}
           <button

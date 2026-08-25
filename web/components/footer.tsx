@@ -33,6 +33,20 @@ export function Footer() {
                 </Link>
               </li>
             ))}
+            {/* Listed here rather than added to NAV_LINKS.
+                That array also drives the nav bar, which already carries /bill
+                as a button - so putting it in the array would show it twice up
+                there, and push six inline links plus two buttons past the width
+                of the plateau at 1024px. The footer is the one place it was
+                genuinely missing. */}
+            <li>
+              <Link
+                href="/bill"
+                className="text-sm text-muted transition-colors hover:text-amber"
+              >
+                Bill assistant
+              </Link>
+            </li>
           </ul>
         </nav>
       </div>

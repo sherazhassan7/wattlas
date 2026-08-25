@@ -1,35 +1,33 @@
 'use client';
 
-import ChatPanel from './chat/ChatPanel';
-import { useIsWide } from './useIsWide';
+import ChatLauncher from './ChatLauncher';
+import Welcome from './Welcome';
 
 /**
- * The two-column desktop layout.
+ * The page frame: one reading column, plus the two things that float over it.
  *
- * Above 60rem the results page and the chat page become one view: you read your
- * figures and ask about them without losing either. Below it, nothing changes -
- * the chat stays its own route, reached by a link, and no drawer or bottom
- * sheet overlays the results. On a 360px screen those cost more than they give.
+ * This used to be a two-column desktop layout - results on the left, a
+ * permanently mounted chat on the right, above 60rem. That was overturned for a
+ * reason that had nothing to do with the layout being wrong and everything to
+ * do with who was looking at it. Someone who already understands this page is
+ * well served by seeing their figures and the assistant at once. Someone who
+ * has never seen it is handed a split screen, a form of twenty-five inputs and
+ * a chatbot, and asked to work out which one they are meant to use. They were
+ * bouncing.
  *
- * The chat column is only MOUNTED when there is room for it, not merely hidden.
- * See `useIsWide` for why that distinction matters on a phone.
- *
- * Note what does not happen here: the column is not widened. Prose at 1400px
- * line length is harder to read than at 34rem, not easier, so the results
- * column keeps an inner cap and the screen is filled with a second column
- * instead of stretched text.
+ * So the chat becomes a launcher (see ChatLauncher) and the column keeps the
+ * page to one thing at a time. Nothing was lost in the trade: the assistant
+ * still receives the figures the moment the form is submitted, and it still
+ * opens itself when "Ask about these figures" is pressed.
  */
 export default function BillShell({ children }: { children: React.ReactNode }) {
-  const wide = useIsWide();
-
   return (
-    <div className="wb-shell">
+    <>
       <div className="wb-main">{children}</div>
-      {wide && (
-        <aside className="wb-aside" aria-label="Ask about your bill">
-          <ChatPanel embedded />
-        </aside>
-      )}
-    </div>
+      {/* First visit only, and only in this browser. See Welcome for why that
+          is not the IP-address test it was asked to be. */}
+      <Welcome />
+      <ChatLauncher />
+    </>
   );
 }

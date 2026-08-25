@@ -1,13 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 
-import {
-  CONTEXT_HANDOFF,
-  contextSummaryMessage,
-  writeContext,
-} from '@/lib/chat/context';
+import { contextSummaryMessage, requestHandoff, writeContext } from '@/lib/chat/context';
 import type { HandoffDetail } from '@/lib/chat/context';
 
 import { contextFromRequest } from './toContext';
@@ -345,15 +340,15 @@ function TouSplit({ tou }: { tou: NonNullable<Extract<AdviceResult, { ok: true }
 /**
  * Hand a question to the chat.
  *
- * At the wide breakpoint the chat is a column on this same page, listening for
- * CONTEXT_HANDOFF, so the event is the whole mechanism and nothing navigates.
- * Below it the chat is its own route: fire the event first so a panel that is
- * already mounted picks it up, then navigate for the case where it is not.
- * The event is cheap and idempotent, so doing both is simpler than working out
- * which case we are in.
+ * One call, at every width. It used to fire the event AND navigate to
+ * /bill/chat on a narrow screen, because below 60rem no panel was mounted to
+ * hear it. The chat is now a launcher that exists on every screen size, so
+ * there is nowhere to navigate to: `requestHandoff` buffers the request, the
+ * launcher opens, and the panel drains the buffer as it mounts. Nobody leaves
+ * the page and nobody loses their results.
  */
 function handoff(detail: HandoffDetail): void {
-  window.dispatchEvent(new CustomEvent<HandoffDetail>(CONTEXT_HANDOFF, { detail }));
+  requestHandoff(detail);
 }
 
 /**
@@ -376,7 +371,6 @@ function AskAbout({ question, label = 'Ask about this' }: { question: string; la
 }
 
 export default function Results({ result }: { result: Extract<AdviceResult, { ok: true }> }) {
-  const router = useRouter();
 
   /* Written as soon as there are results, not only when the handoff button is
      pressed. At the wide breakpoint that button is hidden - the chat is already
@@ -646,15 +640,24 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
         />
       )}
 
-      {/* --- assumptions -------------------------------------------------- */}
-      <section className="wb-section">
-        <h2>What this assumes</h2>
-        <ul className="wb-assumptions">
-          {assumptions.map((a, i) => (
-            <li key={i}>{a}</li>
-          ))}
-        </ul>
-      </section>
+      {/* --- assumptions --------------------------------------------------
+
+          Folded, not deleted. Every figure above rests on this list and it has
+          to stay reachable from the results themselves - but it is a list of
+          modelling choices, and putting it open on the page between someone and
+          their answer taught them nothing except that the page is long. It
+          opens in one press, and it is still in the document for anyone who
+          prints or searches the page. */}
+      <details className="wb-fold wb-fold--inline">
+        <summary>What this answer assumes ({assumptions.length})</summary>
+        <div className="wb-fold__body">
+          <ul className="wb-assumptions">
+            {assumptions.map((a, i) => (
+              <li key={i}>{a}</li>
+            ))}
+          </ul>
+        </div>
+      </details>
 
       {/* The handoff.
 
@@ -676,27 +679,26 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
           onClick={() => {
             const ctx = contextFromRequest(result.request);
             handoff({ message: contextSummaryMessage(ctx) });
-            // Below 60rem the chat is its own route and no panel is mounted to
-            // hear that event, so go there. The context is in session storage
-            // either way.
-            if (!window.matchMedia('(min-width: 60rem)').matches) {
-              router.push('/bill/chat');
-            }
           }}
         >
           Ask about these figures
         </button>
         <p className="wb-hint">
-          Your figures go with you, so you will not be asked for them again. They stay in this
-          browser tab until you close it.
+          Opens the assistant with everything above already in it: your units, your load, your
+          appliances. You never type them twice, and it stays in this browser tab until you close
+          it.
         </p>
       </div>
 
+      {/* Shortened, not softened. The full paragraph now sits in the fold at
+          the foot of the page, where it can be read properly; what has to stay
+          attached to the figures themselves is the claim, and the claim is the
+          first sentence. Cutting it entirely because it appears elsewhere would
+          be the one edit on this page that is not allowed. */}
       <p className="wb-disclaimer">
-        <strong>This tool does not check your bill.</strong> It cannot tell you whether you were
-        charged correctly and it does not try to. Every figure here is an estimate built from the
-        notified tariff and from typical equipment, not from a reading of your meter. If you think
-        your bill is wrong, that is a matter for your DISCO, not for this page.
+        <strong>These are estimates, not a check of your bill.</strong> Built from the notified
+        tariff and typical equipment ratings, never from a reading of your meter. If you think your
+        bill is wrong, that is a matter for your DISCO.
       </p>
     </div>
   );

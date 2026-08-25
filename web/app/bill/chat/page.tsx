@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 
+import BijliBaba from '@/components/bijli-baba';
 import ChatPanel from './ChatPanel';
 import RouteNav from '../RouteNav';
 import '../bill.css';
 
 export const metadata: Metadata = {
-  title: 'Ask about your bill | Wattlas',
+  title: 'Ask Bijli Baba about your bill | Wattlas',
   description:
     'Ask about your electricity bill in plain English or Roman Urdu. Every figure comes from the ' +
     'calculator, never from the model. Does not check bills.',
@@ -15,11 +16,23 @@ export default function ChatPage() {
   return (
     <main className="wb">
       <header className="wb-masthead">
-        <h1 className="wb-wordmark">Ask about your bill</h1>
+        {/* He gets a face at the top of his own page. 80px is the size the
+            character sheet gives the chat header, and it is the largest he
+            appears anywhere in the product. */}
+        <div className="wb-babahead">
+          <BijliBaba mood="rest" size={80} />
+          <div>
+            <h1 className="wb-wordmark wb-wordmark--baba">Bijli Baba</h1>
+            <p className="wb-babahead__role">Bill assistant</p>
+          </div>
+        </div>
+        <p className="wb-babahead__line">
+          Send me your bill. I will tell you where the money went.
+        </p>
         <p className="wb-standfirst">
-          Ask in English or Roman Urdu. Every number you see here was produced by the same
-          calculator behind the form, and anything the model cannot trace to one gets thrown away
-          before it reaches you.
+          English or Roman Urdu. Every number he gives you was produced by the same calculator
+          behind the form, and anything he cannot trace to one gets thrown away before it reaches
+          you.
         </p>
         <RouteNav />
       </header>

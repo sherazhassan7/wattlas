@@ -244,7 +244,7 @@ export function SitingView() {
         `${API_BASE}/site-score?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`
       );
       if (res.status === 404) {
-        say("Pick a point on land — the siting grid covers onshore Pakistan.");
+        say("Pick a point on land. The siting grid covers onshore Pakistan.");
         setScore(null);
         markerRef.current?.remove();
         return;
@@ -254,7 +254,7 @@ export function SitingView() {
         console.error(`[api] /site-score failed: HTTP ${res.status}`, body);
         say(
           res.status === 429
-            ? "A few too many clicks at once — wait a moment and try again."
+            ? "A few too many clicks at once. Wait a moment and try again."
             : `The siting service hit a server error (HTTP ${res.status}). Try again.`
         );
         return;
@@ -271,7 +271,7 @@ export function SitingView() {
       }
     } catch (e) {
       console.error("[api] /site-score network failure:", e);
-      say("Cannot reach the siting service — the backend may be starting up.");
+      say("Cannot reach the siting service. The backend may be starting up.");
     } finally {
       setBusy(false);
     }
@@ -475,7 +475,7 @@ export function SitingView() {
                         TECH_LABEL[score.verdict] ?? score.verdict
                       ).toLowerCase()} site${
                         winner?.percentile != null
-                          ? ` — ${topPctLabel(winner.percentile)} in Pakistan`
+                          ? `, ${topPctLabel(winner.percentile)} in Pakistan`
                           : ""
                       }`}
                 </div>
@@ -498,7 +498,7 @@ export function SitingView() {
             {excludedVerdict
               ? `Not buildable: ${exclusionWords(score.options)}.`
               : marginal
-              ? "Better options exist elsewhere — see the national top sites."
+              ? "Better options exist elsewhere. See the national top sites."
               : winner
               ? helpsHurtsSentence(score, winner)
               : ""}

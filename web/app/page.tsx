@@ -13,6 +13,7 @@ import {
 import { Reveal } from "@/components/reveal";
 import { PageCaveat } from "@/components/page-caveat";
 import { HeroBackdrop } from "@/components/hero-backdrop";
+import { BijliBabaIntro } from "@/components/bijli-baba-intro";
 import { SourceNote } from "@/components/source-note";
 import { HEADLINE, SITE, STATS } from "@/lib/site";
 
@@ -145,7 +146,10 @@ export default function HomePage() {
 
       {/* ── The four numbers ─────────────────────────────────────────── */}
       <section className="bg-gradient-to-b from-transparent via-panel/50 to-transparent">
-        <div className="container-wide py-24 lg:py-32">
+        {/* Asymmetric on purpose. The top keeps its full breathing room under
+            the hero; the bottom is halved because Bijli Baba now follows
+            immediately and the two were reading as separate pages. */}
+        <div className="container-wide pb-12 pt-24 lg:pb-16 lg:pt-32">
           <div className="grid gap-x-10 gap-y-16 sm:grid-cols-2 lg:grid-cols-4">
             {STATS.map((s, i) => (
               <Reveal key={s.label} delay={(i % 4) * 0.06}>
@@ -170,6 +174,13 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* ── Bijli Baba ───────────────────────────────────────────────────
+          Under the four national numbers, not above them. High enough that
+          somebody who came here about their own bill finds it without
+          scrolling the whole page, and low enough that the hero still gets to
+          make its case about the grid before we change the subject. */}
+      <BijliBabaIntro />
 
       {/* ───────────────────────── Capabilities ───────────────────────── */}
       <section className="container-wide pb-24 pt-8 lg:pb-32 lg:pt-12">

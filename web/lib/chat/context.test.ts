@@ -500,6 +500,6 @@ describe('a time-of-use household round-trips its split', () => {
 
 describe('the greeting', () => {
   it('names the figures it already has', () => {
-    expect(greeting(full)).toBe('I have your 271 units in Lahore. Ask me anything about it.');
+    expect(greeting(full)).toBe('271 units in Lahore. I have your bill in front of me. Ask.');
   });
 });

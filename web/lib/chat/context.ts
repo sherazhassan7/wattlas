@@ -217,6 +217,36 @@ export interface HandoffDetail {
   readonly prefill?: string;
 }
 
+/**
+ * The same intent, buffered, for when nobody is listening yet.
+ *
+ * The chat used to be a column mounted permanently beside the results, so a
+ * CustomEvent always had a listener. It is now a launcher: the panel behind it
+ * does not exist until someone opens it, and an event dispatched into an empty
+ * room is simply lost. That would make "Ask about these figures" do nothing on
+ * the one press that matters most - the first.
+ *
+ * Holding the last request in a module variable fixes it without either side
+ * learning about the other. The launcher opens the panel; the panel drains this
+ * once it has mounted and read its context. A panel that IS already listening
+ * takes the event first and clears the buffer in the handler, so the message
+ * can never arrive twice.
+ */
+let pendingHandoff: HandoffDetail | null = null;
+
+export function requestHandoff(detail: HandoffDetail): void {
+  if (typeof window === 'undefined') return;
+  pendingHandoff = detail;
+  window.dispatchEvent(new CustomEvent(CONTEXT_HANDOFF, { detail }));
+}
+
+/** Claim the buffered handoff, if there is one. Reading it clears it. */
+export function takePendingHandoff(): HandoffDetail | null {
+  const detail = pendingHandoff;
+  pendingHandoff = null;
+  return detail;
+}
+
 export function writeContext(ctx: HouseholdContext): void {
   if (typeof window === 'undefined') return;
   try {
@@ -454,10 +484,16 @@ function applianceName(id: string): string {
 }
 
 
-/** The line the chat opens with when it already knows the household. */
+/**
+ * The line the chat opens with when it already knows the household.
+ *
+ * In his voice, and it opens with the number, which is the rule he is held to
+ * everywhere else. "I have your figures" is a system talking about itself;
+ * "451 units" is the thing the household came here about.
+ */
 export function greeting(ctx: HouseholdContext): string {
   return (
-    `I have your ${ctx.household.monthlyUnits} units in ${ctx.household.city}. ` +
-    'Ask me anything about it.'
+    `${ctx.household.monthlyUnits} units in ${ctx.household.city}. ` +
+    'I have your bill in front of me. Ask.'
   );
 }

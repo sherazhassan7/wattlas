@@ -9,8 +9,11 @@ import {
   Sigma,
   FlaskConical,
   TrendingUp,
+  ReceiptText,
 } from "lucide-react";
+import Link from "next/link";
 import { Reveal } from "@/components/reveal";
+import BijliBaba from "@/components/bijli-baba";
 import { PageHeader } from "@/components/page-header";
 import { PageCaveat } from "@/components/page-caveat";
 import { LogoMark } from "@/components/logo";
@@ -290,6 +293,101 @@ export default function MethodologyPage() {
             >
               <LogoMark size={320} className="opacity-[0.22]" />
             </div>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* Bill assistant — a SECOND engine, and saying so is the point.
+
+          Everything above this describes the national grid model: NTDC
+          topology, measured hourly demand, quantile forecasts. The bill side
+          shares none of it. It reads a notified tariff schedule and a table of
+          appliance ratings, and it answers a different question for a different
+          person. Someone who comes to this page to ask "how does this work"
+          about the thing they used on /bill would otherwise read six sections
+          about transmission graphs and conclude that this is what produced
+          their number. */}
+      <section className="mt-16">
+        <Reveal>
+          <h2 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-fg">
+            <ReceiptText className="h-5 w-5 text-amber" strokeWidth={1.75} />
+            The bill assistant
+          </h2>
+        </Reveal>
+
+        <Reveal>
+          <div className="mt-6 rounded-xl border border-line bg-panel p-6">
+            <div className="flex items-start gap-4">
+              <BijliBaba mood="rest" size={64} />
+              <div>
+                <p className="font-baba text-2xl leading-[0.92] text-fg">Bijli Baba</p>
+                <p className="mt-4 max-w-[64ch] text-sm leading-relaxed text-muted">
+                  A separate engine from everything above, for a different
+                  question. It takes the units off a household bill and works
+                  out where they went, what the next unit costs, and whether
+                  rooftop solar pays under the 2026 net-billing rules. It shares
+                  no data and no model with the grid simulator.
+                </p>
+              </div>
+            </div>
+
+            <dl className="mt-7 grid gap-6 sm:grid-cols-2">
+              <div>
+                <dt className="font-display text-base font-semibold text-fg">
+                  What it computes
+                </dt>
+                <dd className="mt-2 text-sm leading-relaxed text-muted">
+                  The energy charge and the fixed charge, from the notified 2026
+                  schedule of tariff. Appliance shares come from typical power
+                  ratings and seasonal running hours, not from any measurement
+                  of your equipment.
+                </dd>
+              </div>
+              <div>
+                <dt className="font-display text-base font-semibold text-fg">
+                  What it does not
+                </dt>
+                <dd className="mt-2 text-sm leading-relaxed text-muted">
+                  There is no tax layer. GST, electricity duty, surcharges,
+                  meter rent and the TV fee are not modelled, so its figure and
+                  the amount printed on a bill are different quantities. It
+                  never tells anyone a bill is wrong.
+                </dd>
+              </div>
+              <div>
+                <dt className="font-display text-base font-semibold text-fg">
+                  Where the assistant&apos;s numbers come from
+                </dt>
+                <dd className="mt-2 text-sm leading-relaxed text-muted">
+                  Baba orchestrates; he does not calculate. Every figure in a
+                  reply must trace to a calculator result, to something you
+                  typed, or to a published tariff value. A reply containing a
+                  number that traces to none of those is discarded before you
+                  see it, and the engine&apos;s own wording is sent instead.
+                </dd>
+              </div>
+              <div>
+                <dt className="font-display text-base font-semibold text-fg">
+                  Where it declines to answer
+                </dt>
+                <dd className="mt-2 text-sm leading-relaxed text-muted">
+                  How long protected status is lost for is genuinely unsettled
+                  in the notified documents, so the tool says so rather than
+                  picking a number. Time-of-use advice is withheld unless the
+                  household has a time-of-use meter, and a solar payback is
+                  always a range.
+                </dd>
+              </div>
+            </dl>
+
+            <p className="mt-7 text-sm text-muted">
+              <Link
+                href="/bill"
+                className="font-semibold text-amber hover:underline"
+              >
+                Try it on your own bill
+              </Link>
+            </p>
           </div>
         </Reveal>
       </section>

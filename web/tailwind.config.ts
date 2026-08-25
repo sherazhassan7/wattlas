@@ -70,6 +70,12 @@ const config: Config = {
         display: ["var(--font-body)", "system-ui", "-apple-system", "sans-serif"],
         sans: ["var(--font-body)", "system-ui", "-apple-system", "sans-serif"],
         mono: ["var(--font-body)", "system-ui", "sans-serif"],
+        /* Bijli Baba's two faces, loaded in app/layout.tsx. `baba` is his NAME
+           and nothing else - it is a display weight with Urdu metrics and it is
+           not body copy. `baba-say` is what he says. Neither is the site voice;
+           anything not spoken by him stays Inter. */
+        baba: ["var(--font-baba-name)", "var(--font-body)", "sans-serif"],
+        "baba-say": ["var(--font-baba-say)", "Georgia", "serif"],
       },
       maxWidth: {
         // Wide enough that a modern laptop reads as edge-to-edge, while a
