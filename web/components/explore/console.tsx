@@ -185,8 +185,8 @@ export function ExploreConsole() {
   }, []);
   const [layers, setLayers]   = useState<Record<string, boolean>>({
     plants: true, provinces: true, corridor: true, ntdc500: true,
-    ntdc220: true, ntdcPlanned: false, subs: true, stations: true,
-    "132": true, "66": false, osmhv: false, unknown: false, mv: false,
+    ntdc220: true, ntdcPlanned: true, subs: true, stations: true,
+    "132": true, "66": true, osmhv: true, unknown: true, mv: true,
   });
 
   // Scenario state
