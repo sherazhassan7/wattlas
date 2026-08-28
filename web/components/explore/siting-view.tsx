@@ -2,6 +2,8 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
+
+import { addDisputedDepiction } from "./disputed-layer";
 import { useEffect, useRef, useState } from "react";
 import {
   Loader2,
@@ -321,15 +323,6 @@ export function SitingView() {
             .then((r) => r.json())
             .catch(() => null),
         ]);
-        if (kashmir) {
-          map.addSource("kashmir-ext", { type: "geojson", data: kashmir });
-          map.addLayer({
-            id: "kashmir-ext",
-            type: "fill",
-            source: "kashmir-ext",
-            paint: { "fill-color": "#E7E9E6", "fill-opacity": 0.55 },
-          });
-        }
         map.addSource("provinces", { type: "geojson", data: provinces });
         map.addLayer({
           id: "province-borders",
@@ -343,6 +336,13 @@ export function SitingView() {
           type: "fill",
           source: "pk-mask",
           paint: { "fill-color": "#F5F5F2", "fill-opacity": 0.72 },
+        });
+        /* Above the mask, for the reason given in disputed-layer.ts. Nothing on
+           this view is sited here: the siting grid covers ground we have data
+           for, and this region is drawn precisely because we do not. */
+        addDisputedDepiction(map, kashmir, {
+          fillColor: "#E7E9E6",
+          fillOpacity: 0.55,
         });
       } catch (e) {
         console.error("siting map layers failed to load:", e);
@@ -756,9 +756,12 @@ export function SitingView() {
               grades.length > 0 && grades.every((g) => g === grades[0]);
             return (
               <>
+                {/* per-tab subheading: bare solar is ranked on sunlight and
+                    grid access, not 11pm delivery, and says so */}
                 <p className="mt-1 px-1 text-[10px] leading-snug text-faint">
-                  Where 100 MW built buys the most power at 11pm, the hour
-                  Pakistan runs short.
+                  {tab === "solar"
+                    ? "Pakistan's best solar land, ranked on sunlight and grid access. None of it produces at 11pm, which is why storage or wind carries the evening peak."
+                    : "Where 100 MW built buys the most power at 11pm, the hour Pakistan runs short."}
                   {uniform && (
                     <span className="font-semibold text-muted">
                       {" "}
@@ -790,7 +793,11 @@ export function SitingView() {
                         </span>
                         <span className="mt-0.5 block text-muted">
                           {tab === "solar"
-                            ? "no output at 11pm"
+                            ? c.ref_100mw_annual_gwh != null
+                              ? `100 MW here ≈ ${Math.round(
+                                  c.ref_100mw_annual_gwh
+                                )} GWh/yr`
+                              : "annual energy unavailable"
                             : `Delivers ${Math.round(
                                 c.firm_factor * 100
                               )} of every 100 MW at the 11pm peak`}

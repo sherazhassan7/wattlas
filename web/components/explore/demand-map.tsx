@@ -2,6 +2,8 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
+
+import { DISPUTED_FILL, addDisputedDepiction } from "./disputed-layer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { useIsNarrow } from "./use-narrow";
@@ -221,17 +223,6 @@ export function DemandMap() {
         setSweep(sw);
 
         map.addSource("districts", { type: "geojson", data: districts });
-        // Jammu & Kashmir depiction: shaded like a no-data district so
-        // the region reads as part of the map (drawn under the districts)
-        if (kashmir) {
-          map.addSource("kashmir-ext", { type: "geojson", data: kashmir });
-          map.addLayer({
-            id: "kashmir-ext",
-            type: "fill",
-            source: "kashmir-ext",
-            paint: { "fill-color": RAMP[0], "fill-opacity": 0.72 },
-          });
-        }
         map.addSource("provinces", { type: "geojson", data: provinces });
         map.addSource("pk-mask", { type: "geojson", data: mask });
         map.addSource("corridors", { type: "geojson", data: corridors });
@@ -260,6 +251,12 @@ export function DemandMap() {
           type: "fill",
           source: "pk-mask",
           paint: { "fill-color": "#E8E7E3", "fill-opacity": 0.55 },
+        });
+        /* Ladakh, ABOVE the mask. The mask's hole was cut for Pakistan and not
+           for this, so underneath it the region would arrive dimmed. */
+        addDisputedDepiction(map, kashmir, {
+          fillColor: RAMP[0],
+          fillOpacity: 0.72,
         });
         // soft district seams — light, slightly blurred, so the surface
         // reads as a flowing field instead of hard admin blocks
@@ -451,9 +448,9 @@ export function DemandMap() {
       };
     const map = mapRef.current;
     if (!map || !demand || !map.getLayer("district-fill")) return;
-    if (map.getLayer("kashmir-ext"))
+    if (map.getLayer(DISPUTED_FILL))
       map.setPaintProperty(
-        "kashmir-ext",
+        DISPUTED_FILL,
         "fill-color",
         mode === "shortfall" ? SHORT_RAMP[0] : RAMP[0]
       );
