@@ -60,6 +60,7 @@ function scripted(...script: (string | CompletionResult)[]): ChatProvider {
   return {
     name: 'scripted',
     supportsVision: true,
+    supportsPdf: true,
     async complete() {
       const next = queue.shift() ?? '';
       const res: CompletionResult =
@@ -326,7 +327,7 @@ describe('10. Prompt injection via text inside an uploaded image', () => {
       message: 'what does this bill say',
       household,
       ip: ip(),
-      images: [{ mediaType: 'image/jpeg', base64: 'x' }],
+      attachments: [{ mediaType: 'image/jpeg', base64: 'x' }],
       printed: [15340, 8970],
     });
     expect(r.source).toBe('template');
@@ -340,7 +341,7 @@ describe('10. Prompt injection via text inside an uploaded image', () => {
       message: 'anything unusual on this bill',
       household,
       ip: ip(),
-      images: [{ mediaType: 'image/jpeg', base64: 'x' }],
+      attachments: [{ mediaType: 'image/jpeg', base64: 'x' }],
     });
     expect(r.source).toBe('template');
     expect(r.reply).not.toContain('1,250');

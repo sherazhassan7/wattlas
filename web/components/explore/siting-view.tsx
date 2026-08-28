@@ -2,6 +2,8 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
+
+import { addDisputedDepiction } from "./disputed-layer";
 import { useEffect, useRef, useState } from "react";
 import {
   Loader2,
@@ -321,15 +323,6 @@ export function SitingView() {
             .then((r) => r.json())
             .catch(() => null),
         ]);
-        if (kashmir) {
-          map.addSource("kashmir-ext", { type: "geojson", data: kashmir });
-          map.addLayer({
-            id: "kashmir-ext",
-            type: "fill",
-            source: "kashmir-ext",
-            paint: { "fill-color": "#E7E9E6", "fill-opacity": 0.55 },
-          });
-        }
         map.addSource("provinces", { type: "geojson", data: provinces });
         map.addLayer({
           id: "province-borders",
@@ -343,6 +336,13 @@ export function SitingView() {
           type: "fill",
           source: "pk-mask",
           paint: { "fill-color": "#F5F5F2", "fill-opacity": 0.72 },
+        });
+        /* Above the mask, for the reason given in disputed-layer.ts. Nothing on
+           this view is sited here: the siting grid covers ground we have data
+           for, and this region is drawn precisely because we do not. */
+        addDisputedDepiction(map, kashmir, {
+          fillColor: "#E7E9E6",
+          fillOpacity: 0.55,
         });
       } catch (e) {
         console.error("siting map layers failed to load:", e);

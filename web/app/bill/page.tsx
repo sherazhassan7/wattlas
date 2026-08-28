@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Camera, MessageCircle } from 'lucide-react';
+import { FileUp, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
 
 import BillForm from './BillForm';
@@ -83,8 +83,8 @@ export default function BillPage() {
 
           <div className="wb-alts">
             <Link href="/bill/photo" className="wb-alt">
-              <Camera size={15} strokeWidth={1.9} aria-hidden="true" />
-              Read my bill from a photo
+              <FileUp size={15} strokeWidth={1.9} aria-hidden="true" />
+              Upload my bill (PDF or photo)
             </Link>
             <Link href="/bill/chat" className="wb-alt">
               <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />

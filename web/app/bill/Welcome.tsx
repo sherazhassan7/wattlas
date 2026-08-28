@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ListChecks, MessageCircle, ReceiptText, Scale } from 'lucide-react';
+import { FileUp, ListChecks, MessageCircle, ReceiptText, Scale } from 'lucide-react';
 import Link from 'next/link';
 
 /**
@@ -133,8 +133,8 @@ export default function Welcome() {
             Got it, start
           </button>
           <Link href="/bill/photo" className="wb-welcome__alt" onClick={dismiss}>
-            <Camera size={15} strokeWidth={1.9} aria-hidden="true" />
-            Read it from a photo instead
+            <FileUp size={15} strokeWidth={1.9} aria-hidden="true" />
+            Upload the bill instead
           </Link>
         </div>
       </div>

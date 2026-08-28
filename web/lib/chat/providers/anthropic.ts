@@ -13,7 +13,7 @@ import type {
   CompletionRequest,
   CompletionResult,
 } from '../provider';
-import { ProviderError } from '../provider';
+import { PDF_MEDIA_TYPE, ProviderError } from '../provider';
 
 /**
  * The default model is the cheapest one that can do this job.
@@ -90,7 +90,10 @@ function client(): Anthropic {
  * from the tool RESULTS, not from the transcript, so nothing about safety
  * depends on which envelope carried them.
  */
-function toApiMessages(req: CompletionRequest): Anthropic.MessageParam[] {
+/* Exported for the test that a PDF leaves here as a document block and never as
+   an image one. That distinction is invisible until an upload silently fails,
+   which is exactly the kind of thing worth pinning down. */
+export function toApiMessages(req: CompletionRequest): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = [];
   for (const m of req.messages) {
     if (m.role === 'assistant') {
@@ -105,15 +108,30 @@ function toApiMessages(req: CompletionRequest): Anthropic.MessageParam[] {
     }
   }
 
-  if (req.images?.length) {
-    const blocks: Anthropic.ContentBlockParam[] = req.images.map((img) => ({
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: img.mediaType as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-        data: img.base64,
-      },
-    }));
+  if (req.attachments?.length) {
+    /* A photograph and a PDF take different content blocks. A DISCO's emailed
+       bill is a text PDF, so this path reads the actual characters rather than
+       a rendering of them, which is both cheaper and more accurate than asking
+       the model to squint at a phone snap. */
+    const blocks: Anthropic.ContentBlockParam[] = req.attachments.map((file) =>
+      file.mediaType === PDF_MEDIA_TYPE
+        ? {
+            type: 'document',
+            source: {
+              type: 'base64',
+              media_type: 'application/pdf',
+              data: file.base64,
+            },
+          }
+        : {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: file.mediaType as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
+              data: file.base64,
+            },
+          },
+    );
     const last = out[out.length - 1];
     if (last && last.role === 'user' && typeof last.content === 'string') {
       out[out.length - 1] = {
@@ -138,6 +156,7 @@ export function anthropicProvider(): ChatProvider {
   return {
     name: `anthropic:${model}`,
     supportsVision: true,
+    supportsPdf: true,
 
     async complete(req: CompletionRequest): Promise<CompletionResult> {
       const tools: Anthropic.Tool[] = req.tools.map((t) => ({

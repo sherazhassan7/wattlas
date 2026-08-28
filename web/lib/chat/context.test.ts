@@ -340,6 +340,7 @@ function recorder(script: (string | CompletionResult)[]): {
     provider: {
       name: 'recorder',
       supportsVision: true,
+    supportsPdf: true,
       async complete(req) {
         seen.push(req);
         const next = queue.shift() ?? '';
@@ -364,13 +365,13 @@ describe('5. an image is sent on the extraction turn and never again', () => {
       message: 'read this',
       household: full,
       ip: '10.20.0.1',
-      images: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
+      attachments: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
     });
     expect(seen).toHaveLength(2);
-    expect(seen[0].images).toHaveLength(1);
+    expect(seen[0].attachments).toHaveLength(1);
     // The follow-up call inside the same turn already carries the tool result.
     // Re-sending the picture with it would pay for the image twice.
-    expect(seen[1].images ?? []).toHaveLength(0);
+    expect(seen[1].attachments ?? []).toHaveLength(0);
   });
 
   it('is absent on turn two', async () => {
@@ -380,7 +381,7 @@ describe('5. an image is sent on the extraction turn and never again', () => {
       message: 'read this',
       household: full,
       ip: '10.20.0.2',
-      images: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
+      attachments: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
     });
     await runTurn({
       message: 'and what should I do about it',
@@ -389,8 +390,8 @@ describe('5. an image is sent on the extraction turn and never again', () => {
       history: [{ role: 'user', content: 'read this' }, { role: 'assistant', content: 'first' }],
     });
     expect(seen).toHaveLength(2);
-    expect(seen[0].images).toHaveLength(1);
-    expect(seen[1].images ?? []).toHaveLength(0);
+    expect(seen[0].attachments).toHaveLength(1);
+    expect(seen[1].attachments ?? []).toHaveLength(0);
   });
 
   it('has no route by which the browser can attach one to a chat turn', async () => {
@@ -407,13 +408,13 @@ describe('5. an image is sent on the extraction turn and never again', () => {
         body: JSON.stringify({
           message: 'am I near the next boundary',
           context: full,
-          images: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
+          attachments: [{ mediaType: 'image/jpeg', base64: 'AAAA' }],
         }),
       }),
     );
     expect(res.status).toBe(200);
     expect(seen.length).toBeGreaterThan(0);
-    for (const call of seen) expect(call.images ?? []).toHaveLength(0);
+    for (const call of seen) expect(call.attachments ?? []).toHaveLength(0);
   });
 });
 

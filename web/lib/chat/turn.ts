@@ -40,7 +40,7 @@ import {
   parseTargetBill,
 } from './prompt';
 import { costPerCall, selectProvider } from './provider';
-import type { ChatImage, ChatMessage, ChatProvider } from './provider';
+import type { ChatAttachment, ChatMessage, ChatProvider } from './provider';
 import { route } from './router';
 import { PAYBACK_TOOLS, SOLAR_TOOLS, TOOL_DECLARATIONS, ToolError, executeTool } from './tools';
 import { moodFromSource, moodFromToolResults } from './mood';
@@ -61,7 +61,7 @@ export interface TurnRequest {
   readonly message: string;
   readonly history?: readonly ChatMessage[];
   readonly household?: HouseholdContext | null;
-  readonly images?: readonly ChatImage[];
+  readonly attachments?: readonly ChatAttachment[];
   readonly ip: string;
   /** Figures read off a bill photo. Quotable, never comparable. */
   readonly printed?: readonly number[];
@@ -203,7 +203,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
 
   let system = buildSystemPrompt({
     household: req.household ?? null,
-    hasPhoto: !!req.images?.length,
+    hasPhoto: !!req.attachments?.length,
   });
 
   const messages: ChatMessage[] = [...history, { role: 'user', content: req.message }];
@@ -254,7 +254,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
         system,
         messages,
         tools: TOOL_DECLARATIONS,
-        ...(round === 0 && req.images?.length ? { images: req.images } : {}),
+        ...(round === 0 && req.attachments?.length ? { attachments: req.attachments } : {}),
       });
       inputTokens += res.usage.inputTokens;
       outputTokens += res.usage.outputTokens;

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Camera, MessageCircle, SlidersHorizontal } from 'lucide-react';
+import { FileUp, MessageCircle, SlidersHorizontal } from 'lucide-react';
 
 /**
  * The three ways in, as three cards.
@@ -31,9 +31,9 @@ const ROUTES = [
   },
   {
     href: '/bill/photo',
-    icon: Camera,
-    label: 'Read it from a photo',
-    desc: 'One photograph fills the fields in. You check them before anything is worked out.',
+    icon: FileUp,
+    label: 'Upload the bill',
+    desc: 'A PDF or a photo fills the fields in. You check them before anything is worked out.',
     color: '#8A4FA8',
   },
   {

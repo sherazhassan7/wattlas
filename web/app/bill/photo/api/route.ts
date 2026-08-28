@@ -23,7 +23,7 @@ import {
   suggestStatus,
   validateExtraction,
 } from '@/lib/chat/photo';
-import { costPerCall, selectProvider } from '@/lib/chat/provider';
+import { PDF_MEDIA_TYPE, costPerCall, selectProvider } from '@/lib/chat/provider';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,11 +35,37 @@ export const dynamic = 'force-dynamic';
  * uploads, which puts a phone photograph well under this. The cap is here for
  * the case where that did not happen.
  */
-const MAX_BASE64_CHARS = 4_000_000;
+const MAX_IMAGE_BASE64_CHARS = 4_000_000;
+
+/**
+ * 6.8 MB of base64, roughly 5 MB of PDF.
+ *
+ * Larger than the image cap because a PDF cannot be downscaled on the way in:
+ * re-encoding a photograph loses detail nobody misses, while re-encoding a
+ * document would mean rasterising it and throwing away the very text that makes
+ * this path more accurate than a photograph. A DISCO's emailed bill is usually
+ * a few hundred kilobytes, so this is generous rather than tight.
+ */
+const MAX_PDF_BASE64_CHARS = 6_800_000;
 
 const THRESHOLD_UNITS =
   (tariffJson as { domestic: { protected: { thresholdUnits: number } } }).domestic.protected
     .thresholdUnits;
+
+/**
+ * Does this base64 payload actually begin "%PDF-"?
+ *
+ * Eight characters of base64 carry the first six bytes, which is all the header
+ * needs. Decoding the whole file to check its first line would mean holding a
+ * second copy of it in memory for no additional certainty.
+ */
+function looksLikePdf(base64: string): boolean {
+  try {
+    return Buffer.from(base64.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF-');
+  } catch {
+    return false;
+  }
+}
 
 function clientIp(req: Request): string {
   const fwd = req.headers.get('x-forwarded-for');
@@ -72,15 +98,35 @@ export async function POST(req: Request) {
   const b = (body ?? {}) as Record<string, unknown>;
   const base64 = typeof b.base64 === 'string' ? b.base64 : '';
   const mediaType = typeof b.mediaType === 'string' ? b.mediaType : 'image/jpeg';
-  if (!base64) return NextResponse.json({ error: 'No image.' }, { status: 400 });
-  if (base64.length > MAX_BASE64_CHARS) {
+  if (!base64) return NextResponse.json({ error: 'No file.' }, { status: 400 });
+
+  const isPdfUpload = mediaType === PDF_MEDIA_TYPE;
+  if (!isPdfUpload && !/^image\/(jpeg|png|webp)$/.test(mediaType)) {
     return NextResponse.json(
-      { error: 'That photo is too large. Take it again from a little further back.' },
+      { error: 'Send a PDF, or a JPEG, PNG or WebP photo.' },
+      { status: 400 },
+    );
+  }
+
+  if (base64.length > (isPdfUpload ? MAX_PDF_BASE64_CHARS : MAX_IMAGE_BASE64_CHARS)) {
+    return NextResponse.json(
+      {
+        error: isPdfUpload
+          ? 'That PDF is larger than we can read. If it has several months in it, send just the one page.'
+          : 'That photo is too large. Take it again from a little further back.',
+      },
       { status: 413 },
     );
   }
-  if (!/^image\/(jpeg|png|webp)$/.test(mediaType)) {
-    return NextResponse.json({ error: 'Send a JPEG, PNG or WebP.' }, { status: 400 });
+
+  // A PDF must start with the version header. Checked because a file renamed to
+  // .pdf otherwise reaches the model as bytes it cannot parse, and comes back as
+  // a vague failure the household cannot act on.
+  if (isPdfUpload && !looksLikePdf(base64)) {
+    return NextResponse.json(
+      { error: 'That file is not a PDF, whatever it is named. Send the bill as a PDF or a photo.' },
+      { status: 400 },
+    );
   }
 
   const provider = await selectProvider().catch(() => null);
@@ -88,8 +134,18 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          'Reading a photo is not available at the moment. The form on the bill page takes the same ' +
+          'Reading a bill is not available at the moment. The form on the bill page takes the same ' +
           'figures typed in and works exactly as well.',
+      },
+      { status: 503 },
+    );
+  }
+  if (isPdfUpload && !provider.supportsPdf) {
+    return NextResponse.json(
+      {
+        error:
+          'This assistant cannot read PDFs at the moment. A photograph of the bill works, and so ' +
+          'does the form.',
       },
       { status: 503 },
     );
@@ -100,7 +156,7 @@ export async function POST(req: Request) {
       system: EXTRACTION_PROMPT,
       messages: [{ role: 'user', content: 'Read this bill and return the fields.' }],
       tools: [],
-      images: [{ mediaType, base64 }],
+      attachments: [{ mediaType, base64 }],
       jsonSchema: { name: 'bill_extraction', schema: EXTRACTION_SCHEMA },
     });
 

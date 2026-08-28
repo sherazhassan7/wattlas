@@ -42,16 +42,33 @@ export interface ToolDeclaration {
   readonly parameters: ToolSchema;
 }
 
-export interface ChatImage {
+/**
+ * A file the household attached to a request.
+ *
+ * Called an attachment rather than an image because it is no longer always one:
+ * a bill arrives as a photograph or as the PDF the DISCO emailed, and those
+ * take different content blocks on the way out. Naming it `images` and putting
+ * a PDF in it would have been a lie the OpenAI-compatible provider believed -
+ * it wraps every entry in an `image_url`, which would have sent a PDF as a
+ * broken picture instead of failing honestly.
+ */
+export interface ChatAttachment {
+  /** image/jpeg, image/png, image/webp, or application/pdf. */
   readonly mediaType: string;
   readonly base64: string;
+}
+
+export const PDF_MEDIA_TYPE = 'application/pdf';
+
+export function isPdf(a: ChatAttachment): boolean {
+  return a.mediaType === PDF_MEDIA_TYPE;
 }
 
 export interface CompletionRequest {
   readonly system: string;
   readonly messages: readonly ChatMessage[];
   readonly tools: readonly ToolDeclaration[];
-  readonly images?: readonly ChatImage[];
+  readonly attachments?: readonly ChatAttachment[];
   /** Force JSON out. Used by the photo extractor, never by the chat. */
   readonly jsonSchema?: { readonly name: string; readonly schema: unknown };
 }
@@ -71,6 +88,15 @@ export interface CompletionResult {
 export interface ChatProvider {
   readonly name: string;
   readonly supportsVision: boolean;
+  /**
+   * True when this provider can be handed a PDF as a document.
+   *
+   * Separate from `supportsVision` because they are separate capabilities and
+   * conflating them would offer a PDF upload to a provider that can only take
+   * pictures. A provider that cannot do this must say so rather than accept the
+   * bytes and fail somewhere less legible.
+   */
+  readonly supportsPdf: boolean;
   complete(req: CompletionRequest): Promise<CompletionResult>;
 }
 

@@ -91,6 +91,48 @@ async function downscale(file: File): Promise<{ base64: string; bytes: number }>
   return { base64, bytes: Math.round((base64.length * 3) / 4) };
 }
 
+/** The four bytes every PDF starts with: "%PDF". */
+function hasPdfHeader(bytes: Uint8Array): boolean {
+  return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+}
+
+/**
+ * Read a PDF as base64, untouched.
+ *
+ * No downscaling, because there is nothing to downscale: a DISCO's emailed bill
+ * is text, and rasterising it to shrink it would throw away the very thing that
+ * makes this path better than a photograph. So the size is checked instead of
+ * reduced, and checked here rather than after the upload, so somebody on a
+ * metered connection is told before they spend the megabytes.
+ *
+ * The header is verified too. A file renamed to .pdf otherwise travels all the
+ * way to the model and comes back as a vague failure nobody can act on.
+ */
+const MAX_PDF_BYTES = 5 * 1024 * 1024;
+
+async function readPdf(file: File): Promise<{ base64: string; bytes: number }> {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+
+  if (!hasPdfHeader(bytes)) {
+    throw new Error('That file is not a PDF, whatever it is named. Send the bill as a PDF or a photo.');
+  }
+  if (bytes.length > MAX_PDF_BYTES) {
+    throw new Error(
+      'That PDF is larger than we can read. If it has several months in it, send just the one page.',
+    );
+  }
+
+  // Chunked, because spreading a multi-megabyte array into fromCharCode blows
+  // the argument limit on every engine.
+  let binary = '';
+  const CHUNK = 0x2000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + CHUNK)));
+  }
+  return { base64: btoa(binary), bytes: bytes.length };
+}
+
 const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 export default function PhotoCapture({
@@ -102,6 +144,7 @@ export default function PhotoCapture({
 }) {
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState<number | null>(null);
+  const [kind, setKind] = useState<'photo' | 'pdf'>('photo');
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
@@ -128,12 +171,19 @@ export default function PhotoCapture({
     setReading(null);
     setBusy(true);
     try {
-      const { base64, bytes } = await downscale(file);
+      /* Trust the extension as well as the reported type. Some Android file
+         pickers hand over an empty `type` for a document, and a bill that
+         arrives as application/octet-stream is still the bill. */
+      const isPdf =
+        file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      setKind(isPdf ? 'pdf' : 'photo');
+
+      const { base64, bytes } = isPdf ? await readPdf(file) : await downscale(file);
       setSize(bytes);
       const res = await fetch('/bill/photo/api', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ base64, mediaType: 'image/jpeg' }),
+        body: JSON.stringify({ base64, mediaType: isPdf ? 'application/pdf' : 'image/jpeg' }),
       });
       const data = await res.json();
       if (data?.error) {
@@ -161,7 +211,7 @@ export default function PhotoCapture({
       setBusy(false);
     }
     // The base64 string went out of scope with this function. Nothing holds the
-    // image, here or on the server.
+    // file, here or on the server.
   }
 
   const offPeakNum = Number(offPeak);
@@ -218,10 +268,11 @@ export default function PhotoCapture({
         <h2 className="wb-label">Before you upload</h2>
         <ul className="wb-privacy__list">
           <li>
-            The photo is sent to a third-party AI provider to be read. That is the only way this
-            works, and if you would rather not, the form takes the same figures typed in.
+            The file is sent to a third-party AI provider to be read, whether it is a photo or a
+            PDF. That is the only way this works, and if you would rather not, the form takes the
+            same figures typed in.
           </li>
-          <li>The image is never stored. Not on disk, not in a log, not in a database.</li>
+          <li>It is never stored. Not on disk, not in a log, not in a database.</li>
           <li>
             It is sent once, to be read. It is not kept and not sent again when you ask a question
             afterwards.
@@ -245,22 +296,37 @@ export default function PhotoCapture({
       {!reading && (
         <section className="wb-card">
           <label className="wb-label" htmlFor="wb-photo-input">
-            Photograph of your bill
+            Your bill, as a PDF or a photo
           </label>
+          {/* No `capture` attribute.
+              It used to say capture="environment", which opens the camera
+              directly on most phones and never shows the file picker - so the
+              PDF the DISCO emailed was unreachable on the device most people
+              read their email on. Dropping it gives the normal picker, which
+              still offers the camera. */}
           <input
             id="wb-photo-input"
             className="wb-input"
             type="file"
-            accept="image/*"
-            capture="environment"
+            accept="application/pdf,.pdf,image/*"
             disabled={busy}
             onChange={(e) => onPick(e.target.files?.[0])}
           />
           <p className="wb-hint">
-            Get the whole page in frame, including the twelve-month history table at the bottom.
-            That table is what tells us your tariff status without you having to guess it.
+            If your DISCO emails you a PDF, send that one. It reads more accurately than a
+            photograph, because the figures are text rather than a picture of text.
           </p>
-          {size !== null && <p className="wb-hint">Sent: {kb(size)} after compression.</p>}
+          <p className="wb-hint">
+            Photographing it instead? Get the whole page in frame, including the twelve-month
+            history table at the bottom. That table is what tells us your tariff status without you
+            having to guess it.
+          </p>
+          {size !== null && (
+            <p className="wb-hint">
+              Sent: {kb(size)}
+              {kind === 'photo' ? ' after compression.' : '. PDFs are sent as they are.'}
+            </p>
+          )}
           {busy && <p className="wb-hint">Reading it…</p>}
           {error && <p className="wb-error">{error}</p>}
           {onCancel && (
@@ -275,7 +341,8 @@ export default function PhotoCapture({
         <section className="wb-card">
           <h2 className="wb-label">Check these before we work anything out</h2>
           <p className="wb-hint">
-            Read straight off the photo. Anything wrong here makes every figure afterwards wrong, so
+            Read straight off the {kind === 'pdf' ? 'PDF' : 'photo'}. Anything wrong here makes every
+            figure afterwards wrong, so
             it is worth ten seconds.
           </p>
 
@@ -492,7 +559,8 @@ export default function PhotoCapture({
           )}
 
           <p className="wb-hint">
-            The photo has already been discarded. Only the fields above were kept, and only in your
+            The {kind === 'pdf' ? 'PDF' : 'photo'} has already been discarded. Only the fields above
+            were kept, and only in your
             browser. They stay in this tab until you close it, and are sent to the AI provider when
             you ask a question about your bill.
           </p>

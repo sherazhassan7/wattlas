@@ -15,7 +15,7 @@ import type {
   CompletionRequest,
   CompletionResult,
 } from '../provider';
-import { ProviderError } from '../provider';
+import { PDF_MEDIA_TYPE, ProviderError } from '../provider';
 
 const MAX_TOKENS = 1024;
 
@@ -38,8 +38,12 @@ function toWireMessages(req: CompletionRequest): WireMessage[] {
     } else out.push({ role: 'user', content: m.content });
   }
 
-  if (req.images?.length) {
-    const parts: unknown[] = req.images.map((img) => ({
+  /* Pictures only. A PDF wrapped in an `image_url` is not a document, it is a
+     data URL this endpoint cannot decode, so it is dropped here and the route
+     never offers the upload in the first place - see `supportsPdf` below. */
+  const pictures = (req.attachments ?? []).filter((a) => a.mediaType !== PDF_MEDIA_TYPE);
+  if (pictures.length) {
+    const parts: unknown[] = pictures.map((img) => ({
       type: 'image_url',
       image_url: { url: `data:${img.mediaType};base64,${img.base64}` },
     }));
@@ -64,6 +68,10 @@ export function openAiCompatibleProvider(): ChatProvider {
   return {
     name: `openai-compatible:${model}`,
     supportsVision: process.env.CHAT_VISION !== 'off',
+    /* Chat Completions has no document block. Anything that can read a PDF
+       behind this shim would need its own handling, so this stays false and
+       the upload control does not offer PDFs when it is the active provider. */
+    supportsPdf: false,
 
     async complete(req: CompletionRequest): Promise<CompletionResult> {
       const apiKey = process.env.CHAT_API_KEY?.trim();

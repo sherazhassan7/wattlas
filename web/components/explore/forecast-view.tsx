@@ -2,6 +2,8 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
+
+import { addDisputedDepiction } from "./disputed-layer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Pause, Play, X } from "lucide-react";
 import { useIsNarrow } from "./use-narrow";
@@ -335,15 +337,6 @@ function DaySimPanel() {
           .catch(() => null),
       ]);
       map.addSource("districts", { type: "geojson", data: geo });
-      if (kashmir) {
-        map.addSource("kashmir-ext", { type: "geojson", data: kashmir });
-        map.addLayer({
-          id: "kashmir-ext",
-          type: "fill",
-          source: "kashmir-ext",
-          paint: { "fill-color": SHORT_RAMP[0], "fill-opacity": 0.75 },
-        });
-      }
       map.addSource("provinces", { type: "geojson", data: provinces });
       map.addSource("pk-mask", { type: "geojson", data: mask });
       map.addLayer({
@@ -361,6 +354,12 @@ function DaySimPanel() {
         type: "fill",
         source: "pk-mask",
         paint: { "fill-color": "#E8E7E3", "fill-opacity": 0.55 },
+      });
+      /* Above the mask, so Ladakh is not dimmed by a hole cut only for
+         Pakistan. See disputed-layer.ts. */
+      addDisputedDepiction(map, kashmir, {
+        fillColor: SHORT_RAMP[0],
+        fillOpacity: 0.75,
       });
       map.addLayer({
         id: "district-bounds",
