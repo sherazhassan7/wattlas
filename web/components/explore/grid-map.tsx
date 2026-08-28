@@ -2,8 +2,6 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
-
-import { addDisputedDepiction } from "./disputed-layer";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, AlertTriangle } from "lucide-react";
 
@@ -378,7 +376,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       setTimeout(() => map.resize(), 300);
       console.info("[wattlas map] style loaded");
       const [data, ntdcLines, ntdcSubs, corridorLines, provinces,
-             demandStations, corridorN1, disputed] =
+             demandStations, corridorN1] =
         await Promise.all([
           fetch("/data/grid.json").then((r) => r.json()),
           fetch("/data/ntdc_lines.geojson").then((r) => r.json()),
@@ -387,8 +385,6 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           fetch("/data/provinces.geojson").then((r) => r.json()),
           fetch("/data/stations.geojson").then((r) => r.json()),
           fetch("/data/corridor_n1.json").then((r) => r.json())
-            .catch(() => null),
-          fetch("/data/kashmir_region.geojson").then((r) => r.json())
             .catch(() => null),
         ]);
       n1Ref.current = corridorN1;
@@ -433,17 +429,6 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "line-opacity": 0.35,
           "line-width": 1,
         },
-      });
-
-      /* Ladakh. This map had no depiction of it, so the region took whatever the
-         basemap tiles assert. Drawn here as part of the country, above the
-         province fill and beneath every network layer, carrying no data at all.
-         Everything west of it - Azad Kashmir, Gilgit-Baltistan, the Valley,
-         Jammu - is already in provinces.geojson and keeps its own colour.
-         See disputed-layer.ts. */
-      addDisputedDepiction(map, disputed, {
-        fillColor: "#D8D5CE",
-        fillOpacity: 0.55,
       });
 
       // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
