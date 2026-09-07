@@ -612,8 +612,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         const unit = c.kind === "hvdc" ? "MW" : "MVA";
         return (
           `${head}<br/>` +
-          `required ${Math.round(c.required_mw).toLocaleString()} MW / ` +
-          `capacity ${Math.round(c.capacity).toLocaleString()} ${unit}` +
+          `required ${Math.round(c.required_mw).toLocaleString("en-PK")} MW / ` +
+          `capacity ${Math.round(c.capacity).toLocaleString("en-PK")} ${unit}` +
           `<br/><strong>${pct}% utilised</strong>`
         );
       };
@@ -703,7 +703,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
             .setHTML(
               `<strong>${p.name}</strong>` +
                 (p.kv ? ` · ${p.kv} kV` : "") +
-                `<br/>${p.disco} · ${Number(p.mw).toLocaleString()} MW peak` +
+                `<br/>${p.disco} · ${Number(p.mw).toLocaleString("en-PK")} MW peak` +
                 (modelled ? " <em>(modelled)</em>" : "") +
                 (p.coord_tier !== "kmz_measured"
                   ? "<br/><em>approximate location</em>"
@@ -816,7 +816,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           .setLngLat(e.lngLat)
           .setHTML(
             `<strong>${z.zone}</strong> · ` +
-            `${d >= 0 ? "+" : "−"}${Math.abs(d).toLocaleString()} MW` +
+            `${d >= 0 ? "+" : "−"}${Math.abs(d).toLocaleString("en-PK")} MW` +
             `${d < -1 ? " deficit" : ""} <em>· click for detail</em>`
           )
           .addTo(map);

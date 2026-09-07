@@ -4,11 +4,29 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
 /**
- * "Built for {word}" where the audience word cycles every couple of seconds.
- * The words stack in one grid cell so the swap crossfades/slides without the
- * line collapsing. Reduced motion shows a plain joined list instead.
+ * The audience word, cycling. The words stack in one grid cell so the swap
+ * crossfades without the line collapsing; reduced motion shows a plain joined
+ * list instead.
+ *
+ * `before` and `after` rather than a hardcoded "Built for": the sentence
+ * inverts in Urdu, where the audience word leads and the verb phrase trails
+ * ("محققین کے لیے بنایا گیا"). A fixed prefix would have forced the Urdu into
+ * English word order, which is the exact failure mode this translation was
+ * meant to avoid.
  */
-export function AudienceRotator({ items }: { items: string[] }) {
+export function AudienceRotator({
+  items,
+  before,
+  after,
+  and,
+  note,
+}: {
+  items: string[];
+  before: string;
+  after: string;
+  and: string;
+  note: string;
+}) {
   const reduce = useReducedMotion();
   const [i, setI] = useState(0);
 
@@ -21,16 +39,16 @@ export function AudienceRotator({ items }: { items: string[] }) {
   if (reduce) {
     const list =
       items.length > 1
-        ? items.slice(0, -1).join(", ") + " and " + items[items.length - 1]
+        ? `${items.slice(0, -1).join(", ")} ${and} ${items[items.length - 1]}`
         : items[0];
     return (
       <div className="text-center">
         <p className="font-display text-3xl font-semibold text-fg sm:text-4xl lg:text-5xl">
-          Built for {list.toLowerCase()}
+          {before}
+          {list.toLowerCase()}
+          {after}
         </p>
-        <p className="mt-3 text-base text-muted">
-          …and anyone trying to make sense of the grid.
-        </p>
+        <p className="mt-3 text-base text-muted">{note}</p>
       </div>
     );
   }
@@ -38,10 +56,10 @@ export function AudienceRotator({ items }: { items: string[] }) {
   return (
     <div className="text-center">
       <p className="font-display text-3xl font-semibold text-fg sm:text-4xl lg:text-5xl">
-        Built for{" "}
+        {before}
         <span className="inline-grid align-baseline">
           {/* Invisible sizers reserve the widest word's width so the centred
-              line never reflows — "Built for" stays put as the word changes. */}
+              line never reflows — the fixed half stays put as the word changes. */}
           {items.map((it) => (
             <span
               key={it}
@@ -64,10 +82,9 @@ export function AudienceRotator({ items }: { items: string[] }) {
             </motion.span>
           </AnimatePresence>
         </span>
+        {after}
       </p>
-      <p className="mt-3 text-base text-muted">
-        …and anyone trying to make sense of the grid.
-      </p>
+      <p className="mt-3 text-base text-muted">{note}</p>
     </div>
   );
 }

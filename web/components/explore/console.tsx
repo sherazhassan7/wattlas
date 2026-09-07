@@ -318,7 +318,7 @@ export function ExploreConsole() {
         <span className="flex-1 peer-checked:text-fg">{l.label}</span>
       </label>
       <InfoTip text={l.tip} />
-      <span className="text-[11px] tabular-nums text-faint">{l.count.toLocaleString()}</span>
+      <span className="text-[11px] tabular-nums text-faint">{l.count.toLocaleString("en-PK")}</span>
     </li>
   );
 
@@ -821,7 +821,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   <Row k="Runs on" v={selected.fuel} className="capitalize" />
                   <Row
                     k="Max output"
-                    v={selected.capacity_mw == null ? "unknown" : `${selected.capacity_mw.toLocaleString()} MW`}
+                    v={selected.capacity_mw == null ? "unknown" : `${selected.capacity_mw.toLocaleString("en-PK")} MW`}
                     num
                   />
                   <Row k="Location" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
@@ -849,7 +849,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   {selected.rateTotalMva != null && (
                     <Row
                       k="Carrying capacity"
-                      v={`${selected.rateTotalMva.toLocaleString()} MVA${
+                      v={`${selected.rateTotalMva.toLocaleString("en-PK")} MVA${
                         selected.circuits
                           ? ` (${selected.circuitsInService ?? selected.circuits}/${selected.circuits} circuits in use)`
                           : ""
@@ -895,21 +895,21 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   {selected.availMw != null && (
                     <Row
                       k="Power available"
-                      v={`${Math.round(selected.availMw).toLocaleString()} MW`}
+                      v={`${Math.round(selected.availMw).toLocaleString("en-PK")} MW`}
                       num
                     />
                   )}
                   {selected.demandMw != null && (
                     <Row
                       k="Demand"
-                      v={`${Math.round(selected.demandMw).toLocaleString()} MW`}
+                      v={`${Math.round(selected.demandMw).toLocaleString("en-PK")} MW`}
                       num
                     />
                   )}
                   {selected.balanceMw != null && (
                     <Row
                       k="Local surplus / shortfall"
-                      v={`${Math.round(selected.balanceMw).toLocaleString()} MW`}
+                      v={`${Math.round(selected.balanceMw).toLocaleString("en-PK")} MW`}
                       num
                     />
                   )}
@@ -918,7 +918,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                       k="Imported / exported"
                       v={`${selected.transferMw >= 0 ? "+" : ""}${Math.round(
                         selected.transferMw
-                      ).toLocaleString()} MW ${
+                      ).toLocaleString("en-PK")} MW ${
                         selected.transferMw >= 0 ? "imported" : "exported"
                       }`}
                       num
@@ -927,7 +927,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   {selected.deliveredMw != null && (
                     <Row
                       k="Final balance"
-                      v={`${Math.round(selected.deliveredMw).toLocaleString()} MW`}
+                      v={`${Math.round(selected.deliveredMw).toLocaleString("en-PK")} MW`}
                       num
                     />
                   )}
@@ -963,14 +963,14 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   {selected.requiredMw != null && (
                     <Row
                       k="Power that needs to move"
-                      v={`${Math.round(selected.requiredMw).toLocaleString()} MW`}
+                      v={`${Math.round(selected.requiredMw).toLocaleString("en-PK")} MW`}
                       num
                     />
                   )}
                   {selected.capacityMva != null && (
                     <Row
                       k="Line capacity"
-                      v={`${Math.round(selected.capacityMva).toLocaleString()} ${
+                      v={`${Math.round(selected.capacityMva).toLocaleString("en-PK")} ${
                         selected.hvdc ? "MW" : "MVA"
                       }`}
                       num
@@ -1008,7 +1008,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                       {selected.n1BaseFlowMw != null && (
                         <Row
                           k="Flow before loss"
-                          v={`${Math.round(selected.n1BaseFlowMw).toLocaleString()} MW`}
+                          v={`${Math.round(selected.n1BaseFlowMw).toLocaleString("en-PK")} MW`}
                           num
                         />
                       )}
@@ -1016,13 +1016,13 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                         selected.n1StrandedTotalMw != null && (
                           <Row
                             k="Demand stranded"
-                            v={`${Math.round(selected.n1StrandedTotalMw).toLocaleString()} MW${
+                            v={`${Math.round(selected.n1StrandedTotalMw).toLocaleString("en-PK")} MW${
                               selected.n1StrandedByZone
                                 ? " (" +
                                   Object.entries(selected.n1StrandedByZone)
                                     .map(
                                       ([z, v]) =>
-                                        `${z} ${Math.round(v).toLocaleString()}`
+                                        `${z} ${Math.round(v).toLocaleString("en-PK")}`
                                     )
                                     .join(", ") +
                                   ")"
@@ -1072,10 +1072,10 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   {selected.transformerMva != null && (
                     <Row
                       k="Transformer capacity"
-                      v={`${selected.transformerMva.toLocaleString()} MVA in use${
+                      v={`${selected.transformerMva.toLocaleString("en-PK")} MVA in use${
                         selected.transformerMvaInstalled &&
                         selected.transformerMvaInstalled !== selected.transformerMva
-                          ? ` (${selected.transformerMvaInstalled.toLocaleString()} installed)`
+                          ? ` (${selected.transformerMvaInstalled.toLocaleString("en-PK")} installed)`
                           : ""
                       }`}
                       num
@@ -1084,9 +1084,9 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                   {selected.genMwInstalled != null && (
                     <Row
                       k="On-site generation"
-                      v={`${(selected.genMw ?? 0).toLocaleString()} MW in use${
+                      v={`${(selected.genMw ?? 0).toLocaleString("en-PK")} MW in use${
                         selected.genMwInstalled !== selected.genMw
-                          ? ` (${selected.genMwInstalled.toLocaleString()} installed)`
+                          ? ` (${selected.genMwInstalled.toLocaleString("en-PK")} installed)`
                           : ""
                       }`}
                       num

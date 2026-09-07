@@ -1,5 +1,10 @@
 "use client";
 
+import type { Facts } from "@/lib/i18n/dictionaries/en/facts";
+import Ltr from "@/components/i18n/ltr";
+
+type UiStrings = Facts["ui"];
+
 import {
   useCallback,
   useEffect,
@@ -93,11 +98,41 @@ function CountUp({
   }, [seen, to, reduce]);
   return (
     <span ref={ref} className={className}>
-      {v.toLocaleString(undefined, {
+      {v.toLocaleString("en-PK", {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
       })}
     </span>
+  );
+}
+
+/**
+ * A figure and its unit, ordered the way the unit's own script wants.
+ *
+ * "17.5 GW" is a single Latin/numeric run, and the bidi algorithm sets those
+ * left-to-right even inside Urdu prose — so it is isolated, or the flex row
+ * reverses it into "GW 17.5". But "220 % ایک سال میں" is a figure followed by
+ * an Urdu phrase, and that reads right-to-left like any other Urdu: isolating
+ * it would push the Urdu words to the wrong side of the number. So the unit
+ * decides, rather than a blanket rule that is right half the time.
+ */
+const hasArabicScript = (s: string) => /[\u0600-\u06FF\u0750-\u077F]/.test(s);
+
+function Quantity({
+  unit,
+  gap,
+  children,
+}: {
+  unit: string;
+  gap: string;
+  children: ReactNode;
+}) {
+  return hasArabicScript(unit) ? (
+    <div className={`flex items-baseline ${gap}`}>{children}</div>
+  ) : (
+    <div className="flex items-baseline">
+      <Ltr className={`inline-flex items-baseline ${gap}`}>{children}</Ltr>
+    </div>
   );
 }
 
@@ -158,6 +193,7 @@ const TOTAL = 6;
    is the same as before: lose two points per percent of the range you miss. */
 
 function GuessLine({
+  ui,
   question,
   min,
   max,
@@ -170,8 +206,9 @@ function GuessLine({
   icon: Icon,
   onScore,
   id,
-  format = (v: number) => v.toLocaleString(),
+  format = (v: number) => v.toLocaleString("en-PK"),
 }: {
+  ui: UiStrings;
   question: string;
   min: number;
   max: number;
@@ -202,12 +239,24 @@ function GuessLine({
     [min, max, step]
   );
 
+  /**
+   * Where along the track a pointer is, as 0..1.
+   *
+   * The direction check is not defensive: a hand-rolled slider measured from
+   * the physical left edge does not merely look wrong under RTL, it inverts.
+   * The visual minimum moves to the right while the maths keeps anchoring it
+   * left, so the thumb travels the opposite way to the finger and the whole
+   * control feels broken. Read the computed direction rather than the locale,
+   * so this holds wherever the component is dropped.
+   */
   const valueFromClientX = useCallback(
     (clientX: number) => {
       const el = trackRef.current;
       if (!el) return (min + max) / 2;
       const rect = el.getBoundingClientRect();
-      const t = (clientX - rect.left) / rect.width;
+      const rtl = getComputedStyle(el).direction === "rtl";
+      const raw = (clientX - rect.left) / rect.width;
+      const t = rtl ? 1 - raw : raw;
       return clampSnap(min + t * (max - min));
     },
     [clampSnap, min, max]
@@ -229,12 +278,20 @@ function GuessLine({
     if (revealed) return;
     const big = Math.max(step, (max - min) / 10);
     let next = guess;
+    /* Left and right swap meaning under RTL, the same way the drag does. Up and
+       down do not: vertical keys are unaffected by writing direction. */
+    const rtl =
+      typeof window !== "undefined" &&
+      trackRef.current !== null &&
+      getComputedStyle(trackRef.current).direction === "rtl";
+    const dec = rtl ? "ArrowRight" : "ArrowLeft";
+    const inc = rtl ? "ArrowLeft" : "ArrowRight";
     switch (e.key) {
-      case "ArrowLeft":
+      case dec:
       case "ArrowDown":
         next = guess - step;
         break;
-      case "ArrowRight":
+      case inc:
       case "ArrowUp":
         next = guess + step;
         break;
@@ -277,9 +334,7 @@ function GuessLine({
           <Icon className={`h-5 w-5 ${A.text}`} strokeWidth={1.75} />
           <p
             className={`text-xs font-bold uppercase tracking-[0.18em] ${A.text}`}
-          >
-            Your guess
-          </p>
+          >{ui.yourGuess}</p>
         </div>
         <h3 className="mt-3 max-w-[30ch] font-display text-2xl font-bold leading-snug text-fg sm:text-3xl">
           {question}
@@ -287,26 +342,26 @@ function GuessLine({
 
         <div className="mt-6 max-w-[760px]">
           {/* value readout */}
-          <div className="flex items-baseline gap-2">
-            {!revealed ? (
-              <span className="font-display text-5xl font-extrabold tabular-nums text-fg">
-                {format(guess)}
+          <Quantity unit={unit} gap="gap-2">
+              {!revealed ? (
+                <span className="font-display text-5xl font-extrabold tabular-nums text-fg">
+                  {format(guess)}
+                </span>
+              ) : (
+                <CountUp
+                  to={answer}
+                  decimals={Number.isInteger(answer) ? 0 : 1}
+                  className={`font-display text-6xl font-extrabold tabular-nums ${A.text}`}
+                />
+              )}
+              <span
+                className={`text-base font-semibold ${
+                  revealed ? A.text : "text-muted"
+                }`}
+              >
+                {unit}
               </span>
-            ) : (
-              <CountUp
-                to={answer}
-                decimals={Number.isInteger(answer) ? 0 : 1}
-                className={`font-display text-6xl font-extrabold tabular-nums ${A.text}`}
-              />
-            )}
-            <span
-              className={`text-base font-semibold ${
-                revealed ? A.text : "text-muted"
-              }`}
-            >
-              {unit}
-            </span>
-          </div>
+          </Quantity>
 
           {/* number line */}
           <div
@@ -321,7 +376,7 @@ function GuessLine({
             <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-line/50" />
             {!revealed && (
               <div
-                className={`absolute left-0 top-1/2 h-2 -translate-y-1/2 rounded-full ${A.bar}`}
+                className={`absolute start-0 top-1/2 h-2 -translate-y-1/2 rounded-full ${A.bar}`}
                 style={{ width: `${pct(guess)}%` }}
               />
             )}
@@ -329,7 +384,7 @@ function GuessLine({
               <div
                 className="absolute top-1/2 h-2 -translate-y-1/2 rounded-full bg-fg/25"
                 style={{
-                  left: `${Math.min(pct(guess), pct(answer))}%`,
+                  insetInlineStart: `${Math.min(pct(guess), pct(answer))}%`,
                   width: `${Math.abs(pct(answer) - pct(guess))}%`,
                 }}
               />
@@ -349,16 +404,16 @@ function GuessLine({
                 e.stopPropagation();
                 setDragging(true);
               }}
-              className={`absolute top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-base shadow-md transition-transform ${
+              className={`absolute top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-base shadow-md transition-transform rtl:translate-x-1/2 ${
                 revealed ? "bg-fg/40" : `${A.bar} cursor-grab focus-visible:ring-2`
               } ${dragging ? "scale-110 cursor-grabbing" : ""}`}
-              style={{ left: `${pct(guess)}%` }}
+              style={{ insetInlineStart: `${pct(guess)}%` }}
             />
             {/* truth knob */}
             {revealed && (
               <div
-                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
-                style={{ left: `${pct(answer)}%` }}
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rtl:translate-x-1/2"
+                style={{ insetInlineStart: `${pct(answer)}%` }}
               >
                 {burst && (
                   <span
@@ -383,14 +438,12 @@ function GuessLine({
           <button
             onClick={lockIn}
             className={`mt-6 rounded-full px-6 py-2.5 text-sm font-bold text-white ${A.bar} transition-transform hover:scale-[1.03]`}
-          >
-            Lock it in
-          </button>
+          >{ui.lockIn}</button>
         ) : (
           <div className="mt-5 max-w-[54ch]">
             <p className="text-sm font-semibold tabular-nums text-fg">
-              You guessed {format(guess)}.{" "}
-              {off < step ? "Exactly right!" : `You were ${acc}% close.`}
+              {ui.youGuessed.replace("{v}", format(guess))}{" "}
+              {off < step ? ui.exact : ui.close.replace("{acc}", String(acc))}
             </p>
             <p className="mt-2 text-lg leading-relaxed text-muted">{reveal}</p>
             <Source>{source}</Source>
@@ -404,6 +457,7 @@ function GuessLine({
 /* ── the multiple-choice guess ───────────────────────────────────────── */
 
 function GuessChoice({
+  ui,
   question,
   options,
   answerIdx,
@@ -414,6 +468,7 @@ function GuessChoice({
   onScore,
   id,
 }: {
+  ui: UiStrings;
   question: string;
   options: string[];
   answerIdx: number;
@@ -434,7 +489,7 @@ function GuessChoice({
           <p
             className={`text-xs font-bold uppercase tracking-[0.18em] ${A.text}`}
           >
-            Your guess
+            {ui.yourGuess}
           </p>
         </div>
         <h3 className="mt-3 max-w-[30ch] font-display text-2xl font-bold leading-snug text-fg sm:text-3xl">
@@ -471,7 +526,7 @@ function GuessChoice({
         {picked !== null && (
           <div className="mt-5 max-w-[54ch]">
             <p className="text-sm font-semibold text-fg">
-              {picked === answerIdx ? "Correct! " : "Not quite. "}
+              {picked === answerIdx ? ui.correct : ui.notQuite}
             </p>
             <p className="mt-2 text-lg leading-relaxed text-muted">{reveal}</p>
             <Source>{source}</Source>
@@ -513,21 +568,23 @@ function Fact({
       >
         <div>
           <Icon className={`h-9 w-9 ${A.text}`} strokeWidth={1.5} />
-          <div className="mt-3 flex items-baseline gap-1.5">
-            {format ? (
-              <span
-                className={`font-display text-5xl font-extrabold tabular-nums sm:text-6xl ${A.text}`}
-              >
-                {format(value)}
-              </span>
-            ) : (
-              <CountUp
-                to={value}
-                decimals={decimals}
-                className={`font-display text-5xl font-extrabold tabular-nums sm:text-6xl ${A.text}`}
-              />
-            )}
-            <span className={`text-base font-bold ${A.softText}`}>{unit}</span>
+          <div className="mt-3">
+            <Quantity unit={unit} gap="gap-1.5">
+              {format ? (
+                <span
+                  className={`font-display text-5xl font-extrabold tabular-nums sm:text-6xl ${A.text}`}
+                >
+                  {format(value)}
+                </span>
+              ) : (
+                <CountUp
+                  to={value}
+                  decimals={decimals}
+                  className={`font-display text-5xl font-extrabold tabular-nums sm:text-6xl ${A.text}`}
+                />
+              )}
+              <span className={`text-base font-bold ${A.softText}`}>{unit}</span>
+            </Quantity>
           </div>
         </div>
         <div className="max-w-[52ch]">
@@ -606,7 +663,7 @@ function Compare({
 
 /* ── the day/night chart, drawn straight on the page (no box) ────────── */
 
-function DayNight() {
+function DayNight({ ui }: { ui: UiStrings }) {
   const reduce = usePrefersReducedMotion();
   const [ref, seen] = useInView<SVGSVGElement>(0.4);
   const [f, setF] = useState(0);
@@ -647,13 +704,9 @@ function DayNight() {
       <div className={ROW}>
         <div className="flex items-center gap-2">
           <Moon className="h-5 w-5 text-amber" strokeWidth={1.75} />
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber">
-            The big picture
-          </p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber">{ui.bigPicture}</p>
         </div>
-        <h3 className="mt-3 font-display text-2xl font-bold leading-snug text-fg sm:text-3xl">
-          People use the most power at night
-        </h3>
+        <h3 className="mt-3 font-display text-2xl font-bold leading-snug text-fg sm:text-3xl">{ui.nightHead}</h3>
 
         <svg
           ref={ref}
@@ -705,7 +758,7 @@ function DayNight() {
             fill="currentColor"
             className="text-faint fill-current"
           >
-            noon
+            {ui.noon}
           </text>
           <text
             x={W - 24}
@@ -733,11 +786,9 @@ function DayNight() {
         </svg>
 
         <p className="mt-5 max-w-[54ch] text-lg leading-relaxed text-muted">
-          This is Pakistan&apos;s busiest power day, 20 June 2025. The peak
-          hits at 11 at night, long after the sun and all the solar panels
-          have gone quiet.
+          {ui.dayNight}
         </p>
-        <Source>Measured: NPCC hourly data, 2024-25 peak day.</Source>
+        <Source>{ui.nightSource}</Source>
       </div>
     </Rise>
   );
@@ -751,10 +802,12 @@ function Level({
   sub,
   accent,
   icon: Icon,
+  ui,
 }: {
   n: string;
   title: string;
   sub: string;
+  ui: UiStrings;
   accent: AccentKey;
   icon: LucideIcon;
 }) {
@@ -765,7 +818,7 @@ function Level({
         <Icon className={`h-14 w-14 shrink-0 opacity-80 sm:h-16 sm:w-16 ${A.text}`} strokeWidth={1.25} />
         <div>
           <p className={`text-sm font-bold uppercase tracking-[0.2em] ${A.text}`}>
-            Level {n}
+            {ui.level} {n}
           </p>
           <h2 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-fg sm:text-4xl">
             {title}
@@ -780,9 +833,11 @@ function Level({
 /* ── scoreboard (hero + pinned HUD share it) ─────────────────────────── */
 
 function Scoreboard({
+  ui,
   scores,
   tone,
 }: {
+  ui: UiStrings;
   scores: Record<string, number>;
   tone: "dark" | "light";
 }) {
@@ -813,7 +868,7 @@ function Scoreboard({
         {answered}/{TOTAL}
       </span>
       <span className={`text-xs tabular-nums ${soft}`}>
-        {answered > 0 ? `${avg}% close` : "not started"}
+        {answered > 0 ? ui.closePct.replace("{pct}", String(avg)) : ui.notStarted}
       </span>
     </div>
   );
@@ -867,14 +922,16 @@ function HeroArt() {
 
 /* ── the page ────────────────────────────────────────────────────────── */
 
-const VERDICTS: [number, string][] = [
-  [85, "Amazing. You really know the grid."],
-  [60, "Great job. You know your stuff."],
-  [40, "Not bad. The grid is tricky."],
-  [0, "The grid is full of surprises. Try again."],
+/* A function of the dictionary, not a module constant: `t` arrives as a prop
+   and is not in scope at module level. */
+const verdicts = (ui: UiStrings): [number, string][] => [
+  [85, ui.verdict1],
+  [60, ui.verdict2],
+  [40, ui.verdict3],
+  [0, ui.verdict4],
 ];
 
-export function FactsView() {
+export function FactsView({ t }: { t: Facts }) {
   const [scores, setScores] = useState<Record<string, number>>({});
   const onScore: ScoreFn = (key, acc) =>
     setScores((s) => (key in s ? s : { ...s, [key]: acc }));
@@ -898,18 +955,17 @@ export function FactsView() {
         <div className="mx-auto flex max-w-[1200px] flex-col items-start gap-10 px-6 py-16 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:py-20">
           <div>
             <span className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
-              Fun facts · a guessing game
+              {t.ui.heroEyebrow}
             </span>
             <h1 className="mt-3 max-w-[16ch] font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
-              How well do you know Pakistan&apos;s grid?
+              {t.ui.heroTitle}
             </h1>
             <p className="mt-4 max-w-[46ch] text-lg leading-relaxed text-white/75">
-              Guess six numbers about the country&apos;s electricity. Drag the
-              slider, lock in your answer, and see how close you get.
-              Everything here is real.
+              {t.ui.heroLede}
+              {t.ui.heroNote}
             </p>
             <div className="mt-6 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2.5 backdrop-blur-sm">
-              <Scoreboard scores={scores} tone="dark" />
+              <Scoreboard ui={t.ui} scores={scores} tone="dark" />
             </div>
           </div>
           <div className="shrink-0">
@@ -922,7 +978,7 @@ export function FactsView() {
       <div className="sticky top-[68px] z-30 pt-3 sm:top-[76px]">
         <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
           <div className="inline-flex items-center rounded-full border border-line bg-panel/85 px-4 py-2 shadow-panel backdrop-blur-md">
-            <Scoreboard scores={scores} tone="light" />
+            <Scoreboard ui={t.ui} scores={scores} tone="light" />
           </div>
         </div>
       </div>
@@ -931,246 +987,258 @@ export function FactsView() {
       <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
         {/* LEVEL I */}
         <Level
+          ui={t.ui}
           n="I"
-          title="The Sun"
-          sub="Solar power is booming in Pakistan."
+          title={t.lvlSun.title}
+          sub={t.lvlSun.sub}
           accent="gold"
           icon={Sun}
         />
         <div className="mt-6">
           <GuessLine
+            ui={t.ui}
             id="imports"
             accent="gold"
             icon={Sun}
             onScore={onScore}
-            question="How much solar power did Pakistan buy in 2024?"
+            question={t.imports.question}
             min={0}
             max={25}
             step={0.5}
             unit="GW"
             answer={17}
             format={(v) => v.toFixed(1).replace(/\.0$/, "")}
-            reveal="That's twice as much as the year before. Only two countries bought more."
-            source="Source: Ember, 2024 solar imports."
+            reveal={t.imports.reveal}
+            source={t.imports.source}
           />
           <Fact
             accent="gold"
             icon={Home}
             value={38}
             unit="GW"
-            headline="Rooftop solar is almost as big as all the power stations"
-            line="But the grid can only see the big power stations, not the rooftops."
-            source="Estimate: about 38 GW of rooftop solar vs 41 GW of big stations."
+            headline={t.rooftop.headline}
+            line={t.rooftop.line}
+            source={t.rooftop.source}
           />
           <GuessChoice
+            ui={t.ui}
             id="battery"
             accent="gold"
             icon={Battery}
             onScore={onScore}
-            question="How many solar homes have a battery?"
-            options={["1 in 3", "1 in 10", "1 in 26", "1 in 50"]}
+            question={t.battery.question}
+            options={t.battery.options}
             answerIdx={2}
-            reveal="Most solar homes can't store power, so they go dark after sunset."
-            source="Source: solar and battery estimates."
+            reveal={t.battery.reveal}
+            source={t.battery.source}
           />
           <Fact
             accent="gold"
             icon={BatteryCharging}
             value={220}
-            unit="% in a year"
-            headline="Battery buying jumped in one year"
-            line="People are adding their own batteries to get through the evening."
-            source="Source: battery import data."
+            unit={t.batgrow.unit}
+            headline={t.batgrow.headline}
+            line={t.batgrow.line}
+            source={t.batgrow.source}
           />
           <Compare
             accent="gold"
             icon={TrendingDown}
-            headline="One region will use less power next year"
+            headline={t.region.headline}
             rows={[
-              { label: "Quetta area now", value: 1034, display: "1,034 MW" },
-              { label: "Quetta area next year", value: 660, display: "660 MW" },
+              { label: t.ui.quettaNow, value: 1034, display: "1,034 MW" },
+              { label: t.ui.quettaNext, value: 660, display: "660 MW" },
             ]}
-            line="Farmers there are switching to solar, so they need less from the grid."
-            source="Measured: NTDC demand forecast, 2026-35."
+            line={t.region.line}
+            source={t.region.source}
           />
         </div>
 
         {/* LEVEL II */}
         <Level
+          ui={t.ui}
           n="II"
-          title="The Evening"
-          sub="The grid struggles the most at night."
+          title={t.lvlEve.title}
+          sub={t.lvlEve.sub}
           accent="amber"
           icon={Moon}
         />
         <div className="mt-6">
-          <DayNight />
+          <DayNight ui={t.ui} />
           <GuessLine
+            ui={t.ui}
             id="top50"
             accent="amber"
             icon={Moon}
             onScore={onScore}
-            question="Of the year's 50 busiest hours, how many were between 7pm and 1am?"
+            question={t.top50.question}
             min={0}
             max={50}
-            unit="of 50"
+            unit={t.top50.unit}
             answer={47}
-            reveal="Almost all of them. Solar can't help after dark."
-            source="Measured: NPCC hourly data, 2024-25."
+            reveal={t.top50.reveal}
+            source={t.top50.source}
           />
           <GuessLine
+            ui={t.ui}
             id="degc"
             accent="amber"
             icon={Thermometer}
             onScore={onScore}
-            question="When it gets 1°C hotter, how much more power does the country use?"
+            question={t.degc.question}
             min={0}
             max={1000}
             step={10}
             unit="MW"
             answer={377}
-            reveal="That's a whole small power plant's worth, just from the heat."
-            source="Derived: NPCC demand vs temperature data."
+            reveal={t.degc.reveal}
+            source={t.degc.source}
           />
         </div>
 
         {/* LEVEL III */}
         <Level
+          ui={t.ui}
           n="III"
-          title="The Wires"
-          sub="The power lines have their own problems."
+          title={t.lvlWire.title}
+          sub={t.lvlWire.sub}
           accent="teal"
           icon={TowerControl}
         />
         <div className="mt-6">
           <GuessLine
+            ui={t.ui}
             id="corridors"
             accent="teal"
             icon={Zap}
             onScore={onScore}
-            question="At the evening peak, how full is the busiest power line between provinces?"
+            question={t.corr.question}
             min={0}
             max={100}
-            unit="% full"
+            unit={t.corr.unit}
             answer={24.7}
             format={(v) => v.toFixed(0)}
-            reveal="The lines are mostly empty. The real problem is making enough power, not moving it."
-            source="Model: required transfers vs measured line limits."
+            reveal={t.corr.reveal}
+            source={t.corr.source}
           />
           <Fact
             accent="teal"
             icon={Zap}
             value={35}
-            unit="% used"
-            headline="The biggest power line is barely used"
-            line="Pakistan's newest, largest line runs at about a third of what it can carry."
-            source="Source: NTDC operational reports."
+            unit={t.hvdc.unit}
+            headline={t.hvdc.headline}
+            line={t.hvdc.line}
+            source={t.hvdc.source}
           />
           <Fact
             accent="teal"
             icon={Flame}
             value={64}
             unit="%"
-            headline="Most of the biggest transformers overheated"
-            line="Two out of three of the largest transformers got overloaded last year."
-            source="Measured: NEPRA industry report, 2025."
+            headline={t.tx.headline}
+            line={t.tx.line}
+            source={t.tx.source}
           />
           <Fact
             accent="teal"
             icon={Waves}
             value={482}
             unit="MW"
-            headline="A giant dam sits in a tiny area"
-            line="Tarbela Dam can make ten times more power than its local area can use."
-            source="Model: plant-to-area match; measured area peaks."
+            headline={t.dam.headline}
+            line={t.dam.line}
+            source={t.dam.source}
           />
           <Fact
             accent="teal"
             icon={Building2}
             value={300}
-            unit="stations"
-            headline="Planning for stations that don't exist yet"
-            line="About 300 future power stations are on the plan, with no power today."
-            source="Derived: NTDC forecast, stations by 2035."
+            unit={t.plan.unit}
+            headline={t.plan.headline}
+            line={t.plan.line}
+            source={t.plan.source}
           />
         </div>
 
         {/* LEVEL IV */}
         <Level
+          ui={t.ui}
           n="IV"
-          title="The Problems"
-          sub="Where power and money go missing."
+          title={t.lvlProb.title}
+          sub={t.lvlProb.sub}
           accent="danger"
           icon={TriangleAlert}
         />
         <div className="mt-6">
           <GuessLine
+            ui={t.ui}
             id="losses"
             accent="danger"
             icon={Droplets}
             onScore={onScore}
-            question="In the Peshawar area, how much electricity is lost or never paid for?"
+            question={t.losses.question}
             min={0}
             max={50}
             unit="%"
             answer={37.2}
             format={(v) => v.toFixed(0)}
-            reveal="Next door in Islamabad, it's only about 9%. Same country, very different."
-            source="Measured: NEPRA industry report, 2025."
+            reveal={t.losses.reveal}
+            source={t.losses.source}
           />
           <Compare
             accent="danger"
             icon={TrendingDown}
-            headline="The grid sells less power than before"
+            headline={t.sales.headline}
             rows={[
-              { label: "Grid sales, 2022", value: 125, display: "125 TWh" },
-              { label: "Grid sales, 2025", value: 111, display: "111 TWh" },
+              { label: t.ui.sales22, value: 125, display: "125 TWh" },
+              { label: t.ui.sales25, value: 111, display: "111 TWh" },
             ]}
-            line="Even as the population grew. People moved to rooftop solar and generators."
-            source="Source: NEPRA sales data, 2022 to 2025."
+            line={t.sales.line}
+            source={t.sales.source}
           />
           <Fact
             accent="danger"
             icon={MapPin}
             value={7498}
             unit="MW"
-            headline="One city uses a sixth of the country's power"
-            line="Lahore alone uses about 17% of all the power, out of 160 districts."
-            source="Derived: district demand, 2024-25 peaks."
+            headline={t.lahore.headline}
+            line={t.lahore.line}
+            source={t.lahore.source}
           />
           <Compare
             accent="danger"
             icon={Clock}
-            headline="4 minutes to break, 20 hours to fix"
+            headline={t.black23.headline}
             rows={[
-              { label: "Bringing the grid back", value: 1200, display: "20+ hours" },
-              { label: "The grid going dark", value: 4, display: "~4 minutes" },
+              { label: t.ui.restore, value: 1200, display: t.ui.dispHours },
+              { label: t.ui.goingDark, value: 4, display: t.ui.dispMins },
             ]}
-            line="In the 2023 blackout, the whole country went dark in minutes and came back over a day."
-            source="Source: NEPRA report, Jan 2023 blackout."
+            line={t.black23.line}
+            source={t.black23.source}
           />
           <Fact
             accent="danger"
             icon={PowerOff}
             value={1}
-            unit="second"
-            headline="The grid can fail in one second"
-            line="In the 2021 blackout, power at Guddu dropped from full to zero in under a second."
-            source="Source: NEPRA report, Jan 2021 blackout."
+            unit={t.black21.unit}
+            headline={t.black21.headline}
+            line={t.black21.line}
+            source={t.black21.source}
           />
         </div>
 
         {/* ── result ── */}
-        <ScoreSummary scores={scores} total={TOTAL} />
+        <ScoreSummary ui={t.ui} scores={scores} total={TOTAL} />
       </div>
     </div>
   );
 }
 
 function ScoreSummary({
+  ui,
   scores,
   total,
 }: {
+  ui: UiStrings;
   scores: Record<string, number>;
   total: number;
 }) {
@@ -1181,19 +1249,20 @@ function ScoreSummary({
       ? Math.round(Object.values(scores).reduce((a, b) => a + b, 0) / answered)
       : 0;
   const verdict =
-    VERDICTS.find(([threshold]) => avg >= threshold)?.[1] ?? VERDICTS[3][1];
+    verdicts(ui).find(([threshold]) => avg >= threshold)?.[1] ?? verdicts(ui)[3][1];
 
-  const share = `I guessed Pakistan's grid numbers and got within ${avg}% on average (${answered}/${total}) on Wattlas.`;
+  const share = ui.share
+    .replace("{avg}", String(avg))
+    .replace("{answered}", String(answered))
+    .replace("{total}", String(total));
 
   return (
     <Rise>
       <div className="mt-20 border-t border-line/60 pt-12">
-        <p className={`text-sm font-bold uppercase tracking-[0.2em] text-amber`}>
-          Your result
-        </p>
+        <p className={`text-sm font-bold uppercase tracking-[0.2em] text-amber`}>{ui.yourResult}</p>
         {answered === 0 ? (
           <p className="mt-3 max-w-[40ch] font-display text-2xl font-bold text-fg">
-            You haven&apos;t made a guess yet. Scroll up and try one.
+            {ui.noGuess}
           </p>
         ) : (
           <>
@@ -1204,7 +1273,9 @@ function ScoreSummary({
               />
               <span className="text-2xl font-bold text-amber">%</span>
               <span className="text-base tabular-nums text-muted">
-                close, on average · {answered} of {total} guessed
+                {ui.avgLine
+                  .replace("{answered}", String(answered))
+                  .replace("{total}", String(total))}
               </span>
             </div>
             <p className="mt-3 font-display text-xl font-bold text-fg">
@@ -1221,19 +1292,17 @@ function ScoreSummary({
             >
               {copied ? (
                 <>
-                  <Check className="h-4 w-4" /> Copied
+                  <Check className="h-4 w-4" /> {ui.copied}
                 </>
               ) : (
                 <>
-                  <Copy className="h-4 w-4" /> Copy your result
-                </>
+                  <Copy className="h-4 w-4" />{ui.copyResult}</>
               )}
             </button>
           </>
         )}
         <p className="mt-8 max-w-[60ch] text-xs leading-relaxed text-faint">
-          All numbers come from Pakistan&apos;s grid data and official reports
-          (NPCC, NEPRA and NTDC).
+          {ui.allNumbers}
         </p>
       </div>
     </Rise>

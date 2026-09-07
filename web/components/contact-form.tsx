@@ -2,8 +2,9 @@
 
 import { useForm, ValidationError } from "@formspree/react";
 import { Send, CheckCircle2 } from "lucide-react";
+import type { Contact } from "@/lib/i18n/dictionaries/en/contact";
 
-export function ContactForm() {
+export function ContactForm({ t }: { t: Contact["form"] }) {
   const [state, handleSubmit] = useForm("mgawwpyr");
 
   if (state.succeeded) {
@@ -15,11 +16,10 @@ export function ContactForm() {
       >
         <CheckCircle2 className="h-8 w-8 text-ok" strokeWidth={1.75} />
         <h2 className="mt-4 font-display text-lg font-semibold text-fg">
-          Message sent
+          {t.sentHeading}
         </h2>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
-          Thanks for getting in touch. Your message is on its way and
-          we&apos;ll get back to you at the email you gave.
+          {t.sentBody}
         </p>
       </div>
     );
@@ -33,7 +33,7 @@ export function ContactForm() {
   return (
     <form onSubmit={handleSubmit} className="panel space-y-5 p-6 sm:p-8" noValidate>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field id="name" label="Name" required>
+        <Field id="name" label={t.name} required>
           <input
             id="name"
             name="name"
@@ -41,7 +41,7 @@ export function ContactForm() {
             required
             autoComplete="name"
             className="field"
-            placeholder="Your name"
+            placeholder={t.namePlaceholder}
           />
           <ValidationError
             prefix="Name"
@@ -50,7 +50,7 @@ export function ContactForm() {
             className="field-error"
           />
         </Field>
-        <Field id="email" label="Email" required>
+        <Field id="email" label={t.email} required>
           <input
             id="email"
             name="email"
@@ -58,7 +58,7 @@ export function ContactForm() {
             required
             autoComplete="email"
             className="field"
-            placeholder="you@org.com"
+            placeholder={t.emailPlaceholder}
           />
           <ValidationError
             prefix="Email"
@@ -69,14 +69,14 @@ export function ContactForm() {
         </Field>
       </div>
 
-      <Field id="org" label="Organisation" hint="Optional">
+      <Field id="org" label={t.org} hint={t.orgHint}>
         <input
           id="org"
           name="organisation"
           type="text"
           autoComplete="organization"
           className="field"
-          placeholder="Utility, ministry, university…"
+          placeholder={t.orgPlaceholder}
         />
         <ValidationError
           prefix="Organisation"
@@ -86,14 +86,14 @@ export function ContactForm() {
         />
       </Field>
 
-      <Field id="message" label="Message" required>
+      <Field id="message" label={t.message} required>
         <textarea
           id="message"
           name="message"
           required
           rows={5}
           className="field resize-y"
-          placeholder="What would you like to explore with Wattlas?"
+          placeholder={t.messagePlaceholder}
         />
         <ValidationError
           prefix="Message"
@@ -106,7 +106,7 @@ export function ContactForm() {
       {/* Spam honeypot: bots fill it, Formspree drops those submissions.
           Visually hidden (not display:none) so bots still see the field. */}
       <div className="gotcha-wrap" aria-hidden="true">
-        <label htmlFor="_gotcha">Leave this field empty</label>
+        <label htmlFor="_gotcha">{t.honeypot}</label>
         <input
           id="_gotcha"
           type="text"
@@ -121,8 +121,7 @@ export function ContactForm() {
 
       {formLevelErrors && (
         <p className="text-sm text-danger" role="alert">
-          Sending failed: {formLevelErrors} Please try again, or email us
-          directly.
+          {t.failed.replace("{errors}", formLevelErrors)}
         </p>
       )}
 
@@ -131,44 +130,9 @@ export function ContactForm() {
         disabled={state.submitting}
         className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
       >
-        {state.submitting ? "Sending…" : "Send message"}
+        {state.submitting ? t.sending : t.send}
         <Send className="h-4 w-4" />
       </button>
-
-      <style>{`
-        .field {
-          width: 100%;
-          border-radius: 0.375rem;
-          border: 1px solid rgb(var(--line));
-          background: rgb(var(--elevated));
-          padding: 0.7rem 0.85rem;
-          font-size: 0.9rem;
-          color: rgb(var(--fg));
-          min-height: 44px;
-          transition: border-color 0.2s;
-        }
-        .field::placeholder { color: rgb(var(--faint)); }
-        .field:focus {
-          outline: none;
-          border-color: rgb(var(--amber) / 0.75);
-          box-shadow: 0 0 0 3px rgb(var(--amber) / 0.2);
-        }
-        .field-error {
-          display: block;
-          margin-top: 0.375rem;
-          font-size: 0.75rem;
-          color: #F04438; /* matches the tailwind "danger" color */
-        }
-        .gotcha-wrap {
-          position: absolute;
-          width: 1px;
-          height: 1px;
-          overflow: hidden;
-          clip: rect(0 0 0 0);
-          clip-path: inset(50%);
-          white-space: nowrap;
-        }
-      `}</style>
     </form>
   );
 }

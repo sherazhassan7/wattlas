@@ -194,7 +194,7 @@
      size and colour carry it, not a shadow. Put `group` on the element too so
      the chip animates. */
   .btn-launch {
-    @apply inline-flex items-center justify-between gap-6 rounded-md bg-amber-dark py-2.5 pl-8 pr-2.5 text-base font-semibold text-amber-on transition-colors duration-200 cursor-pointer;
+    @apply inline-flex items-center justify-between gap-6 rounded-md bg-amber-dark py-2.5 ps-8 pe-2.5 text-base font-semibold text-amber-on transition-colors duration-200 cursor-pointer;
     min-height: 60px;
   }
 
@@ -330,4 +330,178 @@
   .baba-banner > * {
     animation: none;
   }
+}
+
+/* ============================================================================
+   Urdu
+
+   Everything here is scoped to `html[lang="ur"]`, so an English page is
+   untouched and pays for none of it.
+
+   The font stack lives at :root rather than inside bill.css, because Urdu is
+   now a whole-site mode rather than a set of glosses on the bill page. It used
+   to be declared once, at bill.css:106, which meant `--urdu` did not exist on
+   the home page, the nav, the footer or anywhere else.
+   ========================================================================= */
+
+:root {
+  --font-urdu-stack: var(--font-urdu), "Noto Nastaliq Urdu",
+    "Jameel Noori Nastaleeq", var(--font-body), sans-serif;
+}
+
+html[lang="ur"] body {
+  font-family: var(--font-urdu-stack);
+}
+
+/* The body rule alone is not enough.
+   Tailwind's font utilities sit on the elements themselves, so `font-display`
+   on every heading beat the inherited stack and the Urdu headline rendered in
+   Inter — which is the exact failure this whole change exists to fix. These
+   three utilities all resolve to Latin faces and must yield under Urdu.
+
+   `font-baba` is deliberately NOT in this list: Baloo Bhaijaan 2 now ships the
+   arabic subset, so "بجلی بابا" renders in his own display face, which is the
+   point of him having one. */
+html[lang="ur"] .font-display,
+html[lang="ur"] .font-sans,
+html[lang="ur"] .font-baba-say {
+  font-family: var(--font-urdu-stack);
+}
+
+/* Nastaliq cascades steeply downward from right to left within a word, so it
+   needs far more vertical room than a Latin face at the same size. These are
+   floors, not preferences: at 1.5 the descenders of one line collide with the
+   marks of the next. */
+/* Set on the ELEMENTS, not inherited from the root.
+   A root rule loses to anything applied directly, and Tailwind's `text-sm`,
+   `text-base`, `text-lg` … each set a line-height alongside their font-size —
+   so every paragraph on the site was pinned at ~1.63 and the Nastaliq
+   descenders of one line ran into the marks of the next. `html[lang="ur"] p`
+   outranks `.text-lg`, which is the whole reason this is written the long way.
+
+   The numbers are floors found by measurement, not taste: below about 1.9 a
+   word ending in ڑ, گ or ی collides with the line beneath it. */
+html[lang="ur"] p,
+html[lang="ur"] li,
+html[lang="ur"] dd,
+html[lang="ur"] dt,
+html[lang="ur"] figcaption,
+html[lang="ur"] blockquote,
+html[lang="ur"] td,
+html[lang="ur"] th,
+/* The page-header lede is a <div> holding text directly, so none of the
+   element selectors above reach it and it was still sitting at 1.63 — the one
+   place on About and Contact where the lines still touched. */
+html[lang="ur"] .page-lede {
+  line-height: 2;
+}
+
+html[lang="ur"] h2,
+html[lang="ur"] h3,
+html[lang="ur"] h4 {
+  line-height: 1.9;
+}
+
+/* The display h1 needs more again. At 72px the descender of a word ending in
+   ڑ or گ reaches far enough down to touch the line below, and Tailwind's
+   `leading-[1.02]` on the hero is set for Latin caps. */
+html[lang="ur"] h1 {
+  line-height: 2.05;
+}
+
+/* Controls are single-line, so the line box is the button's height and 2.0
+   would inflate every one of them. 1.75 is enough that a descender is not
+   clipped by the box, and the padding absorbs the rest. */
+html[lang="ur"] a,
+html[lang="ur"] button,
+html[lang="ur"] label,
+html[lang="ur"] summary,
+html[lang="ur"] legend {
+  line-height: 1.75;
+}
+
+/* THE ONE THAT IS NOT COSMETIC.
+
+   Arabic-script letters join. Positive tracking pulls them apart and severs the
+   joins, producing letterforms an Urdu reader will call broken rather than
+   merely ugly; negative tracking crushes them into each other. This design puts
+   tracking on every eyebrow (0.2em), every uppercase label and every display
+   heading (tracking-tight), so a blanket override is the only reliable answer.
+   The !important is doing real work here: the utilities it overrides are
+   themselves single-purpose classes with equal specificity. */
+html[lang="ur"] * {
+  letter-spacing: normal !important;
+}
+
+/* A no-op on Arabic script, but it still shouts any Latin word mixed into an
+   Urdu line, which reads badly beside Nastaliq. */
+html[lang="ur"] * {
+  text-transform: none !important;
+}
+
+/* 800 is mud in Nastaliq: the strokes are already thick and the counters fill
+   in. Cap the display weights. */
+html[lang="ur"] .font-extrabold,
+html[lang="ur"] .font-bold {
+  font-weight: 600;
+}
+
+/* Latin runs inside Urdu text.
+
+   Figures, units, currency, tariff codes, DISCO names and email addresses stay
+   left-to-right. `unicode-bidi: isolate` rather than a bare `dir` so the run
+   cannot leak its direction into the sentence around it — without isolation,
+   bidi reordering throws the unit to the wrong side of its number and
+   "3 kW" renders as "kW 3". */
+.ltr-run {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: var(--font-body);
+}
+
+/* SVG inherits `direction`, and an RTL direction flips how `text-anchor: start`
+   and `end` resolve — which detaches every axis label from its tick while the
+   geometry stays put. The charts are authored LTR; keep them that way. */
+html[lang="ur"] svg {
+  direction: ltr;
+}
+
+/* ── the contact form ────────────────────────────────────────────────────
+   These lived in a `<style>{`…`}</style>` inside components/contact-form.tsx.
+   React could not match the server-rendered text of that tag against the
+   client's, so hydration failed and the whole of /contact was thrown away and
+   re-rendered on the client on every visit — in both locales, and long before
+   the translation work. The rules are unscoped either way, so moving them into
+   the stylesheet changes nothing except that the page now hydrates. */
+.field {
+  width: 100%;
+  border-radius: 0.375rem;
+  border: 1px solid rgb(var(--line));
+  background: rgb(var(--elevated));
+  padding: 0.7rem 0.85rem;
+  font-size: 0.9rem;
+  color: rgb(var(--fg));
+  min-height: 44px;
+  transition: border-color 0.2s;
+}
+.field::placeholder { color: rgb(var(--faint)); }
+.field:focus {
+  outline: none;
+  border-color: rgb(var(--amber) / 0.75);
+  box-shadow: 0 0 0 3px rgb(var(--amber) / 0.2);
+}
+.field-error {
+  display: block;
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: #F04438; /* matches the tailwind "danger" color */
+}
+.gotcha-wrap {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

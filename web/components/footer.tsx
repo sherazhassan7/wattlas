@@ -1,8 +1,9 @@
-import Link from "next/link";
+import Link from "@/components/i18n/link";
 import { LogoMark } from "./logo";
 import { NAV_LINKS, PROVENANCE, SITE } from "@/lib/site";
+import type { Common } from "@/lib/i18n/dictionaries/en/common";
 
-export function Footer() {
+export function Footer({ t }: { t: Common }) {
   return (
     <footer className="border-t border-line bg-panel/40">
       <div className="container-wide flex flex-col gap-8 py-12 sm:flex-row sm:justify-between">
@@ -14,13 +15,13 @@ export function Footer() {
             </span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            {SITE.description}
+            {t.footer.description}
           </p>
         </div>
 
         <nav aria-label="Footer">
           <h2 className="tabular-nums text-xs uppercase tracking-[0.2em] text-faint">
-            Platform
+            {t.footer.heading}
           </h2>
           <ul className="mt-3 space-y-2">
             {NAV_LINKS.map((link) => (
@@ -29,7 +30,7 @@ export function Footer() {
                   href={link.href}
                   className="text-sm text-muted transition-colors hover:text-amber"
                 >
-                  {link.label}
+                  {t.nav[link.key]}
                 </Link>
               </li>
             ))}
@@ -44,7 +45,7 @@ export function Footer() {
                 href="/bill"
                 className="text-sm text-muted transition-colors hover:text-amber"
               >
-                Bill assistant
+                {t.footer.billAssistant}
               </Link>
             </li>
           </ul>
@@ -54,11 +55,11 @@ export function Footer() {
       <div className="border-t border-line/60">
         <div className="container-wide flex flex-col gap-3 py-5 text-xs text-faint">
           {/* Data provenance + how finished this is. Stated once, here. */}
-          <p className="max-w-3xl leading-relaxed">{PROVENANCE}</p>
+          <p className="max-w-3xl leading-relaxed">{t.footer.provenance}</p>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p>© {new Date().getFullYear()} Wattlas · Research & decision-support tool.</p>
+            <p>{t.footer.rights({ year: new Date().getFullYear() })}</p>
             <p className="tabular-nums">
-              Made for the people who plan Pakistan&apos;s grid.
+              {t.footer.madeFor}
             </p>
           </div>
         </div>

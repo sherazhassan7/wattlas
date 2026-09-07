@@ -39,7 +39,7 @@ export function PageHeader({
             {title}
           </h1>
           {children && (
-            <div className="mt-5 max-w-2xl text-lg leading-relaxed text-white/75">
+            <div className="page-lede mt-5 max-w-2xl text-lg leading-relaxed text-white/75">
               {children}
             </div>
           )}

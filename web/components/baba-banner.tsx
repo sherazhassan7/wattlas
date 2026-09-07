@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/i18n/link";
 import { usePathname } from "next/navigation";
+import { stripLocale } from "@/lib/i18n/paths";
 import { ArrowRight, X } from "lucide-react";
 
 import BijliBaba from "@/components/bijli-baba";
+import type { Common } from "@/lib/i18n/dictionaries/en/common";
 
 /**
  * "Bijli Baba is here." Said once, to each browser.
@@ -49,8 +51,10 @@ import BijliBaba from "@/components/bijli-baba";
 
 const SEEN_KEY = "wattlas.baba.announce.v1";
 
-export function BabaBanner() {
-  const pathname = usePathname();
+export function BabaBanner({ t }: { t: Common["banner"] }) {
+  // Locale-stripped, or the "am I on /bill" test below misses /ur/bill and the
+  // banner announces the bill assistant on top of the bill assistant.
+  const pathname = stripLocale(usePathname());
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -82,7 +86,7 @@ export function BabaBanner() {
   return (
     <div
       role="region"
-      aria-label="Announcement"
+      aria-label={t.region}
       className="baba-banner pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex justify-center px-3 pb-3 sm:justify-end sm:px-5 sm:pb-5"
     >
       <div className="pointer-events-auto flex w-full max-w-2xl items-center gap-3 rounded-xl border border-amber/45 bg-panel/95 px-3 py-2.5 shadow-panel backdrop-blur-sm sm:gap-4 sm:px-4 sm:py-3">
@@ -94,15 +98,15 @@ export function BabaBanner() {
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <span className="rounded-[4px] bg-amber/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-dark">
-              New
+              {t.tag}
             </span>
             <span className="font-baba text-lg leading-none text-fg">
-              Bijli Baba
+              {t.name}
             </span>
-            <span className="text-sm font-semibold text-fg">is here</span>
+            <span className="text-sm font-semibold text-fg">{t.isHere}</span>
           </p>
           <p className="mt-1 text-sm leading-snug text-muted">
-            He reads your electricity bill and tells you where the money went.
+            {t.line}
           </p>
         </div>
 
@@ -113,14 +117,14 @@ export function BabaBanner() {
              something with no way to go and try it, which is most of the point. */
           className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-amber-dark px-2.5 py-2 text-sm font-semibold text-amber-on transition-colors hover:brightness-110 sm:px-3.5"
         >
-          Try it
-          <ArrowRight className="h-4 w-4" />
+          {t.tryIt}
+          <ArrowRight className="rtl:-scale-x-100 h-4 w-4" />
         </Link>
 
         <button
           type="button"
           onClick={dismiss}
-          aria-label="Dismiss this announcement"
+          aria-label={t.dismiss}
           className="shrink-0 rounded-md p-1.5 text-muted transition-colors hover:bg-elevated hover:text-fg"
         >
           <X className="h-4 w-4" />

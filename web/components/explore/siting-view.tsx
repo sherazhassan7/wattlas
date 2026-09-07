@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "@/components/i18n/link";
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
 
@@ -693,9 +694,9 @@ export function SitingView() {
                 Weighted product: firm 0.4 · resource 0.25 · grid 0.2 · cost
                 0.15. Sources: GSA solar, GWA wind, WDPA protected areas,
                 Copernicus GLO-90 slope, IRENA 2024 costs, on a 10 km grid.{" "}
-                <a href="/methodology" className="underline hover:text-fg">
+                <Link href="/methodology" className="underline hover:text-fg">
                   Full methodology
-                </a>
+                </Link>
               </p>
             </div>
           </details>

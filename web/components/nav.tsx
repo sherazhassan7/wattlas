@@ -1,21 +1,35 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/i18n/link";
 import { usePathname } from "next/navigation";
+import { LangToggle } from "@/components/lang-toggle";
+import { stripLocale } from "@/lib/i18n/paths";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Menu, X, ArrowUpRight, ReceiptText } from "lucide-react";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { NAV_LINKS } from "@/lib/site";
+import type { Common } from "@/lib/i18n/dictionaries/en/common";
+
+/* Only the nav strings, not the whole `common` slice.
+   Nav is a client component, and `common.footer.rights` is a function — React
+   cannot serialise a function across the server/client boundary, so passing the
+   parent object throws at render. Anything crossing this line has to be plain
+   data. */
+type NavStrings = Common["nav"];
 
 // Every page sits inline on the bar. At the 1560px container there is room for
 // all of them, so nothing hides behind a popover. Home is omitted because the
 // logo already links there.
 const DESKTOP_LINKS = NAV_LINKS.filter((l) => l.href !== "/");
 
-export function Nav() {
-  const pathname = usePathname();
+export function Nav({ t }: { t: NavStrings }) {
+  /* Through stripLocale, always. Under the rewrite that serves English on clean
+     URLs, usePathname() can report the internal `/en/bill` on the server render
+     and the public `/bill` after hydration — so any comparison against a literal
+     path has to be blind to which form it was handed. */
+  const pathname = stripLocale(usePathname());
   const [open, setOpen] = useState(false); // mobile sheet
   const reduce = useReducedMotion();
 
@@ -43,7 +57,7 @@ export function Nav() {
         >
           <Link
             href="/"
-            className="flex items-center pl-1"
+            className="flex items-center ps-1"
             aria-label="Wattlas home"
           >
             <Logo className="h-7 w-auto" inverted />
@@ -65,15 +79,22 @@ export function Nav() {
                     }`}
                   >
                     {active && <Pill />}
-                    {link.label}
+                    {t[link.key]}
                   </Link>
                 </li>
               );
             })}
           </ul>
 
-          {/* Right controls: theme toggle, CTA (lg), menu (below lg) */}
+          {/* Right controls: language, theme, CTAs (lg), menu (below lg) */}
           <div className="flex items-center gap-1 sm:gap-2">
+            {/* Kept at EVERY width, including the narrowest.
+                Everything else here collapses into the hamburger below lg, but
+                a reader who cannot read the current language needs the way out
+                on the bar, not two taps inside a sheet they cannot navigate.
+                It costs ~54px, which fits: at 360px the bar carries logo +
+                toggle + theme + burger with room to spare. */}
+            <LangToggle />
             <ThemeToggle />
             {/* Two CTAs, and the outlined one is deliberately the quieter of
                 the pair. /bill is the page a household lands on; /explore is
@@ -87,14 +108,14 @@ export function Nav() {
               className="btn-nav-ghost hidden text-sm xl:inline-flex"
             >
               <ReceiptText className="h-4 w-4" />
-              Check my bill
+              {t.checkMyBill}
             </Link>
             <Link
               href="/explore"
               className="btn-primary hidden text-sm lg:inline-flex"
             >
-              Launch console
-              <ArrowUpRight className="h-4 w-4" />
+              {t.launchConsole}
+              <ArrowUpRight className="rtl:-scale-x-100 h-4 w-4" />
             </Link>
             <button
               type="button"
@@ -102,7 +123,7 @@ export function Nav() {
               className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 text-white lg:hidden"
               aria-expanded={open}
               aria-controls="mobile-menu"
-              aria-label={open ? "Close menu" : "Open menu"}
+              aria-label={open ? t.closeMenu : t.openMenu}
             >
               {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -127,7 +148,7 @@ export function Nav() {
                           : "text-white/70 hover:bg-white/5 hover:text-white"
                       }`}
                     >
-                      {link.label}
+                      {t[link.key]}
                     </Link>
                   </li>
                 ))}
@@ -146,7 +167,7 @@ export function Nav() {
                     className="btn-primary w-full text-sm"
                   >
                     Launch console
-                    <ArrowUpRight className="h-4 w-4" />
+                    <ArrowUpRight className="rtl:-scale-x-100 h-4 w-4" />
                   </Link>
                 </li>
               </ul>

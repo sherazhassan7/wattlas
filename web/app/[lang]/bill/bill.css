@@ -1,0 +1,2642 @@
+/* ============================================================================
+   Wattlas Bill Assistant
+
+   DESIGN NOTE, so the next person does not undo this by accident.
+
+   Three constraints drove every choice here.
+
+   1. 360 px on a slow connection. No client-side chart library, no images.
+      Numerals are set in tabular-nums with tight tracking.
+
+      The type is the site's Inter (--sans below), NOT a system stack. It used
+      to be a system stack for the reason above - a display face costs 40-80 KB
+      before a number appears - and that was overturned deliberately: the saving
+      only lands on a cold direct visit to /bill, while the cost, this page
+      reading as a different website from the one that linked to it, landed on
+      everybody. If you are about to revert this, that is the trade you are
+      making. The system stack is still the fallback, so a cold visit paints
+      immediately rather than waiting on the font.
+
+   2. The tariff is DISCONTINUOUS. Crossing 200 units costs about Rs 4,448 for
+      one unit. A progress bar would render that as a smooth gradient, which
+      would be a lie about the physics. The slab ladder is stepped, with a hard
+      double rule at the protected threshold, because the thing being drawn is
+      a cliff.
+
+   3. --cliff is reserved. It appears on the 200-unit threshold and on
+      boundary-crossing warnings, nowhere else. A colour that means exactly one
+      thing stays legible; a colour used for general emphasis stops meaning
+      anything. Do not reach for it to make a heading look important.
+
+   The palette is drawn from the bill itself: the faint green security tint of
+   DISCO paper, the slate of a meter housing. It deliberately does not
+   reproduce any DISCO's actual brand colours, because this tool is not
+   official and must never look like it is.
+
+   Swap the :root block to match the existing Wattlas pages. Nothing below it
+   hardcodes a colour.
+   ========================================================================= */
+
+/* Scoped to .wb, NOT :root. Wattlas already owns --ink, --line, --panel and
+   friends in app/globals.css; redeclaring them at :root from here would repaint
+   the nav and hero across the whole site. Custom properties inherit, so every
+   descendant of <main class="wb"> still sees these.
+
+   Surfaces and text map onto the Wattlas tokens, which are RGB channel triplets
+   that flip with the .dark class. That gets /bill light and dark for free.
+   The three signal colours are the site's semantic palette (ok / danger / warn
+   from tailwind.config.ts), and their washes are mixed against the live surface
+   so they follow the theme too. */
+.wb {
+  --paper: rgb(var(--base));
+  --surface: rgb(var(--panel));
+  --ink: rgb(var(--fg));
+  --ink-soft: rgb(var(--muted));
+  --ink-faint: rgb(var(--faint));
+  --rule: rgb(var(--line));
+  --rule-strong: rgb(var(--fg));
+
+  --live: #17b26a;
+  --live-wash: color-mix(in srgb, #17b26a 12%, rgb(var(--panel)));
+  /* Reserved. Slab boundaries and boundary-crossing warnings only. */
+  --cliff: #f04438;
+  --cliff-wash: color-mix(in srgb, #f04438 12%, rgb(var(--panel)));
+  /* Bound to the site's accent rather than repeating its hex. These were
+     #c2410c/#ffffff, which happened to be right, and "happened to be right" is
+     how two files drift apart six months later. globals.css owns the value. */
+  --accent: rgb(var(--accent-strong));
+  --accent-ink: rgb(var(--accent-on));
+
+  --sun: #f79009;
+  --sun-wash: color-mix(in srgb, #f79009 14%, rgb(var(--panel)));
+
+  /* Bijli Baba's palette. Scoped here, never at :root, for the same reason as
+     everything above it: these are his colours and they must not repaint the
+     site. Amber is an ACCENT - it fills a button and the cap band and nothing
+     larger. Never a page background, and never behind his face. */
+  --baba-amber: #e8a13c;
+  --baba-amber-deep: #c47e25;
+  --baba-amber-ink: #241704;
+  --baba-ink: #17202a;
+  --baba-cream: #f4f1ea;
+  --baba-good: #7fbf8a;
+  --baba-bad: #c9736a;
+
+  --step: 0.25rem;
+  --gap: 1rem;
+  --radius: 6px;
+
+  --fs-micro: 0.6875rem;
+  --fs-small: 0.8125rem;
+  --fs-body: 0.9375rem;
+  --fs-lead: 1.125rem;
+  --fs-figure: 1.75rem;
+  --fs-hero: 2.5rem;
+
+  /* The site's Inter, loaded once on <body> by app/layout.tsx. This USED to be
+     a system stack, to save the webfont on a 360px phone. That traded a real
+     cost - /bill looking like a different website from every page that links to
+     it - for a saving almost nobody collects: anyone arriving through the nav
+     has already downloaded Inter, so only a cold direct visit to /bill pays,
+     and it pays once. The system stack is kept as the fallback, so a cold visit
+     still renders immediately in it rather than waiting. */
+  --sans: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  /* Hoisted. This used to be a bare local font-family reference that fetched
+     nothing, and it existed only inside this file — so Urdu on the home page,
+     the nav and the footer had no font at all. globals.css now owns the stack
+     and actually loads the face. */
+  --urdu: var(--font-urdu-stack);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.wb {
+  margin: 0;
+  padding: 0 1rem 4rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.wb :focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+/* --- masthead ------------------------------------------------------------ */
+
+.wb-masthead {
+  padding: 1.75rem 0 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Matched to the h1 on /explore: bold, tight, 2rem once there is room. The
+   page previously opened with a 1.125rem semibold line, which read as a
+   section label on a site where every other page opens with a display size. */
+.wb-wordmark {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+@media (min-width: 34rem) {
+  .wb-wordmark {
+    font-size: 2rem;
+  }
+}
+
+.wb-standfirst {
+  margin: 0.5rem 0 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  max-width: 34rem;
+}
+
+/* --- the three ways in ---------------------------------------------------- */
+
+/* Cards, not a sentence. See RouteNav.tsx for why the previous version - a line
+   of grey text with a middot in it - was failing the two features it named. */
+.wb-routes {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+@media (min-width: 34rem) {
+  .wb-routes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.wb-route {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+a.wb-route:hover {
+  border-color: var(--route);
+  background: color-mix(in srgb, var(--route) 7%, var(--surface));
+}
+
+/* The current page keeps its card and gets a rule in its own colour, rather
+   than being removed from the list. A nav that hides where you are makes you
+   work out where you are from what is missing. */
+.wb-route--current {
+  border-color: var(--route);
+  background: color-mix(in srgb, var(--route) 8%, var(--surface));
+}
+
+.wb-route__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-top: 0.05rem;
+}
+
+.wb-route__text {
+  display: block;
+  min-width: 0;
+}
+
+.wb-route__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.wb-route__desc {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: var(--fs-micro);
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* 1.45 is fine for Latin and far too tight for Nastaliq: this is the one
+   multi-line string in the bill chrome that is a <span> rather than a <p>, so
+   the site-wide Urdu rule in globals.css does not reach it. */
+html[lang="ur"] .wb-route__desc {
+  line-height: 1.9;
+}
+
+.wb-route__here {
+  flex: none;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--route);
+}
+
+/* --- shared label idiom, borrowed from the bill's own bilingual rows ------ */
+
+.wb-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* A BARE `.ur` RULE, which this file never had.
+   The only selector was `.wb-label .ur`, but most of the twelve usages sit in
+   `.wb-cliff__head`, `.wb-forfeit__head` and `.wb-path__head` — so those Urdu
+   spans were rendering with no font, no direction and no line-height, as
+   left-to-right Urdu in Inter. That was a bug, not a decision. */
+.ur {
+  font-family: var(--urdu);
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2;
+}
+
+.wb-label .ur {
+  font-family: var(--urdu);
+  font-size: 0.75rem;
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 400;
+  color: var(--ink-faint);
+  direction: rtl;
+}
+
+/* --- form ---------------------------------------------------------------- */
+
+.wb-field {
+  display: block;
+  margin-block: 1.125rem;
+}
+
+.wb-field > .wb-label {
+  margin-bottom: 0.375rem;
+}
+
+.wb-hint {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+/* They were inheriting --ink-soft and reading as plain text, so the two routes
+   out of this page - photo, chat - looked like a sentence rather than an offer.
+   The accent is the site's, so a link here matches a link anywhere else. */
+.wb-hint a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.wb-hint a:hover {
+  text-decoration: underline;
+}
+
+.wb-input,
+.wb-select {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-input:focus,
+.wb-select:focus {
+  border-color: var(--live);
+}
+
+.wb-choice {
+  display: grid;
+  gap: 0.375rem;
+  grid-template-columns: 1fr 1fr;
+}
+
+.wb-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wb-choice label {
+  display: block;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--fs-small);
+  text-align: center;
+  cursor: pointer;
+}
+
+.wb-choice input:checked + label {
+  border-color: var(--live);
+  background: var(--live-wash);
+  color: var(--live);
+  font-weight: 600;
+}
+
+.wb-choice input:focus-visible + label {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+/* Follow-up questions that only exist once an answer above opened them. The
+   rule and the indent say "these belong to that question". */
+.wb-nested {
+  margin-top: 0.875rem;
+  padding-inline-start: 0.875rem;
+  border-inline-start: 2px solid var(--rule);
+}
+
+.wb-appliance {
+  display: grid;
+  grid-template-columns: 1fr 4.5rem;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-small);
+}
+
+.wb-appliance__input {
+  padding: 0.375rem 0.5rem;
+  text-align: center;
+}
+
+.wb-appliance__season {
+  margin-inline-start: 0.375rem;
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.wb-submit {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 0.8125rem 1rem;
+  /* inline-flex so the step buttons can carry an arrow without the icon
+     sitting on a different baseline from the word. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.2s ease;
+}
+
+.wb-submit:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+/* The page-wide focus ring is --live, which is a green on an orange fill: two
+   saturated colours fighting at the one moment the control needs to read
+   clearly. Ink is the surrounding text colour in both themes, so it reads as a
+   ring rather than as a second button. */
+.wb-submit:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.wb-submit:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.wb-more {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1rem;
+}
+
+.wb-more > summary {
+  cursor: pointer;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--live);
+}
+
+/* --- results ------------------------------------------------------------- */
+
+.wb-section {
+  margin-top: 2.25rem;
+}
+
+/* Heading and its "ask about this" on one line. The link is an affordance for
+   the column beside this one, so it belongs on the section it asks about
+   rather than collected in a list at the bottom of the page. */
+.wb-sechead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wb-sechead > h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wb-askabout {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wb-askabout:hover {
+  text-decoration: underline;
+}
+
+.wb-section > h2 {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wb-card {
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.wb-figure {
+  font-size: var(--fs-figure);
+  font-weight: 660;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.wb-figure--hero {
+  font-size: var(--fs-hero);
+}
+
+.wb-figure--cliff {
+  color: var(--cliff);
+}
+
+.wb-figure--sun {
+  color: var(--sun);
+}
+
+/* --- provenance chip: every number says where it came from ---------------- */
+
+.wb-prov {
+  display: inline-block;
+  margin-inline-start: 0.375rem;
+  padding: 0.0625rem 0.3125rem;
+  border-radius: 2px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  vertical-align: 0.15em;
+  white-space: nowrap;
+}
+
+.wb-prov--measured {
+  background: var(--live-wash);
+  color: var(--live);
+}
+
+.wb-prov--derived {
+  background: rgb(var(--elevated));
+  color: var(--ink-soft);
+}
+
+.wb-prov--estimated {
+  background: var(--sun-wash);
+  color: var(--sun);
+}
+
+.wb-prov--synthetic {
+  background: var(--cliff-wash);
+  color: var(--cliff);
+}
+
+/* --- the slab ladder: the signature element ------------------------------ */
+
+.wb-ladder {
+  margin: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.wb-rung {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-small);
+  color: var(--ink-faint);
+}
+
+.wb-rung:first-child {
+  border-top: 0;
+}
+
+.wb-rung__range {
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-rung__rate {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* the band this household is actually in */
+.wb-rung--here {
+  background: var(--live-wash);
+  color: var(--ink);
+  border-inline-start: 3px solid var(--live);
+  padding-inline-start: calc(0.75rem - 3px);
+}
+
+.wb-rung--here .wb-rung__rate {
+  color: var(--live);
+}
+
+.wb-rung--below {
+  color: var(--ink-soft);
+}
+
+/*
+   The cliff. A double rule, not a gradient, because the tariff really does
+   jump here. Everything above this line is priced differently from everything
+   below it, for the whole month.
+*/
+.wb-cliff {
+  padding: 0.5rem 0.75rem;
+  background: var(--cliff-wash);
+  border-top: 2px solid var(--cliff);
+  border-bottom: 2px solid var(--cliff);
+  color: var(--cliff);
+}
+
+.wb-cliff__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wb-cliff__body {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink);
+}
+
+.wb-cliff__cost {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cliff);
+}
+
+/* --- breakdown bars ------------------------------------------------------ */
+
+.wb-bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wb-bar {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.wb-bar:last-child {
+  border-bottom: 0;
+}
+
+.wb-bar__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-small);
+}
+
+.wb-bar__kwh {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wb-bar__track {
+  margin-top: 0.3125rem;
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(var(--elevated));
+  overflow: hidden;
+}
+
+.wb-bar__fill {
+  height: 100%;
+  background: var(--ink-soft);
+}
+
+/* Greyed, not hidden. The user has to be able to see their geyser was
+   considered and left out of a June bill, rather than wonder whether the form
+   lost it. */
+.wb-bar--out-of-season {
+  opacity: 0.55;
+}
+
+.wb-bar__season {
+  margin-inline-start: 0.375rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+/* --- actions ------------------------------------------------------------- */
+
+.wb-actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.625rem;
+}
+
+.wb-action {
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.wb-action--crosses {
+  border-color: var(--cliff);
+  background: var(--cliff-wash);
+}
+
+.wb-action__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.wb-action__label {
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.wb-action__save {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wb-action__meta {
+  margin: 0.3125rem 0 0;
+  font-size: var(--fs-micro);
+  color: var(--ink-soft);
+}
+
+.wb-kind {
+  display: inline-block;
+  margin-inline-end: 0.375rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* --- solar --------------------------------------------------------------- */
+
+.wb-verdict {
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-inline-start: 3px solid var(--sun);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-verdict--no {
+  border-left-color: var(--ink-soft);
+}
+
+.wb-verdict__lede {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.wb-verdict__ur {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-body);
+  color: var(--ink-soft);
+}
+
+.wb-verdict__body {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-verdict__body:last-child {
+  margin-bottom: 0;
+}
+
+.wb-verdict__body strong {
+  color: var(--ink);
+}
+
+/* --- what a grandfathered agreement forfeits ----------------------------- */
+
+/* --cliff is reserved for slab boundaries and boundary crossings. This is the
+   other kind of cliff the product knows about: a rate that vanishes the moment
+   the array is touched. Same reserved colour, same meaning, a step you cannot
+   step back over. */
+.wb-forfeit {
+  margin-top: 0.875rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--cliff);
+  border-radius: var(--radius);
+  background: var(--cliff-wash);
+}
+
+.wb-forfeit__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wb-forfeit__unit {
+  margin-inline-start: 0.375rem;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-soft);
+}
+
+/* --- the two paths, side by side ----------------------------------------- */
+
+.wb-paths {
+  display: grid;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+}
+
+.wb-path {
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-path--chosen {
+  border-color: var(--sun);
+  background: var(--sun-wash);
+}
+
+.wb-path__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wb-path__size {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-figure);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.wb-path__meta {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.wb-path__note {
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-micro);
+  color: var(--ink-faint);
+}
+
+/* Correcting a belief the reader arrived with, so it leads the section. */
+.wb-correction {
+  margin: 0 0 0.875rem;
+  padding: 0.75rem 0.875rem;
+  border-inline-start: 3px solid var(--sun);
+  background: var(--sun-wash);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--fs-small);
+}
+
+.wb-spec {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0.75rem 0 0;
+  font-size: var(--fs-small);
+}
+
+.wb-spec dt {
+  color: var(--ink-soft);
+}
+
+.wb-spec dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.wb-flags {
+  margin: 0.875rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.wb-flag {
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+  border: 1px solid var(--rule);
+}
+
+.wb-flag--blocking {
+  border-color: var(--cliff);
+  background: var(--cliff-wash);
+}
+
+.wb-flag--warning {
+  border-color: var(--sun);
+  background: var(--sun-wash);
+}
+
+.wb-flag__code {
+  display: block;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  margin-bottom: 0.1875rem;
+  color: var(--ink-soft);
+}
+
+/* --- assumptions and the standing disclaimer ----------------------------- */
+
+.wb-assumptions {
+  margin: 0;
+  padding-inline-start: 1.125rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-assumptions li {
+  margin-block: 0.375rem;
+}
+
+.wb-disclaimer {
+  margin-top: 2.5rem;
+  padding: 0.875rem 1rem;
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-disclaimer strong {
+  color: var(--ink);
+}
+
+.wb-error {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--cliff);
+  border-radius: var(--radius);
+  background: var(--cliff-wash);
+  font-size: var(--fs-small);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (min-width: 30rem) {
+  .wb-choice {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* One column until there is room for two. Below this the cards stack, which is
+   still a comparison, just a vertical one. */
+@media (min-width: 34rem) {
+  .wb-paths {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ============================================================================
+   Chat and photo
+
+   Same tokens, no second visual language. Two things are deliberate.
+
+   The transcript is not a messaging app. There are no bubbles, no avatars and
+   no timestamps: this is a page of questions and answers about a bill, and
+   dressing it as a chat client would suggest a conversational partner rather
+   than a calculator with a natural-language front door.
+
+   Provenance chips appear inline, exactly as they do in the form. The chat is
+   the surface most likely to be screenshotted and repeated, so it is the last
+   place a number should appear without its source.
+   ========================================================================= */
+
+.wb-chat {
+  margin-top: var(--gap);
+}
+
+.wb-chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 12rem;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-chat__empty {
+  color: var(--ink-soft);
+}
+
+.wb-chat__openers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* Pills, in the site accent. Square-cornered buttons here read as more form
+   fields, which is the one thing this row must not look like: it is the part of
+   the panel saying "you can just ask", so it should look like speech, not like
+   input. The radius is the only place on /bill that departs from --radius, and
+   it departs on purpose. */
+.wb-chat__opener {
+  padding: 0.4rem 0.75rem;
+  min-height: 2rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--rule));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 550;
+  text-align: start;
+  cursor: pointer;
+  /* The fade the rotation is for. React swaps these nodes on a key change, so
+     each new set mounts and animates in; without the animation the change is a
+     jump and reads as a glitch rather than a suggestion. */
+  animation: wb-suggest-in 0.35s ease-out both;
+}
+
+@keyframes wb-suggest-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* Stated, not implied. Anyone who has asked not to be moved has asked about
+   exactly this, and the rotation itself is already stopped in the component. */
+@media (prefers-reduced-motion: reduce) {
+  .wb-chat__opener {
+    animation: none;
+  }
+}
+
+.wb-chat__opener:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+/* The strip above the composer, once the conversation has started. Smaller and
+   quieter than the empty state's: there is an answer on screen to read and this
+   must not compete with it. */
+.wb-chat__openers--compact {
+  align-items: center;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+  gap: 0.375rem;
+}
+
+.wb-chat__openers-label {
+  flex: none;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.wb-chat__openers--compact .wb-chat__opener {
+  padding: 0.3rem 0.6rem;
+  min-height: 1.75rem;
+  font-size: var(--fs-micro);
+}
+
+.wb-chat__opener:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The bubble rules live at the foot of this file, with the rest of Bijli Baba.
+   They used to be here as a pair of coloured left rules - readable, and
+   completely anonymous: nothing in them said who was speaking. */
+
+.wb-msg__ur {
+  margin: 0.5rem 0 0;
+  direction: rtl;
+  text-align: right;
+  font-family: var(--urdu);
+  font-size: var(--fs-small);
+  line-height: 2;
+  color: var(--ink-soft);
+}
+
+
+.wb-chat__composer {
+  margin-top: var(--gap);
+}
+
+.wb-chat__input {
+  resize: vertical;
+  font: inherit;
+}
+
+/* --- photo --------------------------------------------------------------- */
+
+.wb-photo {
+  margin-top: var(--gap);
+}
+
+/* Not a warning colour. This is information someone needs in order to decide,
+   not an alarm, and colouring it as danger would push people away from a
+   feature that is safe to use. */
+.wb-privacy {
+  border-style: dashed;
+}
+
+.wb-privacy__list {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.125rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-privacy__list li + li {
+  margin-top: 0.375rem;
+}
+
+.wb-readout {
+  margin: 0.75rem 0 0;
+}
+
+.wb-readout__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4375rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-small);
+}
+
+.wb-readout__row dt {
+  color: var(--ink-soft);
+}
+
+.wb-readout__row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.wb-history {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+}
+
+.wb-history__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3125rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.wb-history__month {
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--fs-micro);
+  align-self: center;
+}
+
+.wb-history__units {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* A field that belongs to the row above it: the nameplate override under an
+   air conditioner, and the fan hint. Indented rather than boxed, so the
+   relationship is visible without adding another surface to the page. */
+.wb-appliance--nested {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--rule);
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+}
+
+.wb-appliance__hint {
+  margin: 0.25rem 0 0.75rem 0.75rem;
+  padding-inline-start: 0;
+  border-inline-start: 2px solid var(--rule);
+  padding-inline-start: 0.75rem;
+}
+
+.wb-appliance__hintUr {
+  display: block;
+  margin-top: 0.375rem;
+  direction: rtl;
+  text-align: right;
+  font-family: var(--urdu);
+  line-height: 2;
+}
+
+/* ============================================================================
+   Desktop: one column, centred
+
+   This block used to build a second column - results on the left, a chat
+   permanently mounted on the right, above 60rem. It read well and it was the
+   wrong thing to show a stranger. The page's job is to walk someone who has
+   never seen it through nine questions; opening on a split screen asks them to
+   choose between two tools before they have understood either, and that is
+   where first-time visitors were giving up.
+
+   So the chat is a launcher now (.wb-launch / .wb-dock, below) and the width
+   goes back into margins. The reading measure is unchanged - it was never the
+   problem - and the column is centred rather than pinned left, because a
+   40rem column against the left edge of a 1440px screen looks like a layout
+   that failed to load rather than one that chose its width.
+   ========================================================================= */
+
+@media (min-width: 60rem) {
+  .wb {
+    max-width: 46rem;
+    padding-inline: 2rem;
+  }
+
+  .wb-main {
+    min-width: 0;
+  }
+}
+
+/* --- where the extra width actually earns its place ---------------------- */
+
+/* These fire at 34rem, not 60rem: they are about there being room inside the
+   column, which happens on a tablet as well as beside the chat. Everything not
+   listed here keeps its single-column arrangement on purpose. Spreading cards
+   across the full width because the space exists makes a page harder to read,
+   not easier. */
+
+@media (min-width: 34rem) {
+  /* 1. The units figure and the staircase it sits on are one thought. */
+  .wb-standing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 0.75rem;
+    align-items: start;
+  }
+
+  .wb-standing > .wb-card {
+    margin-bottom: 0 !important;
+  }
+
+  /* 2. Appliance bars two-up. The list is a ranking, so it still reads down
+        the left column first; two-up only stops a long inventory pushing the
+        recommendations off the screen. */
+  .wb-bars {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1.25rem;
+  }
+}
+
+.wb-linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.wb-chat__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.wb-chat__actions .wb-submit {
+  margin-top: 0;
+  margin-inline-start: auto;
+  width: auto;
+}
+
+.wb-chat__attach {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.wb-chat__attach:hover:not(:disabled) {
+  border-color: var(--rule-strong);
+}
+
+.wb-chat__attach:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+
+.wb-handoff {
+  margin-top: 1.5rem;
+}
+
+/* ============================================================================
+   Time of use
+
+   This REPLACES the slab ladder for a household on a TOU meter. They have no
+   slabs at all: two flat rates, no 200-unit threshold, no protected status,
+   nothing to stay under.
+
+   NOTE WHAT IS ABSENT: --cliff. There is no cliff here. That colour means
+   exactly one thing on this page - a slab boundary - and a tariff with no
+   boundaries must not borrow it. The peak share gets --sun instead: dearer,
+   worth moving, but continuous rather than a step.
+   ========================================================================= */
+
+.wb-tou {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.875rem;
+  background: var(--surface);
+}
+
+.wb-tou__bar {
+  display: flex;
+  height: 0.75rem;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.wb-tou__seg--off {
+  background: var(--live);
+}
+
+.wb-tou__seg--peak {
+  background: var(--sun);
+}
+
+.wb-tou__rows {
+  margin: 0.75rem 0 0;
+}
+
+.wb-tou__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4375rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-small);
+}
+
+.wb-tou__row dt {
+  color: var(--ink-soft);
+}
+
+.wb-tou__row dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-tou__row--peak dd {
+  color: var(--sun);
+  font-weight: 600;
+}
+
+.wb-tou__amount {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* The lever, which is a gap between two rates rather than a boundary. */
+.wb-tou__lever {
+  margin: 0.75rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-body);
+}
+
+/* ============================================================================
+   The stepped form
+
+   The page used to ask twenty-five questions at once, down one scroll, opening
+   on "Units this month" with nothing to say why anyone would know that number.
+   The count was never the problem - a household really does have twenty-three
+   kinds of appliance - the problem was that nothing was sequenced, so there was
+   no way to tell what was needed, what was optional, or how far from the end
+   you were.
+
+   Everything below exists to answer those three questions continuously: a rail
+   that shows the distance, a card that holds exactly one question, and a
+   growing list of what you have already told it.
+   ========================================================================= */
+
+.wb-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.wb-eyebrow {
+  margin: 0 0 0.375rem;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* --- progress ------------------------------------------------------------ */
+
+.wb-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.wb-progress__count {
+  margin: 0;
+  flex: none;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-progress__opt {
+  margin-inline-start: 0.4rem;
+  padding: 0.1rem 0.3rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink-faint) 16%, transparent);
+  color: var(--ink-soft);
+  letter-spacing: 0.04em;
+}
+
+/* Ticks, not a bar. A continuous bar implies the remaining distance is one
+   undifferentiated lump; nine marks say "nine questions", and the passed ones
+   accumulate visibly, which is the only reward this form can offer for
+   answering something. */
+.wb-progress__rail {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.wb-progress__tick {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--rule);
+  transition: background-color 0.3s ease;
+}
+
+.wb-progress__tick.is-done {
+  background: var(--live);
+}
+
+.wb-progress__tick.is-here {
+  background: var(--accent);
+}
+
+/* --- "you will need your bill" ------------------------------------------- */
+
+/* The single most load-bearing block on the page. Someone arriving without a
+   bill in front of them cannot answer question one, and until this existed
+   nothing told them that before they had already decided the page was not for
+   them. */
+.wb-need {
+  margin-top: 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--rule));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.wb-need__head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.wb-need__head svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.wb-need__body {
+  margin: 0.375rem 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
+
+.wb-need__body b {
+  color: var(--ink);
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-need__how {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.625rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wb-need__how:hover {
+  text-decoration: underline;
+}
+
+/* --- what you have answered so far --------------------------------------- */
+
+/* The thing that makes a stepped form bearable. Without it, answering question
+   six means trusting that questions one to five went somewhere; with it, they
+   are on screen, correct, and one press from being changed. */
+.wb-answers {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.wb-answers__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.625rem;
+  font-size: var(--fs-small);
+  background: var(--surface);
+}
+
+.wb-answers__row + .wb-answers__row {
+  border-top: 1px solid var(--rule);
+}
+
+.wb-answers__ok {
+  flex: none;
+  color: var(--live);
+}
+
+.wb-answers__label {
+  color: var(--ink-soft);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-answers__value {
+  margin-inline-start: auto;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.wb-answers__edit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+
+.wb-answers__edit:hover {
+  background: color-mix(in srgb, var(--ink-faint) 15%, transparent);
+  color: var(--accent);
+}
+
+/* --- the question card --------------------------------------------------- */
+
+.wb-card-step {
+  margin-top: 1rem;
+  padding: 1.25rem 1.125rem 1.375rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-card-step:focus {
+  outline: none;
+}
+
+/* Hidden steps stay in the DOM - their fields still have to submit - so the
+   attribute selector is what actually removes them from the layout. */
+.wb-step[hidden] {
+  display: none;
+}
+
+.wb-step {
+  animation: wb-step-in 0.26s ease-out;
+}
+
+@keyframes wb-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-step {
+    animation: none;
+  }
+}
+
+.wb-step__q {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+@media (min-width: 34rem) {
+  .wb-step__q {
+    font-size: 1.375rem;
+  }
+}
+
+.wb-step__qUr {
+  display: block;
+  margin-top: 0.25rem;
+  direction: rtl;
+  text-align: right;
+  font-family: var(--urdu);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  line-height: 2;
+  color: var(--ink-soft);
+}
+
+.wb-step__lede {
+  margin: 0.4rem 0 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+}
+
+.wb-step > .wb-field:first-of-type,
+.wb-step > .wb-appliances,
+.wb-step > .wb-field {
+  margin-top: 1.125rem;
+}
+
+/* The answer to the question in the heading. It gets the size because on a
+   one-question screen there is nothing else competing for it. */
+.wb-input--lead {
+  font-size: 1.25rem;
+  font-weight: 660;
+  padding-block: 0.6rem;
+}
+
+/* --- appliance rows ------------------------------------------------------ */
+
+/* No inner scroller. Twenty-three rows in a 26rem box with its own scrollbar
+   was tidier and worse: on a phone the swipe that was meant to move the page
+   gets eaten by the list, which is the exact complaint that started this
+   rebuild. A long step that scrolls with the document is predictable, and the
+   step is the only thing on screen anyway. */
+.wb-appliances {
+  margin-top: 1rem;
+}
+
+/* A row with something in it stops looking like the twenty that do not. On a
+   screen of twenty-three near-identical rows this is the only feedback that
+   an entry landed. */
+.wb-appliance-row.is-set .wb-appliance > span:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.wb-appliance-row.is-set .wb-appliance__input {
+  border-color: var(--live);
+  background: var(--live-wash);
+  font-weight: 660;
+}
+
+/* --- step navigation ----------------------------------------------------- */
+
+.wb-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1.125rem;
+}
+
+.wb-nav__fwd {
+  flex: 1;
+  min-width: 11rem;
+}
+
+/* The submit button carries margin-top for its original life at the foot of a
+   long form. In the nav row it is one of two controls on a shared baseline. */
+.wb-nav .wb-submit {
+  margin-top: 0;
+}
+
+.wb-nav__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.8125rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wb-nav__back:hover:not(:disabled) {
+  border-color: var(--ink-faint);
+  color: var(--ink);
+}
+
+.wb-nav__back:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.wb-nav__finish {
+  flex-basis: 100%;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-small);
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.wb-nav__finish:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+/* --- back and forth between form and results ----------------------------- */
+
+.wb-redo {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.25rem;
+}
+
+.wb-redo--back {
+  justify-content: flex-start;
+  margin-top: 1rem;
+}
+
+.wb-redo__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wb-redo__btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ============================================================================
+   Folded small print
+
+   Disclaimers, privacy and the assumptions list. Every line of it is worth
+   keeping and none of it is worth reading before the first question. Open on
+   the page it read as a warning that the tool cannot be trusted; one press
+   away it reads as what it is.
+   ========================================================================= */
+
+.wb-smallprint {
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+}
+
+.wb-fold {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-fold + .wb-fold {
+  margin-top: 0.5rem;
+}
+
+.wb-fold--inline {
+  margin-top: 2.25rem;
+}
+
+.wb-fold > summary {
+  padding: 0.6875rem 0.875rem;
+  cursor: pointer;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.wb-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A caret we draw, so it can rotate. The native marker cannot be animated and
+   sits in a different place in every engine. */
+.wb-fold > summary::before {
+  content: '';
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  color: var(--ink-faint);
+  transition: transform 0.2s ease;
+}
+
+.wb-fold[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+/* The caret is a CSS triangle: its LEFT border is the arrowhead, so unlike the
+   spacing above it cannot become a logical property — `border-inline-start`
+   would silently point it the wrong way in RTL while looking correct in the
+   source. Mirror the whole shape instead. Closed, it points left (toward the
+   text, which now runs right to left); open, it still points down. */
+html[dir="rtl"] .wb-fold > summary::before {
+  transform: scaleX(-1);
+}
+
+html[dir="rtl"] .wb-fold[open] > summary::before {
+  transform: scaleX(-1) rotate(-90deg);
+}
+
+.wb-fold > summary:hover {
+  color: var(--accent);
+}
+
+.wb-fold__body {
+  padding: 0 0.875rem 0.875rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+  line-height: 1.65;
+}
+
+.wb-fold__body p {
+  margin: 0 0 0.625rem;
+}
+
+.wb-fold__body p:last-child {
+  margin-bottom: 0;
+}
+
+.wb-fold__body b {
+  color: var(--ink);
+}
+
+.wb-fold__body .wb-assumptions {
+  margin: 0;
+}
+
+/* --- the other two routes, at the foot ----------------------------------- */
+
+.wb-alts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.wb-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wb-alt:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ============================================================================
+   The assistant: launcher and dock
+
+   It was a column. See the note on the desktop block above for why it is not
+   one any more. What it has to keep, now that it is a button, is discoverable
+   presence: the whole risk of moving a feature into a bubble is that it becomes
+   a feature nobody finds. Hence a label rather than a bare icon, a dot when the
+   figures arrive, and a resting position that does not move.
+   ========================================================================= */
+
+.wb-launch {
+  position: fixed;
+  inset-inline-end: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 55;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1.375rem 0.5rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--baba-ink) 30%, var(--baba-amber));
+  border-radius: 999px;
+  background: var(--baba-amber);
+  color: var(--baba-amber-ink);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 10px 28px -8px rgb(0 0 0 / 0.5);
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.wb-launch:hover {
+  filter: brightness(1.06);
+  transform: translateY(-2px);
+}
+
+.wb-launch__face {
+  /* The one exception to "never place the avatar on amber": his own badge sits
+     on the paper fill the component draws, and that badge is what separates him
+     from the button behind it. */
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--baba-ink) 22%, transparent);
+}
+
+.wb-launch__label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  text-align: start;
+}
+
+.wb-launch__name {
+  font-family: var(--font-baba-name), var(--sans);
+  font-weight: 800;
+  font-size: 1.3125rem;
+  line-height: 1.05;
+}
+
+.wb-launch__sub {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+.wb-launch__dot {
+  position: absolute;
+  top: 0.35rem;
+  inset-inline-end: 0.35rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--baba-good);
+  border: 2px solid var(--baba-amber);
+}
+
+/* Below 26rem the label is what pushes the button into the thumb zone of the
+   opposite hand. The icon alone is unambiguous once the dock has been opened
+   even once, and the accessible name is on the button either way. */
+/* The label is what makes him findable, so it survives much further down than
+   a bare icon button would. Only the second line goes. */
+@media (max-width: 26rem) {
+  .wb-launch__sub {
+    display: none;
+  }
+
+  .wb-launch {
+    padding-inline-end: 0.875rem;
+  }
+}
+
+/* --- the dock ------------------------------------------------------------ */
+
+/* Full screen on a phone, a panel on a laptop. Not a compromise between the
+   two: a 380px card floating over a 390px viewport is a worse phone experience
+   than the page it covers, and a full-screen takeover on a laptop throws away
+   the results the conversation is about. */
+.wb-dock {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  animation: wb-dock-in 0.2s ease-out;
+}
+
+.wb-dock[hidden] {
+  display: none;
+}
+
+@keyframes wb-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-dock {
+    animation: none;
+  }
+}
+
+.wb-dock:focus {
+  outline: none;
+}
+
+.wb-dock__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
+}
+
+.wb-dock__title {
+  display: flex;
+  flex-direction: column;
+  margin-inline-end: auto;
+  min-width: 0;
+}
+
+/* Baloo Bhaijaan 2 carries Urdu marks, so its line box is much taller than the
+   glyphs it draws. Stating the line-height is the fix; padding is not. */
+.wb-dock__name {
+  font-family: var(--font-baba-name), var(--sans);
+  font-weight: 800;
+  font-size: 1.375rem;
+  line-height: 0.92;
+  color: var(--ink);
+}
+
+.wb-dock__role {
+  margin-top: 0.3rem;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--baba-amber-deep);
+}
+
+.wb-dock__close {
+  display: inline-flex;
+  padding: 0.35rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.wb-dock__close:hover {
+  background: color-mix(in srgb, var(--ink-faint) 18%, transparent);
+  color: var(--ink);
+}
+
+/* The body scrolls; the bar and the composer do not. */
+.wb-dock__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 1rem 1rem;
+  overflow: hidden;
+}
+
+/* Sized to be worked in, not glanced at.
+   It was 26rem x 40rem, which is a widget. This is the most expensive feature
+   on the page and the one people will spend the longest inside, so it gets the
+   room to hold a real conversation: a 30rem measure is a comfortable reading
+   column for the serif, and the height takes what the viewport can spare. */
+@media (min-width: 40rem) {
+  .wb-dock {
+    inset: auto 1.25rem 1.25rem auto;
+    width: min(30rem, calc(100vw - 2.5rem));
+    height: min(46rem, calc(100vh - 7rem));
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    box-shadow: 0 24px 64px -14px rgb(0 0 0 / 0.45);
+    overflow: hidden;
+  }
+}
+
+/* On a big screen there is room for him to be a proper panel. */
+@media (min-width: 90rem) {
+  .wb-dock {
+    width: 33rem;
+    height: min(50rem, calc(100vh - 7rem));
+  }
+}
+
+/* These used to live inside a min-width:60rem block, because `embedded` meant
+   "in the desktop side column". It now means "inside the dock", which exists at
+   every width, so they are unconditional. */
+.wb-chat--embedded {
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* `flex: 1 1 0` would stretch the log to full height with one greeting in it,
+   which is what put 600px of empty panel between the openers and the composer
+   on a cold load. `1 1 auto` lets it size to its content until there is more
+   content than room. */
+.wb-chat--embedded .wb-chat__log {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Reaching the end of the transcript must not hand the scroll to the page
+     behind it. */
+  overscroll-behavior: contain;
+}
+
+.wb-chat--embedded .wb-chat__composer {
+  flex: none;
+}
+
+/* ============================================================================
+   First visit
+
+   Four cards and a button, in the native top layer via <dialog>.showModal().
+   See Welcome.tsx for why this is keyed on browser storage rather than the
+   IP address it was asked for.
+   ========================================================================= */
+
+.wb-welcome {
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 3rem);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--fs-body);
+  overflow: auto;
+  box-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.5);
+}
+
+.wb-welcome::backdrop {
+  background: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.wb-welcome__inner {
+  padding: 1.375rem 1.25rem 1.25rem;
+}
+
+.wb-welcome__eyebrow {
+  margin: 0 0 0.3rem;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.wb-welcome__title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.wb-welcome__points {
+  margin: 1.125rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.875rem;
+}
+
+.wb-welcome__point {
+  display: flex;
+  gap: 0.625rem;
+  font-size: var(--fs-small);
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
+
+.wb-welcome__point strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 660;
+}
+
+.wb-welcome__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.wb-welcome__actions {
+  margin-top: 1.375rem;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+}
+
+.wb-welcome__actions .wb-submit {
+  margin-top: 0;
+}
+
+.wb-welcome__alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink-soft);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wb-welcome__alt:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* In the dock these two notes are permanent furniture below the composer, and
+   between them they were taking a third of a 640px panel away from the
+   transcript. The first is redundant there anyway - it offers the form, which
+   is the page directly behind the dock - so it goes. The privacy line stays,
+   because it is a promise about where the figures go, and that has to be
+   readable wherever the figures are being sent from. */
+.wb-dock .wb-chat__note {
+  display: none;
+}
+
+.wb-dock .wb-chat__privacy {
+  margin-top: 0.5rem;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+}
+
+/* The dock already frames the conversation, so the log's own border draws a
+   second box inside the first and makes an empty transcript look like a
+   deliberate blank panel rather than a chat waiting for a question. */
+.wb-dock .wb-chat__log {
+  border: 0;
+  padding-inline: 0;
+  min-height: 0;
+}
+
+/* Room under the last control for the launcher to float over.
+   Below 40rem the launcher is a circle pinned to the bottom-right corner, and
+   the page's 4rem foot was not quite enough to guarantee that "Next" clears it
+   once you have scrolled to the end - which is exactly when you are reaching
+   for it. */
+@media (max-width: 39.9375rem) {
+  .wb {
+    padding-bottom: 6.5rem;
+  }
+}
+
+
+/* ============================================================================
+   Bijli Baba
+
+   The badge itself is styled inside components/bijli-baba.tsx, not here: he
+   appears on the landing page and the methodology page as well, and neither of
+   those loads this file.
+   ========================================================================= */
+
+/* --- the transcript ------------------------------------------------------ */
+
+/* Bubbles, with his face at the top of the group. This replaced a pair of
+   coloured left rules, which was a readable way to show two speakers and a
+   completely anonymous one: nothing about it said who was talking. */
+.wb-msg {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+/* The bubble may not run the full width of the panel. A reply that reaches both
+   edges reads as a wall of text and loses the shape of a conversation; leaving
+   a margin on the far side is what makes the two speakers legible at a glance. */
+.wb-msg__col {
+  min-width: 0;
+  max-width: 92%;
+}
+
+.wb-msg--user .wb-msg__col {
+  max-width: 88%;
+}
+
+.wb-msg__face {
+  margin-top: 0.125rem;
+}
+
+.wb-msg__body {
+  margin: 0;
+  padding: 0.6875rem 0.875rem;
+  border-radius: 16px 16px 16px 4px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* What Baba says is set in the serif. It is the one thing on this page that
+     is a person talking rather than an interface labelling itself, and the
+     serif is what makes the advice read as considered instead of generated. */
+  font-family: var(--font-baba-say), Georgia, serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+/* The question is the reader's own, so it sits on the other side and takes the
+   ink fill. It is also the one bubble that is NOT in his voice, so it stays in
+   the interface font. */
+.wb-msg--user {
+  justify-content: flex-end;
+}
+
+/* The fill is the text colour and the text is the page.
+   The character sheet specifies a near-black bubble with cream text, which is
+   right on paper and invisible on this site's dark theme - #17202A on a #0B0F14
+   ground is a bubble you cannot see. Inverting the two live tokens gets the
+   specified look in light mode and the correct inverse in dark, from one rule,
+   with the contrast guaranteed in both because they are already the page's own
+   foreground and background. */
+.wb-msg--user .wb-msg__body {
+  border-radius: 16px 16px 4px 16px;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: var(--fs-body);
+}
+
+.wb-msg__thinking {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+/* Figures inside a serif bubble. They come back to the interface face so the
+   digits line up and the number reads as a fact rather than as prose. */
+.wb-chatnum {
+  white-space: nowrap;
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* --- the greeting -------------------------------------------------------- */
+
+.wb-chat__greeting {
+  margin: 0;
+  font-family: var(--font-baba-say), Georgia, serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+/* One amber pill per answer, maximum. It is the "one thing to do this week"
+   from his voice contract, rendered. */
+.wb-chat__opener {
+  font-family: var(--sans);
+}
+
+/* --- his own page -------------------------------------------------------- */
+
+.wb-babahead {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.wb-wordmark--baba {
+  font-family: var(--font-baba-name), var(--sans);
+  font-weight: 800;
+  /* Baloo carries Urdu marks, so its line box is far taller than its glyphs.
+     State the line-height; do not try to fix it with padding. */
+  line-height: 0.92;
+  letter-spacing: 0;
+}
+
+.wb-babahead__role {
+  margin: 0.4rem 0 0;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--baba-amber-deep);
+}
+
+.wb-babahead__line {
+  margin: 0.875rem 0 0;
+  font-family: var(--font-baba-say), Georgia, serif;
+  font-size: 1.1875rem;
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+/* The mechanics under his opening line. Kept, because how this thing works and
+   what it costs is worth saying - just not in the first sentence, and not in
+   his voice. */
+.wb-chat__coldnote {
+  margin-top: 0.625rem;
+}
+
+/* ============================================================================
+   The dock, tightened
+
+   The panel was 528x788 and the conversation was getting less than half of it.
+   Everything below is furniture reclaiming space it had no claim to: a field
+   label repeating what the placeholder already said, a suggestion strip
+   wrapping onto three lines, and paddings sized for a full page.
+
+   Nothing is removed - the label is still there for a screen reader, the
+   suggestions still rotate. They just stop taking the room the answer needs.
+   ========================================================================= */
+
+/* The placeholder reads "Ask about this bill". The label above it said "YOUR
+   QUESTION" a centimetre away, cost a whole row, and told nobody anything. */
+.wb-dock .wb-chat__composer > .wb-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* One row that scrolls sideways, not three that stack. Three rows of pills
+   between the answer and the composer pushed the thing being read off the top
+   of the panel. */
+.wb-dock .wb-chat__openers,
+.wb-dock .wb-chat__openers--compact {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-bottom: 0.125rem;
+}
+
+.wb-dock .wb-chat__openers::-webkit-scrollbar,
+.wb-dock .wb-chat__openers--compact::-webkit-scrollbar {
+  display: none;
+}
+
+.wb-dock .wb-chat__opener {
+  white-space: nowrap;
+  flex: none;
+}
+
+/* A rule between the conversation and the controls under it. Without one the
+   transcript appeared to simply stop, which is what made the clipped last line
+   read as a broken panel rather than as more to scroll. */
+.wb-dock .wb-chat__openers--compact {
+  margin-top: 0;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--rule);
+}
+
+.wb-dock .wb-chat__composer {
+  margin-top: 0.625rem;
+}
+
+.wb-dock .wb-chat__input {
+  min-height: 3.25rem;
+}
+
+.wb-dock .wb-chat__actions {
+  margin-top: 0.5rem;
+}
+
+/* The last line fades instead of being guillotined by the edge of the box.
+   A hard cut through the middle of a sentence looks like a rendering fault; a
+   fade is the same information saying "there is more below". */
+.wb-dock .wb-chat__log {
+  padding-bottom: 0.5rem;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
+}
+
+/* Scrolled to the end there is nothing below, so nothing should be faded. */
+.wb-dock .wb-chat__log[data-at-end='true'] {
+  mask-image: none;
+  -webkit-mask-image: none;
+}

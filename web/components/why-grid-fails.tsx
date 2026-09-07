@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import type { Failures } from "@/lib/i18n/dictionaries/en/failures";
+import Link from "@/components/i18n/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
@@ -84,7 +85,7 @@ function CountUp({
   }, [seen, to, reduce]);
   return (
     <span ref={ref} className={className}>
-      {v.toLocaleString(undefined, {
+      {v.toLocaleString("en-PK", {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
       })}
@@ -136,9 +137,11 @@ function ChapterHead({
   accent,
   icon: Icon,
   children,
+  t,
 }: {
   n: number;
   title: string;
+  t: Failures;
   accent: AccentKey;
   icon: LucideIcon;
   children?: ReactNode;
@@ -149,7 +152,7 @@ function ChapterHead({
       <div className="flex items-center gap-2">
         <Icon className={`h-5 w-5 ${A.text}`} strokeWidth={1.75} />
         <p className={`text-xs font-bold uppercase tracking-[0.18em] ${A.text}`}>
-          Chapter {n}
+          {t.ui.chapter} {n}
         </p>
       </div>
       <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-fg sm:text-4xl">
@@ -173,54 +176,52 @@ function Note({ children }: { children: ReactNode }) {
 const INSTALLED = 48316;
 const DEMAND = 29201;
 const AVAILABLE = 27528;
+/* Derived, not typed again: this used to be the literal "1,673 MW short" in
+   the markup, which would have silently disagreed with the two figures above
+   the first time either of them moved. */
+const SHORTFALL = DEMAND - AVAILABLE;
 
 /* Waterfall steps, from the engine's per-fuel availability factors applied
    to the mapped fleet. They sum exactly:
    48,316 - 1,182 - 7,227 - 8,361 - 4,018 = 27,528. */
 const WATERFALL = [
   {
-    title: "Start with everything",
+    k: "s1",
     ded: 0,
     after: INSTALLED,
-    text:
-      "48,316 MW of power plants, every one in the country. The most power ever needed at once was 29,201 MW. On paper, that is plenty.",
+    
   },
   {
-    title: "The sun is down",
+    k: "s2",
     ded: 1182,
     after: 47134,
-    text:
-      "Demand peaks at 11pm, after sunset. All the country's solar, 1,182 MW, makes nothing at that hour. This is measured, not assumed: grid solar output is 0 MW in the year's ten busiest hours.",
+    
   },
   {
-    title: "Wind and water do their own thing",
+    k: "s3",
     ded: 7227,
     after: 39907,
-    text:
-      "Wind only counts for 22% of its 1,842 MW fleet at the evening peak. Hydro is bigger at 12,867 MW, but rivers, dams and irrigation hold it to 55%. Together that is another 7,227 MW gone.",
+    
   },
   {
-    title: "Machines age and break",
+    k: "s4",
     ded: 8361,
     after: 31546,
-    text:
-      "Gas, coal and nuclear plants slow down in the heat, sit in repairs, or trip and fail. The model's availability (60% gas, 70% coal, 85% nuclear) removes another 8,361 MW.",
+    
   },
   {
-    title: "Too expensive to switch on",
+    k: "s5",
     ded: 4018,
     after: AVAILABLE,
-    text:
-      "Pakistan has 7,621 MW of oil and diesel plants. Oil is the costliest fuel on the system, so these run last. Counted at 45% availability, 4,018 MW sits idle.",
+    
   },
   {
-    title: "What is actually left",
+    k: "s6",
     ded: 0,
     after: AVAILABLE,
-    text:
-      "27,528 MW left, against 29,201 MW of demand. The country that began with nearly double its needs is now 1,673 MW short, and the power cuts begin.",
+    
   },
-];
+] as const;
 
 /* T&D losses, % (measured, NEPRA SIR 2025). */
 const LOSSES = [
@@ -250,21 +251,18 @@ const DAY_SOLAR = [0, 0, 0, 0, 0, 24, 109, 226, 313, 376, 408, 418, 407,
 
 /* ── page ────────────────────────────────────────────────────────────── */
 
-export function WhyGridFails() {
+export function WhyGridFails({ t }: { t: Failures }) {
   return (
     <div className="pb-24">
-      <Hook />
+      <Hook t={t} />
       <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
-        <Waterfall />
-        <Money />
-        <WrongPlace />
-        <Leak />
-        <Timing />
-        <Blackouts />
-        <p className="mt-16 max-w-[70ch] border-t border-line/60 pt-8 text-xs leading-relaxed text-faint">
-          Sources: this project&apos;s model, measured NPCC series, NEPRA&apos;s
-          State of Industry Report 2025, and the Pakistan Electricity Review 2025.
-        </p>
+        <Waterfall t={t} />
+        <Money t={t} />
+        <WrongPlace t={t} />
+        <Leak t={t} />
+        <Timing t={t} />
+        <Blackouts t={t} />
+        <p className="mt-16 max-w-[70ch] border-t border-line/60 pt-8 text-xs leading-relaxed text-faint">{t.hero.sources}</p>
       </div>
     </div>
   );
@@ -272,7 +270,7 @@ export function WhyGridFails() {
 
 /* ── hero ────────────────────────────────────────────────────────────── */
 
-function Hook() {
+function Hook({ t }: { t: Failures }) {
   return (
     <section className="relative isolate overflow-hidden bg-ink text-white">
       <div
@@ -289,16 +287,12 @@ function Hook() {
       />
       <div className="mx-auto max-w-[1200px] px-6 py-16 sm:px-8 lg:py-20">
         <span className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-light">
-          Why the grid fails
+          {t.hero.eyebrow}
         </span>
         <h1 className="mt-3 max-w-[18ch] font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
-          Why does Pakistan still run out of power?
+          {t.hero.title}
         </h1>
-        <p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-white/75">
-          On paper, the country has almost twice the power plants it needs. The
-          lights still go out, on bad evenings for hours. Here is where it all
-          goes, in six short chapters.
-        </p>
+        <p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-white/75">{t.hero.lede}</p>
         <div className="mt-8 grid max-w-xl grid-cols-2 gap-8">
           <div>
             <p className="flex items-baseline gap-1.5">
@@ -308,7 +302,7 @@ function Hook() {
               />
               <span className="text-sm font-semibold text-amber-light">MW</span>
             </p>
-            <p className="mt-1 text-sm text-white/60">power plants, installed</p>
+            <p className="mt-1 text-sm text-white/60">{t.ui.installed}</p>
           </div>
           <div>
             <p className="flex items-baseline gap-1.5">
@@ -319,7 +313,7 @@ function Hook() {
               <span className="text-sm font-semibold text-amber-light">MW</span>
             </p>
             <p className="mt-1 text-sm text-white/60">
-              most power ever needed at once
+              {t.ui.everNeeded}
             </p>
           </div>
         </div>
@@ -330,7 +324,7 @@ function Hook() {
 
 /* ── chapter 1: where the power goes ─────────────────────────────────── */
 
-function Waterfall() {
+function Waterfall({ t }: { t: Failures }) {
   const [step, setStep] = useState(0);
   const reduce = usePrefersReducedMotion();
   const s = WATERFALL[step];
@@ -339,12 +333,8 @@ function Waterfall() {
 
   return (
     <section className={SECTION}>
-      <ChapterHead n={1} title="Where the power goes" accent="amber" icon={Activity}>
-        <p>
-          Most of that power can&apos;t show up when it matters. Step through
-          the busiest evening of the year, 11pm on 20 June 2025, and watch the
-          usable power shrink. Every drop is the model&apos;s own arithmetic.
-        </p>
+      <ChapterHead t={t} n={1} title={t.ch1.title} accent="amber" icon={Activity}>
+        <p>{t.ch1.lede}</p>
       </ChapterHead>
 
       <div className="mt-8 max-w-[760px]">
@@ -366,7 +356,7 @@ function Waterfall() {
             className="absolute top-[-22px] -translate-x-1/2 whitespace-nowrap text-[10px] font-semibold tabular-nums text-fg"
             style={{ left: `${pct(DEMAND)}%` }}
           >
-            demand · 29,201 MW
+            {t.ui.demandWord} · 29,201 MW
           </span>
         </div>
 
@@ -377,50 +367,50 @@ function Waterfall() {
                 last ? "text-danger" : "text-fg"
               }`}
             >
-              {s.after.toLocaleString()}
+              {s.after.toLocaleString("en-PK")}
             </span>
-            <span className="text-sm font-semibold text-muted">MW left</span>
+            <span className="text-sm font-semibold text-muted">{t.ui.mwLeft}</span>
           </p>
           {s.ded > 0 && (
             <span className="text-sm font-semibold tabular-nums text-danger">
-              −{s.ded.toLocaleString()} MW
+              −{s.ded.toLocaleString("en-PK")} MW
             </span>
           )}
           {last && (
             <span className="text-sm font-semibold tabular-nums text-danger">
-              1,673 MW short
+              {t.ui.shortBy.replace("{v}", SHORTFALL.toLocaleString("en-PK"))}
             </span>
           )}
         </div>
 
         <div className="mt-4 flex items-start justify-between gap-4">
           <div>
-            <p className="text-base font-bold text-fg">{s.title}</p>
+            <p className="text-base font-bold text-fg">{t.ch1[`${s.k}t` as const]}</p>
             <p className="mt-1.5 min-h-[6.5rem] max-w-[58ch] text-base leading-relaxed text-muted">
-              {s.text}
+              {t.ch1[`${s.k}b` as const]}
             </p>
           </div>
           <div className="flex shrink-0 gap-1.5">
             <button
               onClick={() => setStep((v) => Math.max(0, v - 1))}
               disabled={step === 0}
-              aria-label="Previous"
+              aria-label={t.nav.prev}
               className="grid h-10 w-10 place-items-center rounded-full border border-line text-muted hover:text-fg disabled:opacity-30"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="rtl:-scale-x-100 h-4 w-4" />
             </button>
             {!last ? (
               <button
                 onClick={() => setStep((v) => v + 1)}
-                aria-label="Next"
+                aria-label={t.ui.next}
                 className="grid h-10 w-10 place-items-center rounded-full bg-amber text-white hover:brightness-110"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="rtl:-scale-x-100 h-4 w-4" />
               </button>
             ) : (
               <button
                 onClick={() => setStep(0)}
-                aria-label="Start over"
+                aria-label={t.nav.restart}
                 className="grid h-10 w-10 place-items-center rounded-full border border-line text-muted hover:text-fg"
               >
                 <RotateCcw className="h-4 w-4" />
@@ -434,18 +424,14 @@ function Waterfall() {
             <button
               key={i}
               onClick={() => setStep(i)}
-              aria-label={`Step ${i + 1}`}
+              aria-label={`${t.nav.step} ${i + 1}`}
               className={`h-1.5 flex-1 rounded-full transition-colors ${
                 i <= step ? "bg-amber" : "bg-line"
               }`}
             />
           ))}
         </div>
-        <Note>
-          From the engine&apos;s per-fuel availability factors on the mapped
-          fleet; the solar zero is measured (NPCC, all top-10 FY25 demand
-          hours). Steps add up exactly to the model&apos;s 27,528 MW available.
-        </Note>
+        <Note>{t.ch1.note}</Note>
       </div>
     </section>
   );
@@ -454,39 +440,28 @@ function Waterfall() {
 /* ── chapter 2: paid even when switched off ──────────────────────────── */
 
 const LOOP = [
-  { icon: Users, label: "People", note: "pay bills, or don't" },
-  { icon: Zap, label: "DISCOs", note: "collect too little", broken: true },
-  { icon: Banknote, label: "Power buyer", note: "can't pay in full" },
-  { icon: Factory, label: "Generators", note: "invoices pile up" },
-  { icon: Fuel, label: "Fuel suppliers", note: "want cash up front" },
+  { icon: Users, k: "people" },
+  { icon: Zap, k: "discos", broken: true },
+  { icon: Banknote, k: "buyer" },
+  { icon: Factory, k: "gens" },
+  { icon: Fuel, k: "fuel" },
 ] as const;
 
-function Money() {
+function Money({ t }: { t: Failures }) {
   const reduce = usePrefersReducedMotion();
   const [ref, seen] = useInView<HTMLDivElement>();
   return (
     <section className={SECTION}>
-      <ChapterHead n={2} title="Paid even when switched off" accent="gold" icon={Banknote}>
-        <p>
-          Most power plants here are paid just for being available, even when
-          they are switched off. These are called capacity payments, and you
-          pay them in every bill. That is why the idle oil plants from Chapter 1
-          still cost money.
-        </p>
-        <p>
-          Then the money runs out. Distribution companies don&apos;t collect
-          enough (Chapter 4 shows why), so they can&apos;t fully pay the power
-          buyer, who can&apos;t pay the generators, who can&apos;t buy fuel, so
-          plants that could run sometimes don&apos;t. The pile-up is called
-          circular debt.
-        </p>
+      <ChapterHead t={t} n={2} title={t.ch2.title} accent="gold" icon={Banknote}>
+        <p>{t.ch2.p1}</p>
+        <p>{t.ch2.p2}</p>
       </ChapterHead>
 
       {/* the loop */}
       <div ref={ref} className="mt-8">
         <div className="flex flex-wrap items-stretch gap-2">
           {LOOP.map((n, i) => (
-            <div key={n.label} className="flex items-center gap-2">
+            <div key={n.k} className="flex items-center gap-2">
               <div
                 className={`w-[130px] rounded-xl border px-3 py-2.5 text-center ${
                   "broken" in n && n.broken
@@ -500,12 +475,12 @@ function Money() {
                   }`}
                   strokeWidth={1.75}
                 />
-                <p className="mt-1 text-xs font-semibold text-fg">{n.label}</p>
-                <p className="text-[10px] leading-tight text-faint">{n.note}</p>
+                <p className="mt-1 text-xs font-semibold text-fg">{t.ch2[n.k]}</p>
+                <p className="text-[10px] leading-tight text-faint">{t.ch2[`${n.k}Note` as const]}</p>
               </div>
               {i < LOOP.length - 1 && (
                 <ArrowRight
-                  className={`h-4 w-4 shrink-0 ${
+                  className={`rtl:-scale-x-100 h-4 w-4 shrink-0 ${
                     i === 0 ? "text-danger/70" : "text-faint"
                   } ${seen && !reduce && i === 0 ? "animate-pulse" : ""}`}
                 />
@@ -513,20 +488,17 @@ function Money() {
             </div>
           ))}
         </div>
-        <Note>
-          Money should flow left to right, and power back the other way. The
-          first arrow is where it breaks.
-        </Note>
+        <Note>{t.ch2.note1}</Note>
       </div>
 
       {/* the figures the reports actually give */}
       <div className="mt-8 grid max-w-[820px] gap-x-10 gap-y-6 sm:grid-cols-3">
         {[
-          { v: 2393, l: "circular debt at the end of 2023-24" },
-          { v: 1614, l: "at the end of 2024-25, after a big government paydown" },
-          { v: 276, l: "added to the debt in one year by grid losses alone" },
+          { v: 2393, k: "debt24" },
+          { v: 1614, k: "debt25" },
+          { v: 276, k: "debtAdd" },
         ].map((d) => (
-          <div key={d.l}>
+          <div key={t.ui[d.k as "debt24" | "debt25" | "debtAdd"]}>
             <p className="flex items-baseline gap-1.5">
               <span className="font-display text-3xl font-extrabold tabular-nums text-cat-gold sm:text-4xl">
                 Rs <CountUp to={d.v} />
@@ -534,22 +506,19 @@ function Money() {
               <span className="text-sm font-semibold text-cat-gold/70">bn</span>
             </p>
             <p className="mt-1.5 max-w-[26ch] text-sm leading-snug text-muted">
-              {d.l}
+              {t.ui[d.k as "debt24" | "debt25" | "debtAdd"]}
             </p>
           </div>
         ))}
       </div>
-      <Note>
-        Debt figures: NEPRA State of Industry Report 2025. Loss contribution:
-        Pakistan Electricity Review 2025, p.19.
-      </Note>
+      <Note>{t.ch2.note2}</Note>
     </section>
   );
 }
 
 /* ── chapter 3: the power is in the wrong place ──────────────────────── */
 
-function WrongPlace() {
+function WrongPlace({ t }: { t: Failures }) {
   const [mode, setMode] = useState<"plants" | "people">("plants");
   const [geo, setGeo] = useState<{
     outline: string;
@@ -638,25 +607,21 @@ function WrongPlace() {
   return (
     <section className={SECTION}>
       <ChapterHead
+        t={t}
         n={3}
-        title="The power is in the wrong place"
+        title={t.ch3.title}
         accent="teal"
         icon={MapPin}
       >
-        <p>
-          Much of the power is made in the south: Thar coal, Karachi&apos;s
-          plants, the wind corridor. But most of the people, and most of the
-          demand, are up north in Punjab. Switch between the two maps and you
-          can see the gap.
-        </p>
+        <p>{t.ch3.p1}</p>
       </ChapterHead>
 
       <div className="mt-8">
         <div className="flex gap-1.5">
           {(
             [
-              ["plants", "Where the power is made"],
-              ["people", "Where it is used"],
+              ["plants", t.ui.whereMade],
+              ["people", t.ui.whereUsed],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -700,34 +665,22 @@ function WrongPlace() {
             </svg>
             <figcaption className="mt-3 border-t border-line/60 pt-3 text-xs text-muted">
               {mode === "plants"
-                ? "231 plants, sized by capacity (measured)"
-                : "District demand, sized by station peaks (measured + modelled)"}
+                ? t.ui.plantsCaption
+                : t.ui.demandCaption}
             </figcaption>
           </figure>
         ) : failed ? (
-          <p className="py-16 text-sm text-muted">
-            The map couldn&apos;t load. The rest of the chapter still stands.
-          </p>
+          <p className="py-16 text-sm text-muted">{t.ch3.mapFail}</p>
         ) : (
           <p className="py-16 text-sm text-muted">Loading map…</p>
         )}
       </div>
 
       <Reveal>
-        <div className="mt-8 max-w-[680px] border-l-2 border-cat-teal/50 bg-cat-teal/[0.05] py-5 pl-5">
-          <p className="text-lg font-bold text-fg">But the wires aren&apos;t the problem</p>
-          <p className="mt-2 max-w-[60ch] text-base leading-relaxed text-muted">
-            You&apos;d expect the long haul from south to north to be the
-            bottleneck. It isn&apos;t, at least not in the evening. This project
-            measured the lines between provinces against the power that needs to
-            move, and the busiest one runs at just 24.7% of what it can carry.
-            The rest are lower. At the peak, the problem isn&apos;t moving the
-            power. It&apos;s that there isn&apos;t enough power to move.
-          </p>
-          <Note>
-            Model finding: required transfers (zonal balance) vs measured PSS/E
-            line limits, FY25 evening peak.
-          </Note>
+        <div className="mt-8 max-w-[680px] border-s-2 border-cat-teal/50 bg-cat-teal/[0.05] py-5 ps-5">
+          <p className="text-lg font-bold text-fg">{t.ch3.sub}</p>
+          <p className="mt-2 max-w-[60ch] text-base leading-relaxed text-muted">{t.ch3.p2}</p>
+          <Note>{t.ch3.note}</Note>
         </div>
       </Reveal>
     </section>
@@ -736,20 +689,15 @@ function WrongPlace() {
 
 /* ── chapter 4: power no one pays for ────────────────────────────────── */
 
-function Leak() {
+function Leak({ t }: { t: Failures }) {
   const [whatIf, setWhatIf] = useState(false);
   const reduce = usePrefersReducedMotion();
   const [ref, seen] = useInView<HTMLDivElement>();
   const maxPct = LOSSES[0].pct;
   return (
     <section className={SECTION}>
-      <ChapterHead n={4} title="Power no one pays for" accent="blue" icon={Droplets}>
-        <p>
-          Between the power station and a paying customer, electricity leaks
-          away: old wires, theft, and bills that never get collected. How much
-          depends a lot on where you live. These are the measured loss rates for
-          every distribution company.
-        </p>
+      <ChapterHead t={t} n={4} title={t.ch4.title} accent="blue" icon={Droplets}>
+        <p>{t.ch4.p1}</p>
       </ChapterHead>
 
       <div ref={ref} className="mt-8 max-w-[720px]">
@@ -770,7 +718,7 @@ function Leak() {
                     style={{ width: seen ? `${(val / maxPct) * 100}%` : "0%" }}
                   />
                 </div>
-                <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted">
+                <span className="w-12 shrink-0 text-end text-xs tabular-nums text-muted">
                   {val.toFixed(1)}%
                 </span>
               </div>
@@ -788,25 +736,20 @@ function Leak() {
                 : "border-flow/50 bg-flow/10 text-flow hover:bg-flow/20"
             }`}
           >
-            {whatIf ? "Back to reality" : "What if the worst four matched the best?"}
+            {whatIf ? t.ui.backReality : t.ui.whatIf}
           </button>
           {whatIf && (
             <p className="text-sm tabular-nums">
               <span className="font-display text-xl font-extrabold text-ok">
-                ~{FREED_GWH.toLocaleString()} GWh
+                ~{FREED_GWH.toLocaleString("en-PK")} GWh
               </span>{" "}
               <span className="text-muted">
-                freed a year, about {FREED_MW} MW around the clock
+                {t.ui.freedLine.replace("{mw}", String(FREED_MW))}
               </span>
             </p>
           )}
         </div>
-        <Note>
-          Losses measured (NEPRA SIR 2025). The what-if uses those rates and
-          each company&apos;s reported sales: bringing SEPCO, QESCO, PESCO and
-          HESCO down to IESCO&apos;s 8.6% saves the energy shown, roughly half
-          the evening gap, without building anything.
-        </Note>
+        <Note>{t.ch4.note}</Note>
       </div>
     </section>
   );
@@ -814,7 +757,7 @@ function Leak() {
 
 /* ── chapter 5: the problem is at night ──────────────────────────────── */
 
-function Timing() {
+function Timing({ t }: { t: Failures }) {
   const reduce = usePrefersReducedMotion();
   const [ref, seen] = useInView<SVGSVGElement>();
   const [f, setF] = useState(0);
@@ -851,14 +794,8 @@ function Timing() {
 
   return (
     <section className={SECTION}>
-      <ChapterHead n={5} title="The problem is at night" accent="violet" icon={Moon}>
-        <p>
-          Rooftop solar now quietly covers the daytime, so the hours the grid
-          strains hardest have slid into the evening. 47 of the year&apos;s 50
-          busiest hours fall between 7pm and 1am. Here is the peak day itself:
-          national demand on top, and underneath, to the same scale, everything
-          the grid&apos;s solar made.
-        </p>
+      <ChapterHead t={t} n={5} title={t.ch5.title} accent="violet" icon={Moon}>
+        <p>{t.ch5.p1}</p>
       </ChapterHead>
 
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="mt-8 w-full max-w-[760px]">
@@ -918,30 +855,22 @@ function Timing() {
               demand peaks · 29,201 MW
             </text>
             <text x={x(11)} y={yD(418) - 8} textAnchor="middle" fontSize={10} fill="#B45309">
-              grid solar, only 418 MW at most
+              {t.ui.gridSolar}
             </text>
           </>
         )}
       </svg>
-      <Note>
-        Measured: NPCC hourly demand and grid-solar output, 20 June 2025 (the
-        FY25 peak day). Rooftop solar is invisible to the grid operator and
-        shows up here only as lower daytime demand.
-      </Note>
+      <Note>{t.ch5.note}</Note>
 
       <Reveal>
-        <div className="mt-8 flex max-w-[820px] flex-wrap items-center justify-between gap-4 border-l-2 border-cat-violet/50 bg-cat-violet/[0.05] py-5 pl-5 pr-5">
-          <p className="max-w-[52ch] text-base leading-relaxed text-muted">
-            So adding more solar does nothing for the evening shortfall, because
-            the shortfall starts after sunset. Only storage or firm power moves
-            it. Don&apos;t take this page&apos;s word for it.
-          </p>
+        <div className="mt-8 flex max-w-[820px] flex-wrap items-center justify-between gap-4 border-s-2 border-cat-violet/50 bg-cat-violet/[0.05] py-5 ps-5 pe-5">
+          <p className="max-w-[52ch] text-base leading-relaxed text-muted">{t.ch5.p2}</p>
           <Link
             href="/explore?view=forecast"
             className="flex shrink-0 items-center gap-1.5 rounded-full bg-cat-violet px-4 py-2 text-sm font-semibold text-white hover:brightness-110"
           >
-            Try it in the simulator
-            <ArrowRight className="h-3.5 w-3.5" />
+            {t.hero.tryIt}
+            <ArrowRight className="rtl:-scale-x-100 h-3.5 w-3.5" />
           </Link>
         </div>
       </Reveal>
@@ -951,33 +880,22 @@ function Timing() {
 
 /* ── chapter 6: when the whole grid fails ────────────────────────────── */
 
-function Blackouts() {
+function Blackouts({ t }: { t: Failures }) {
   const reduce = usePrefersReducedMotion();
   const [ref, seen] = useInView<HTMLDivElement>();
   return (
     <section className={SECTION}>
-      <ChapterHead n={6} title="When the whole grid fails" accent="danger" icon={PowerOff}>
-        <p>
-          The nationwide blackouts of January 2021 and January 2023 were a
-          different problem from the evening squeeze. They happened in winter,
-          at low demand, when the grid had plenty of power but lost its balance:
-          the system split apart and shut itself down within minutes. A
-          different failure, with a different fix, and outside what this
-          project&apos;s model covers.
-        </p>
-        <p>
-          The 2023 blackout shows the imbalance best. Breaking took about four
-          minutes. Putting the country back together took more than twenty
-          hours.
-        </p>
+      <ChapterHead t={t} n={6} title={t.ch6.title} accent="danger" icon={PowerOff}>
+        <p>{t.ch6.p1}</p>
+        <p>{t.ch6.p2}</p>
       </ChapterHead>
 
       <div ref={ref} className="mt-8 max-w-[720px] space-y-4">
         <div>
           <div className="flex items-baseline justify-between text-sm">
-            <span className="text-fg">Losing the grid</span>
+            <span className="text-fg">{t.ch6.losing}</span>
             <span className="font-semibold tabular-nums text-danger">
-              ~4 minutes
+              {t.ui.fourMin}
             </span>
           </div>
           <div className="mt-1.5 h-4 rounded-full bg-line/25">
@@ -991,8 +909,8 @@ function Blackouts() {
         </div>
         <div>
           <div className="flex items-baseline justify-between text-sm">
-            <span className="text-fg">Getting it back</span>
-            <span className="font-semibold tabular-nums text-fg">20+ hours</span>
+            <span className="text-fg">{t.ch6.getting}</span>
+            <span className="font-semibold tabular-nums text-fg">{t.ui.twentyHr}</span>
           </div>
           <div className="mt-1.5 h-4 rounded-full bg-line/25">
             <div
@@ -1003,10 +921,7 @@ function Blackouts() {
             />
           </div>
         </div>
-        <Note>
-          Both bars to the same time scale. Source: NEPRA inquiry report, 23
-          January 2023.
-        </Note>
+        <Note>{t.ch6.note}</Note>
       </div>
     </section>
   );

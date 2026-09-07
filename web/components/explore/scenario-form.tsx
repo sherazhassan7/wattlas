@@ -264,16 +264,21 @@ function RetirePlantForm({
           value={plantIdx}
           onChange={(e) => setPlantIdx(Number(e.target.value))}
         >
+          {/* Keyed by index, not by name. Two entries in the fleet genuinely
+              share a name - there are two Kurram Garhi units - and keying on it
+              made React treat them as one option, so one of the two could not
+              be selected and could not be retired. The value is already the
+              index, so this is the key it should always have had. */}
           {plants.map((p, i) => (
-            <option key={p.name} value={i}>
-              {p.name} ({p.capacity_mw?.toLocaleString() ?? "?"} MW)
+            <option key={i} value={i}>
+              {p.name} ({p.capacity_mw?.toLocaleString("en-PK") ?? "?"} MW)
             </option>
           ))}
         </select>
         {plant && (
           <p className="mt-0.5 text-[10px] text-faint capitalize">
             {plant.fuel_category ?? plant.fuel} ·{" "}
-            {plant.capacity_mw?.toLocaleString() ?? "unknown"} MW
+            {plant.capacity_mw?.toLocaleString("en-PK") ?? "unknown"} MW
           </p>
         )}
       </div>
@@ -392,7 +397,7 @@ function RaiseDemandForm({
         />
         {mode === "pct" && (
           <p className="mt-0.5 text-[10px] tabular-nums text-faint">
-            {amount}% of {province} peak ≈ {deltaMw.toLocaleString()} MW
+            {amount}% of {province} peak ≈ {deltaMw.toLocaleString("en-PK")} MW
           </p>
         )}
       </div>
@@ -499,7 +504,7 @@ function AddBatteryForm({
           ))}
         </div>
         <p className="mt-0.5 text-[10px] tabular-nums text-faint">
-          {(powerMw * duration).toLocaleString()} MWh · evaluated at the
+          {(powerMw * duration).toLocaleString("en-PK")} MWh · evaluated at the
           summer evening peak (23:00)
         </p>
       </div>

@@ -280,7 +280,7 @@ export function ScenarioResults({
             {result.temp_delta_mw != null && (
               <span className="pill text-warn">
                 {result.temp_delta_mw > 0 ? "+" : ""}
-                {result.temp_delta_mw.toLocaleString()} MW (temp adj.)
+                {result.temp_delta_mw.toLocaleString("en-PK")} MW (temp adj.)
               </span>
             )}
           </div>
@@ -438,7 +438,7 @@ function BatteryPanel({ b }: { b: BatteryBlock }) {
             <div key={h} className="flex flex-1 flex-col items-center gap-0.5">
               <span className="text-[9px] tabular-nums text-faint">
                 {b.shortfall_before_mw[i] > 0
-                  ? Math.round(b.shortfall_before_mw[i]).toLocaleString()
+                  ? Math.round(b.shortfall_before_mw[i]).toLocaleString("en-PK")
                   : ""}
               </span>
               <div className="relative flex h-20 w-full items-end justify-center gap-[3px]">

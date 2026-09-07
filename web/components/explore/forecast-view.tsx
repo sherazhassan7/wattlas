@@ -399,7 +399,7 @@ function DaySimPanel() {
           .setHTML(
             d
               ? `<strong>${d.name}</strong> · ${d.disco}<br/>` +
-                  `${Math.round(d.short[h]).toLocaleString()} MW short at ` +
+                  `${Math.round(d.short[h]).toLocaleString("en-PK")} MW short at ` +
                   `${String(h).padStart(2, "0")}:00` +
                   `<br/>${soFar} h in deficit so far today` +
                   `<br/><em>modelled allocation of the DISCO shortfall</em>`
@@ -562,7 +562,7 @@ function DaySimPanel() {
                 <div className="flex justify-between">
                   <dt className="text-muted">Peak demand</dt>
                   <dd className="text-fg">
-                    {Math.round(day.nat[day.peakH].q50).toLocaleString()} MW ·{" "}
+                    {Math.round(day.nat[day.peakH].q50).toLocaleString("en-PK")} MW ·{" "}
                     {String(day.peakH).padStart(2, "0")}:00
                   </dd>
                 </div>
@@ -578,7 +578,7 @@ function DaySimPanel() {
                     {day.natShort[day.shortPeakH] > 0
                       ? `${Math.round(
                           day.natShort[day.shortPeakH]
-                        ).toLocaleString()} MW · ${String(
+                        ).toLocaleString("en-PK")} MW · ${String(
                           day.shortPeakH
                         ).padStart(2, "0")}:00`
                       : "none"}
@@ -587,7 +587,7 @@ function DaySimPanel() {
                 <div className="flex justify-between">
                   <dt className="text-muted">Unserved energy</dt>
                   <dd className="text-fg">
-                    {Math.round(day.unservedMwh).toLocaleString()} MWh
+                    {Math.round(day.unservedMwh).toLocaleString("en-PK")} MWh
                   </dd>
                 </div>
                 <div className="flex justify-between">
@@ -606,7 +606,7 @@ function DaySimPanel() {
                         <span className="text-fg">{d.disco}</span>
                         <span className="text-muted">
                           {d.hours} h · peak{" "}
-                          {Math.round(d.peak).toLocaleString()} MW
+                          {Math.round(d.peak).toLocaleString("en-PK")} MW
                         </span>
                       </li>
                     ))}
@@ -630,7 +630,7 @@ function DaySimPanel() {
                       <span className="text-faint"> · {d.disco}</span>
                     </span>
                     <span className="whitespace-nowrap text-muted">
-                      {Math.round(d.totalMwh).toLocaleString()} MWh · {d.hours} h
+                      {Math.round(d.totalMwh).toLocaleString("en-PK")} MWh · {d.hours} h
                     </span>
                   </li>
                 ))}
@@ -664,7 +664,7 @@ function DaySimPanel() {
                   {day.tOf(hour).toFixed(1)}°C
                 </span>
                 <div className="mt-0.5 text-[11px] tabular-nums text-muted">
-                  {Math.round(day.nat[hour].q50).toLocaleString()} MW demand ·{" "}
+                  {Math.round(day.nat[hour].q50).toLocaleString("en-PK")} MW demand ·{" "}
                   <span
                     className={
                       day.natShort[hour] > 0
@@ -672,7 +672,7 @@ function DaySimPanel() {
                         : ""
                     }
                   >
-                    {Math.round(day.natShort[hour]).toLocaleString()} MW short
+                    {Math.round(day.natShort[hour]).toLocaleString("en-PK")} MW short
                   </span>
                 </div>
               </div>
@@ -708,7 +708,7 @@ function DaySimPanel() {
                         <span className="text-faint"> · {d.disco}</span>
                       </span>
                       <span className="whitespace-nowrap text-muted">
-                        {Math.round(d.short[hour]).toLocaleString()}
+                        {Math.round(d.short[hour]).toLocaleString("en-PK")}
                       </span>
                     </li>
                   ))}
@@ -1026,11 +1026,11 @@ function EvalPanel() {
           note="target 80%, checked against reality"
         />
         <Metric
-          value={`${Math.round(data.metrics.rmse_mw).toLocaleString()} MW`}
+          value={`${Math.round(data.metrics.rmse_mw).toLocaleString("en-PK")} MW`}
           label="RMSE"
           note={`band ±${Math.round(
             data.metrics.mean_band_mw / 2
-          ).toLocaleString()} MW avg`}
+          ).toLocaleString("en-PK")} MW avg`}
         />
       </div>
 
@@ -1074,8 +1074,8 @@ function EvalPanel() {
         </div>
         <p className="mt-1.5 text-[10px] leading-snug text-faint">
           On the 50 highest-demand hours (
-          {data.top50.range_mw[0].toLocaleString()}–
-          {data.top50.range_mw[1].toLocaleString()} MW, all September) the
+          {data.top50.range_mw[0].toLocaleString("en-PK")}–
+          {data.top50.range_mw[1].toLocaleString("en-PK")} MW, all September) the
           model is {data.top50.mape_pct}% off on average with{" "}
           {Math.round(data.top50.coverage * 100)}% band coverage.
         </p>

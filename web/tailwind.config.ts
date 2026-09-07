@@ -76,6 +76,9 @@ const config: Config = {
            anything not spoken by him stays Inter. */
         baba: ["var(--font-baba-name)", "var(--font-body)", "sans-serif"],
         "baba-say": ["var(--font-baba-say)", "Georgia", "serif"],
+        // Nastaliq, for the toggle's own label and anywhere Urdu needs naming
+        // explicitly rather than inheriting from html[lang="ur"].
+        urdu: ["var(--font-urdu)", "Noto Nastaliq Urdu", "serif"],
       },
       maxWidth: {
         // Wide enough that a modern laptop reads as edge-to-edge, while a

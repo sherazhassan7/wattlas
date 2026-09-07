@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/i18n/link";
 import { ArrowUpRight } from "lucide-react";
 
 import BijliBaba from "@/components/bijli-baba";
 import type { Mood } from "@/components/bijli-baba";
+import type { Home } from "@/lib/i18n/dictionaries/en/home";
 
 /**
  * Bijli Baba, on the landing page.
@@ -32,45 +33,20 @@ import type { Mood } from "@/components/bijli-baba";
  * anything our engine produced.
  */
 
-interface Exchange {
-  readonly ask: string;
-  readonly mood: Mood;
-  readonly reply: string;
-}
+const EXCHANGES = [
+  { k: "1", mood: "rest" },
+  { k: "2", mood: "concerned" },
+  { k: "3", mood: "pleased" },
+  { k: "4", mood: "rest" },
+] as const;
 
-const EXCHANGES: readonly Exchange[] = [
-  {
-    ask: "What is a unit?",
-    mood: "rest",
-    reply:
-      "One kilowatt-hour. An appliance rated at one kilowatt, running for one hour, uses one unit. The UNITS box on your bill is the number everything else is worked out from.",
-  },
-  {
-    ask: "Am I close to 200 units?",
-    mood: "concerned",
-    reply:
-      "You crossed into the next slab by 14 units. Fourteen. Past that line the whole month reprices, not just the units above it.",
-  },
-  {
-    ask: "How do I get the bill under 15,000?",
-    mood: "pleased",
-    reply:
-      "Set the air conditioner to 26 instead of 22 and you save roughly Rs 3,600 a month. That one change gets you there on its own, beta.",
-  },
-  {
-    ask: "Is solar worth it for me?",
-    mood: "rest",
-    reply:
-      "Depends on whether anyone is home at midday. If the house is empty until seven, most of what the panels make goes to the grid at Rs 11, and the payback stretches out.",
-  },
-];
 
 /** How long he spends reading before answering. */
 const READ_MS = 620;
 /** How long an answer sits before the next question is picked for you. */
 const DWELL_MS = 7000;
 
-export function BijliBabaIntro() {
+export function BijliBabaIntro({ t }: { t: Home["baba"] }) {
   const [index, setIndex] = useState(0);
   const [reading, setReading] = useState(false);
   /* Rotation stops for good once somebody presses a question. They have taken
@@ -114,39 +90,43 @@ export function BijliBabaIntro() {
         <div className="grid gap-10 p-8 sm:p-12 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-center lg:gap-14">
           {/* --- who he is --- */}
           <div>
+            {/* This said "Also here", which is precisely the framing that made
+                half the product read as an afterthought bolted to the side of
+                the other half. The two doors above introduce him as an equal;
+                this section is where you hear him talk. */}
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber">
-              Also here
+              {t.eyebrow}
             </p>
             <div className="mt-5 flex items-center gap-4">
               <BijliBaba mood={mood} size={84} />
               <div>
                 <h2 className="font-baba text-4xl leading-[0.92] text-fg">
-                  Bijli Baba
+                  {t.name}
                 </h2>
                 <p className="mt-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-dark">
-                  Bill assistant
+                  {t.role}
                 </p>
               </div>
             </div>
             <p className="mt-6 font-baba-say text-xl italic leading-snug text-fg">
-              &ldquo;Send me your bill. I will tell you where the money
-              went.&rdquo;
+              {t.quote}
             </p>
+            {/* Trimmed. The door above already said what he does and who he is
+                for; repeating it here spent the reader's attention twice on the
+                same sentence. What is left is the thing the door cannot show:
+                the way he talks. */}
             <p className="mt-4 max-w-[44ch] text-base leading-relaxed text-muted">
-              The rest of this site is about the national grid. Baba is about
-              yours. Type the figures off your bill, or photograph it, and he
-              works out where your units are going, what the next one costs
-              you, and whether solar would pay.
+              {t.body}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link href="/bill" className="btn-launch group">
-                Check my bill
+                {t.checkBill}
                 <span className="btn-launch-chip">
-                  <ArrowUpRight className="h-5 w-5" />
+                  <ArrowUpRight className="rtl:-scale-x-100 h-5 w-5" />
                 </span>
               </Link>
               <Link href="/bill/chat" className="btn-launch-quiet">
-                Just ask him
+                {t.justAsk}
               </Link>
             </div>
           </div>
@@ -155,18 +135,18 @@ export function BijliBabaIntro() {
           <div>
             <div className="flex items-baseline justify-between gap-4">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-faint">
-                Ask him something
+                {t.askHim}
               </p>
               {/* In the same eyeline as the figures below it, deliberately. */}
               <p className="text-[11px] uppercase tracking-[0.12em] text-faint">
-                Sample answers
+                {t.sampleAnswers}
               </p>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
               {EXCHANGES.map((e, i) => (
                 <button
-                  key={e.ask}
+                  key={t[`q${e.k}` as "q1"]}
                   type="button"
                   onClick={() => {
                     setTaken(true);
@@ -179,7 +159,7 @@ export function BijliBabaIntro() {
                       : "rounded-full border border-line bg-base px-3.5 py-1.5 text-sm font-semibold text-muted transition-colors hover:border-amber/60 hover:text-amber-dark"
                   }
                 >
-                  {e.ask}
+                  {t[`q${e.k}` as "q1"]}
                 </button>
               ))}
             </div>
@@ -193,9 +173,9 @@ export function BijliBabaIntro() {
                 aria-live="polite"
               >
                 {reading ? (
-                  <span className="italic text-muted">Reading that…</span>
+                  <span className="italic text-muted">{t.reading}</span>
                 ) : (
-                  current.reply
+                  t[`a${current.k}` as "a1"]
                 )}
               </p>
             </div>

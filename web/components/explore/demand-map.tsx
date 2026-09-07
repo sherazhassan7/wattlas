@@ -316,11 +316,11 @@ export function DemandMap() {
               .setHTML(
                 `<strong>${d.name}</strong> · ${d.adm1}<br/>` +
                   (uDist != null && d.disco
-                    ? `${Math.round(uDist).toLocaleString()} MW unserved ` +
+                    ? `${Math.round(uDist).toLocaleString("en-PK")} MW unserved ` +
                       `here at ${cur.tempC.toFixed(1)}°C (FY25 evening peak)` +
                       `<br/>${d.disco} total: ${Math.round(
                         uDisco ?? 0
-                      ).toLocaleString()} MW`
+                      ).toLocaleString("en-PK")} MW`
                     : "no DISCO mapping, outside the balance")
               )
               .addTo(map);
@@ -340,7 +340,7 @@ export function DemandMap() {
             .setHTML(
               `<strong>${d.name}</strong> · ${d.adm1}<br/>` +
                 (mw > 0
-                  ? `${Math.round(mw).toLocaleString()} MW in ${
+                  ? `${Math.round(mw).toLocaleString("en-PK")} MW in ${
                       dem.years[yi]
                     }` +
                     (d.disco ? ` · ${d.disco}` : "") +
@@ -581,18 +581,18 @@ export function DemandMap() {
               <p className="mt-1 text-xs text-muted">
                 National demand{" "}
                 <span className="font-semibold tabular-nums text-ink">
-                  {Math.round(heat.nationalDemand).toLocaleString()} MW
+                  {Math.round(heat.nationalDemand).toLocaleString("en-PK")} MW
                 </span>
                 {sweep && (
                   <span className="tabular-nums text-faint">
                     {" "}
                     ({Math.round(
                       heat.nationalDemand * heat.bandLo
-                    ).toLocaleString()}
+                    ).toLocaleString("en-PK")}
                     –
                     {Math.round(
                       heat.nationalDemand * heat.bandHi
-                    ).toLocaleString()}
+                    ).toLocaleString("en-PK")}
                     )
                   </span>
                 )}
@@ -600,7 +600,7 @@ export function DemandMap() {
               <p className="mt-0.5 text-xs text-muted">
                 National shortfall{" "}
                 <span className="font-semibold tabular-nums text-[#B23A2E]">
-                  {Math.round(heat.nationalShortfall).toLocaleString()} MW
+                  {Math.round(heat.nationalShortfall).toLocaleString("en-PK")} MW
                 </span>
               </p>
               <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
@@ -615,7 +615,7 @@ export function DemandMap() {
                       <div className="flex justify-between">
                         <span className="text-ink">{x.disco}</span>
                         <span className="text-muted">
-                          {Math.round(x.shortfall_mw).toLocaleString()} MW
+                          {Math.round(x.shortfall_mw).toLocaleString("en-PK")} MW
                         </span>
                       </div>
                       <div className="mt-0.5 h-1 rounded bg-line/50">
@@ -652,7 +652,7 @@ export function DemandMap() {
                           <span className="text-faint"> · {d.disco}</span>
                         </span>
                         <span className="whitespace-nowrap text-muted">
-                          {Math.round(d.mw).toLocaleString()} MW
+                          {Math.round(d.mw).toLocaleString("en-PK")} MW
                         </span>
                       </li>
                     ))}
@@ -680,7 +680,7 @@ export function DemandMap() {
               {yearIdx > 0 ? (
                 <>
                   <span className="font-semibold text-ink">
-                    +{Math.round(growMw).toLocaleString()} MW
+                    +{Math.round(growMw).toLocaleString("en-PK")} MW
                   </span>{" "}
                   · +{growPct.toFixed(1)}% above FY2024-25
                 </>
@@ -702,7 +702,7 @@ export function DemandMap() {
                     {i + 1}. {d.name}
                   </span>
                   <span className="text-muted">
-                    {Math.round(d.mw[yearIdx]).toLocaleString()} MW
+                    {Math.round(d.mw[yearIdx]).toLocaleString("en-PK")} MW
                   </span>
                 </li>
               ))}
@@ -717,7 +717,7 @@ export function DemandMap() {
                   <div className="flex justify-between">
                     <span className="text-ink">{d.name}</span>
                     <span className="text-muted">
-                      {Math.round(d.mw).toLocaleString()}
+                      {Math.round(d.mw).toLocaleString("en-PK")}
                     </span>
                   </div>
                   <div className="mt-0.5 h-1 rounded bg-line/50">
@@ -763,18 +763,18 @@ export function DemandMap() {
                   />
                   <div className="mt-1 flex justify-between text-[10px] tabular-nums text-faint">
                     <span>
-                      {Math.round(sel.mw[0]).toLocaleString()} MW ·{" "}
+                      {Math.round(sel.mw[0]).toLocaleString("en-PK")} MW ·{" "}
                       {demand.years[0]}
                     </span>
                     <span>
                       {Math.round(
                         sel.mw[sel.mw.length - 1]
-                      ).toLocaleString()}{" "}
+                      ).toLocaleString("en-PK")}{" "}
                       MW · {demand.years[demand.years.length - 1]}
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs tabular-nums text-muted">
-                    {Math.round(sel.mw[yearIdx]).toLocaleString()} MW in{" "}
+                    {Math.round(sel.mw[yearIdx]).toLocaleString("en-PK")} MW in{" "}
                     {demand.years[yearIdx]}
                     {sel.mw[0] > 0 && (
                       <>
@@ -815,7 +815,7 @@ export function DemandMap() {
               )}
             </span>
             <span className="text-sm tabular-nums text-muted">
-              {Math.round(heat.nationalShortfall).toLocaleString()} MW short
+              {Math.round(heat.nationalShortfall).toLocaleString("en-PK")} MW short
             </span>
           </div>
           <div className="relative mt-2">
@@ -856,7 +856,7 @@ export function DemandMap() {
               {demand.years[yearIdx]}
             </span>
             <span className="text-sm tabular-nums text-muted">
-              {demand.national_mw[yearIdx].toLocaleString()} MW national
+              {demand.national_mw[yearIdx].toLocaleString("en-PK")} MW national
             </span>
           </div>
           <input

@@ -398,7 +398,7 @@ describe('5. an image is sent on the extraction turn and never again', () => {
     // The photograph is read once by /bill/photo/api and turned into a context.
     // The chat endpoint has no image parameter at all, so this cannot regress
     // by someone adding a field to the client.
-    const { POST } = await import('@/app/bill/chat/api/route');
+    const { POST } = await import('@/app/api/bill/chat/route');
     const { provider, seen } = recorder(['fine']);
     setProvider(provider);
     const res = await POST(

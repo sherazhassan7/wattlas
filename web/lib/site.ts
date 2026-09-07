@@ -2,11 +2,15 @@
 // Stats come from the data pipeline and are labelled by data type so we
 // never present derived numbers as measured (per project accuracy rules).
 
+// Both halves, in both fields. These feed every page's <title> and description,
+// and until now they described only the grid simulator — which is half the
+// product and the half a household arriving with a bill does not want. A
+// stranger reading either string should be able to name both things.
 export const SITE = {
   name: "Wattlas",
-  tagline: "A working model of Pakistan's power grid.",
+  tagline: "Pakistan's power grid, and your electricity bill.",
   description:
-    "Wattlas is a working model of Pakistan's power grid. Look at what's on the ground today, then try a change and watch what it does to supply and demand, from the national picture down to DISCOs and districts.",
+    "Wattlas does two things. It models Pakistan's power grid, so you can add a plant or push demand and watch what it does to supply. And it reads your household bill, so you can see where your units went and what the next one costs you.",
 };
 
 // The two of us. Photos live in web/public/team/; a missing file falls back
@@ -16,16 +20,34 @@ export const TEAM = [
   { name: "Sheraz Hassan", email: "sherazhassan@wattlas.org", photo: "/team/sheraz.jpg" },
 ];
 
-export type NavLink = { href: string; label: string };
+/**
+ * The nav, as hrefs and dictionary keys.
+ *
+ * The English labels used to live here. They now live in
+ * the per-locale common.ts dictionaries, keyed by `key`, so one array drives
+ * both languages and a new page cannot be added to the nav without a label in
+ * each. Hrefs stay UNPREFIXED — the locale is applied at render by the
+ * locale-aware <Link>, so this array never needs to know which language it is.
+ */
+export type NavKey =
+  | "home"
+  | "explore"
+  | "failures"
+  | "facts"
+  | "methodology"
+  | "about"
+  | "contact";
+
+export type NavLink = { href: string; key: NavKey };
 
 export const NAV_LINKS: NavLink[] = [
-  { href: "/", label: "Home" },
-  { href: "/explore", label: "Explore" },
-  { href: "/failures", label: "Grid Failures" },
-  { href: "/facts", label: "Fun Facts" },
-  { href: "/methodology", label: "Methodology" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
+  { href: "/", key: "home" },
+  { href: "/explore", key: "explore" },
+  { href: "/failures", key: "failures" },
+  { href: "/facts", key: "facts" },
+  { href: "/methodology", key: "methodology" },
+  { href: "/about", key: "about" },
+  { href: "/contact", key: "contact" },
 ];
 
 // The headline figure: what goes unserved at the FY25 evening peak.
@@ -43,12 +65,22 @@ export const HEADLINE = {
   note: "measured demand · modelled availability · mapped fleet",
 };
 
+/**
+ * The four numbers, and the dictionary keys for their words.
+ *
+ * `value` stays here: a figure is the same in both languages and lives with the
+ * data pipeline that produces it. The label, the provenance note and any unit
+ * that is a WORD rather than a symbol move to the dictionary.
+ *
+ * `unitKey` is null for MW, kW and the rest — a symbol is not translated. Only
+ * "stations" and "districts" are English words that need an Urdu twin.
+ */
 export const STATS = [
-  { value: "29,201", unit: "MW", label: "FY25 peak demand, at 23:00", note: "measured" },
-  { value: "48,316", unit: "MW", label: "Generation capacity mapped", note: "measured" },
-  { value: "1,658", unit: "stations", label: "Demand stations placed", note: "measured + modelled" },
-  { value: "160", unit: "districts", label: "Demand modelled 11 years out", note: "derived" },
-];
+  { value: "29,201", unit: "MW", unitKey: null, labelKey: "peakDemand", noteKey: "measured" },
+  { value: "48,316", unit: "MW", unitKey: null, labelKey: "capacity", noteKey: "measured" },
+  { value: "1,658", unit: "stations", unitKey: "unitStations", labelKey: "stations", noteKey: "measuredModelled" },
+  { value: "160", unit: "districts", unitKey: "unitDistricts", labelKey: "districts", noteKey: "derived" },
+] as const;
 
 // Where the data comes from and how finished it is. Lives in the footer, once.
 export const PROVENANCE =

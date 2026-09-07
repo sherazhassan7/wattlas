@@ -14,10 +14,10 @@ export interface HistoryEntry {
 function systemLine(r: ScenarioResponse) {
   const d = r.system_delta_mw;
   return {
-    text: `${Math.round(r.system_before_mw).toLocaleString()} → ${Math.round(
+    text: `${Math.round(r.system_before_mw).toLocaleString("en-PK")} → ${Math.round(
       r.system_after_mw
-    ).toLocaleString()} MW`,
-    delta: `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d)).toLocaleString()} MW`,
+    ).toLocaleString("en-PK")} MW`,
+    delta: `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d)).toLocaleString("en-PK")} MW`,
     good: d > 0,
     flat: Math.round(d) === 0,
   };
@@ -36,7 +36,7 @@ function topProvinceDelta(r: ScenarioResponse): string | null {
   if (!best || Math.abs(best.d) < 1) return null;
   return `${best.prov} ${best.d >= 0 ? "+" : "−"}${Math.abs(
     Math.round(best.d)
-  ).toLocaleString()} MW delivered`;
+  ).toLocaleString("en-PK")} MW delivered`;
 }
 
 function topCorridorDelta(r: ScenarioResponse): string | null {
