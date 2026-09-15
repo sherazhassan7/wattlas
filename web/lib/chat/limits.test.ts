@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  MAX_TURNS,
   checkRateLimit,
   checkSpendCap,
   checkTurnCap,
@@ -213,9 +214,12 @@ describe('the Upstash driver', () => {
 
 describe('the turn cap needs no shared state', () => {
   it('counts from the transcript the browser sends', () => {
-    expect(checkTurnCap(14).allowed).toBe(true);
-    expect(checkTurnCap(15).allowed).toBe(false);
-    expect(checkTurnCap(15).reason).toBe('turn_cap');
+    // Bound to the constant, not to a literal. The cap is a product decision
+    // that has already moved once; a test that hardcodes the number fails for
+    // the wrong reason the next time it does.
+    expect(checkTurnCap(MAX_TURNS - 1).allowed).toBe(true);
+    expect(checkTurnCap(MAX_TURNS).allowed).toBe(false);
+    expect(checkTurnCap(MAX_TURNS).reason).toBe('turn_cap');
   });
 });
 

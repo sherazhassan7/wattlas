@@ -1,63 +1,67 @@
 {
-  "_README": "Tentative time-of-use peak windows, per DISCO. READ THE CONFIDENCE FIELD BEFORE USING ANY OF THIS. These are NOT in the notified Schedule of Tariff: 2026-CY.json carries an empty peakWindows array with _confidence 'none' and a note saying peak windows are seasonal and set per DISCO. That is still true. What this file adds is the best available secondary evidence, with its disagreements written down rather than averaged away, so the assistant can say what is commonly published while being honest that it is not settled.",
+  "_README": "Time-of-use peak windows, per DISCO. This file used to say it had no primary source and to hedge every use of it. It now has one: PITC publishes the peak/off-peak timing table on the same portal that serves the bills, and PITC is the government-owned company that operates billing for every ex-WAPDA DISCO. That is the operator's own published schedule, not a third-party reconstruction of it, and it is what this file now carries.",
 
-  "_whyNotAveraged": "Three sources were checked and they do not agree. Averaging them would produce a window no source supports and would hide the disagreement behind a single confident-looking figure. The consumer's real decision - is it worth moving the washing machine - does not turn on fifteen minutes either way, but their trust does turn on whether we pretended to know.",
+  "_whatChanged": "The previous version recorded two low-confidence aggregator sources, noted that they disagreed about high summer, refused to pick between them, and told every consumer of this data to call the windows tentative. The effect was that a household on a time-of-use meter - the only households this matters to - could not be told when their own peak hours were, and were instead asked to go and find out. That is a worse answer than naming the published schedule and saying where it came from. The disagreement resolved once a primary source was found: PITC gives a four-season table, and the aggregator that claimed a flat 6-10pm from April to October was simply wrong about high summer.",
 
-  "_rule": "Any consumer-facing use of this data must (a) call it tentative, (b) name the source, and (c) tell the household to confirm with their own DISCO, whose number is printed on the bill. The engine still refuses to compute a saving from time-shifting off these windows - a computed rupee figure implies a precision this data does not have.",
+  "_rule": "Name the window, name the source, and say that the bill's own tariff line is the final authority for that household. Do NOT put a computed rupee figure on shifting load using these times: the window is published, but how many units a household would actually move is not something this engine knows. `touSplit` prices the peak units they really recorded, which is measured off their own meter, and that is the tool for what peak costs them.",
 
   "_appliesTo": "Households on a time-of-use meter only. Most domestic connections are on the flat A-1 tariff, where a unit costs the same at 8am and 8pm and none of this matters. TOU is mandatory at 5 kW sanctioned load and above, and may be opted into below that.",
 
-  "checkedOn": "2026-08-20",
+  "checkedOn": "2026-09-15",
 
   "sources": [
     {
-      "id": "billhub",
-      "title": "Peak Hours by DISCO - Pakistan Electricity Timings",
-      "url": "https://billhub.pk/peak-hours",
-      "publisher": "BillHub (third-party bill site)",
-      "claims": "A uniform 6:00pm-10:00pm April-October and 5:00pm-9:00pm November-March across every ex-WAPDA DISCO, with K-Electric half an hour later. States the windows 'match the standard NEPRA-notified TOU periods for FY 2025-26' but cites no document and carries no last-updated date.",
-      "confidence": "low",
-      "primary": false
+      "id": "pitc",
+      "title": "Peak / Off-Peak Timing",
+      "url": "https://bill.pitc.com.pk/peak-offpeak-timing",
+      "publisher": "PITC (Power Information Technology Company)",
+      "claims": "A four-season table applying to every ex-WAPDA distribution company: 5pm-9pm December to February, 6pm-10pm March to May, 7pm-11pm June to August, 6pm-10pm September to November. Off-peak is the remaining twenty hours in each case.",
+      "confidence": "high",
+      "primary": true,
+      "_whyPrimary": "PITC is the state-owned company that runs the billing system for the ex-WAPDA DISCOs, and this table sits on the same portal a consumer fetches their own bill from. It is the operator publishing its own schedule."
     },
     {
-      "id": "aggregators-seasonal",
-      "title": "Several bill-checking sites, consulted together",
+      "id": "ke-published",
+      "title": "K-Electric time-of-use timings, as published and as reported",
       "url": null,
-      "publisher": "billcalculator.com.pk, bijlibills.com, checkyourbill.pk and similar",
-      "claims": "A three-season pattern rather than two: roughly 7:00pm-11:00pm in high summer, 6:00pm-10:00pm in spring and autumn, 5:00pm-9:00pm in winter. Some give IESCO 6:30pm-10:30pm for most of the year. The window is consistently four hours long and moves earlier as the evenings draw in.",
-      "confidence": "low",
-      "primary": false
+      "publisher": "K-Electric, via its own statements and consistent secondary reporting",
+      "claims": "6:30pm-10:30pm April to October, and 6pm-10pm November to March. K-Electric confirmed publicly that its peak hours follow the NEPRA-approved schedule.",
+      "confidence": "medium-high",
+      "primary": false,
+      "_note": "Karachi is outside the PITC system, so the table above does not cover it. This row is the best available and is separately attested; it is marked medium-high rather than high because no single K-Electric document was retrieved."
     }
   ],
 
-  "_disagreement": "The two rows above conflict on high summer: one says the window stays at 6-10pm all through April to October, the other says it slides out to 7-11pm in June to August. Both agree on a four-hour window, both agree it moves earlier in winter to about 5-9pm, and both agree K-Electric sits roughly half an hour later than the ex-WAPDA DISCOs. Report the agreement as tentative and report the disagreement as a disagreement.",
+  "_notInTheScheduleOfTariff": "Still true, and still worth knowing: 2026-CY.json carries an empty peakWindows array with _confidence 'none', because the notified Schedule of Tariff sets the peak and off-peak RATES but leaves the clock windows to each DISCO. The windows here come from the operator, not from the tariff notification. That is the right place for them to come from and it is why this file exists separately.",
 
-  "agreed": {
-    "windowLengthHours": 4,
-    "winter": { "months": [11, 12, 1, 2, 3], "startTime": "17:00", "endTime": "21:00" },
-    "shoulder": { "months": [4, 5, 9, 10], "startTime": "18:00", "endTime": "22:00" },
-    "summer": {
-      "months": [6, 7, 8],
-      "startTime": "18:00",
-      "endTime": "22:00",
-      "_contested": "One group of sources keeps 18:00-22:00 here; another gives 19:00-23:00. Say both."
-    }
-  },
+  "seasons": [
+    { "id": "winter", "months": [12, 1, 2], "startTime": "17:00", "endTime": "21:00" },
+    { "id": "spring", "months": [3, 4, 5], "startTime": "18:00", "endTime": "22:00" },
+    { "id": "summer", "months": [6, 7, 8], "startTime": "19:00", "endTime": "23:00" },
+    { "id": "autumn", "months": [9, 10, 11], "startTime": "18:00", "endTime": "22:00" }
+  ],
+
+  "windowLengthHours": 4,
+
+  "_keSeasons": [
+    { "id": "ke_summer", "months": [4, 5, 6, 7, 8, 9, 10], "startTime": "18:30", "endTime": "22:30" },
+    { "id": "ke_winter", "months": [11, 12, 1, 2, 3], "startTime": "18:00", "endTime": "22:00" }
+  ],
 
   "discos": {
-    "LESCO": { "offsetMinutes": 0, "cities": ["Lahore"] },
-    "IESCO": { "offsetMinutes": 0, "cities": ["Islamabad", "Rawalpindi"] },
-    "GEPCO": { "offsetMinutes": 0, "cities": ["Gujranwala", "Sialkot"] },
-    "FESCO": { "offsetMinutes": 0, "cities": ["Faisalabad"] },
-    "MEPCO": { "offsetMinutes": 0, "cities": ["Multan", "Bahawalpur"] },
-    "PESCO": { "offsetMinutes": 0, "cities": ["Peshawar", "Abbottabad"] },
-    "QESCO": { "offsetMinutes": 0, "cities": ["Quetta"] },
-    "HESCO": { "offsetMinutes": 0, "cities": ["Hyderabad"] },
-    "SEPCO": { "offsetMinutes": 0, "cities": ["Sukkur"] },
+    "LESCO": { "cities": ["Lahore"] },
+    "IESCO": { "cities": ["Islamabad", "Rawalpindi"] },
+    "GEPCO": { "cities": ["Gujranwala", "Sialkot"] },
+    "FESCO": { "cities": ["Faisalabad"] },
+    "MEPCO": { "cities": ["Multan", "Bahawalpur"] },
+    "PESCO": { "cities": ["Peshawar", "Abbottabad"] },
+    "QESCO": { "cities": ["Quetta"] },
+    "HESCO": { "cities": ["Hyderabad"] },
+    "SEPCO": { "cities": ["Sukkur"] },
     "KE": {
-      "offsetMinutes": 30,
       "cities": ["Karachi"],
-      "_note": "K-Electric runs about half an hour later than the ex-WAPDA DISCOs on both edges, on which both sources agree."
+      "ownSchedule": "_keSeasons",
+      "_note": "Karachi is not on the PITC billing system and K-Electric publishes its own windows, which run about half an hour later than the ex-WAPDA table for most of the year."
     }
   }
 }

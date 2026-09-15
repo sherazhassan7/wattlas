@@ -6,7 +6,6 @@
     "PLACEHOLDER": "Everything else. Not sourced. Replace by reading nameplates. See _nameplatePlan."
   },
   "_whatNeecaActuallyIs": "NEECA runs the Pakistan Energy Label, a star-rating and MEPS scheme. It is NOT a database of appliance wattages. It covers electric fans, with MEPS made mandatory in July 2023 and label regulations notified 20 March 2024. Refrigerator label regulations exist but are expressed as annual energy consumption, not watts. Air conditioners were still at the stakeholder-consultation stage. Lights, irons, washing machines, water motors, geysers, televisions and computers are not covered at all. Do not send anyone looking for a wattage table there; it does not exist.",
-
   "_fanSourcing": {
     "meps1Star": "under 80 W",
     "meps5Star": "45 to 50 W, achieved with an AC inverter or DC motor",
@@ -16,7 +15,6 @@
     "_confidence": "MEDIUM-HIGH on the MEPS thresholds, which are notified. MEDIUM on the 100-150 W pre-standard range, which comes from reporting rather than from a test report.",
     "_source": "NEECA Pakistan Energy Label regulations for electric fans; MEPS notified July 2023, label regulations 20 March 2024."
   },
-
   "_acDerivation": {
     "formula": "inputWatts = (tons * 12000) / EER",
     "_why": "One ton of cooling is 12,000 BTU/hr by definition, and EER is BTU/hr of cooling per watt of input. So input power falls straight out of the nameplate rather than needing a lookup table. This is more accurate than any typical-wattage figure because it is specific to the unit.",
@@ -26,51 +24,845 @@
     "_override": "The nameplate on every split unit prints rated input power in watts, or amperes at 220 V. Ask the user for it if they can reach it. That single number beats everything on this page.",
     "_confidence": "The formula is exact. The assumed EER values are typical-market figures and are the weak link. Treat outputs as ESTIMATED."
   },
-
   "_nameplatePlan": [
     "Every remaining PLACEHOLDER is fixable in one afternoon without any database.",
     "Read the rating plate on three real units of each and record model numbers in _source. Irons, geysers, water motors, washing machines and microwaves all print watts clearly.",
     "Refrigerators print annual kWh on the energy label, not watts. Divide by 365 and by 24 to get an average continuous draw, then set typicalHoursPerDay to 24 and watts to that average. Do NOT use the compressor nameplate watts with a guessed run time; the label figure already integrates the duty cycle and is the better number.",
     "Priority order: air conditioners, then fans, then refrigerator, then water motor and geyser. The rest barely move a domestic bill."
   ],
-
   "_dutyCycleNote": "watts is instantaneous draw. hoursPerDay for a compressor appliance is COMPRESSOR RUN TIME, not door-closed time. A refrigerator is plugged in 24 hours but its compressor runs perhaps 8. Getting this wrong is the most common error in appliance estimators.",
-
   "appliances": [
-    { "id": "fan_ceiling_old", "label": "Ceiling fan, older type", "labelUr": "پرانا پنکھا", "watts": 120, "typicalHoursPerDay": 12, "season": "summer", "usageModel": "simultaneous", "_source": "SOURCED. Midpoint of the 100-150 W range reported for pre-standard locally manufactured ceiling fans.", "_note": "Most fans installed before mid-2023 are this. If the user does not know which kind they have, this is the safer assumption." },
-    { "id": "fan_ceiling_ac", "label": "Ceiling fan, star-rated", "labelUr": "اسٹار ریٹڈ پنکھا", "watts": 75, "typicalHoursPerDay": 12, "season": "summer", "usageModel": "simultaneous", "_source": "SOURCED. NEECA MEPS 1-star threshold is under 80 W." },
-    { "id": "fan_ceiling_dc", "label": "Ceiling fan, DC or inverter", "labelUr": "ڈی سی پنکھا", "watts": 48, "typicalHoursPerDay": 12, "season": "summer", "usageModel": "simultaneous", "_source": "SOURCED. NEECA MEPS 5-star band is 45 to 50 W with an AC inverter or DC motor." },
-
-    { "id": "ac_1ton", "label": "Air conditioner, 1 ton", "labelUr": "اے سی ۱ ٹن", "watts": 1263, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1 * 12000) / 9.5 EER." },
-    { "id": "ac_1ton_inverter", "label": "Air conditioner, 1 ton inverter", "labelUr": "انورٹر اے سی ۱ ٹن", "watts": 646, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1 * 12000) / 13.0 EER, times 0.7 modulation factor." },
-    { "id": "ac_1_5ton", "label": "Air conditioner, 1.5 ton", "labelUr": "اے سی ۱.۵ ٹن", "watts": 1895, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1.5 * 12000) / 9.5 EER." },
-    { "id": "ac_1_5ton_inverter", "label": "Air conditioner, 1.5 ton inverter", "labelUr": "انورٹر اے سی ۱.۵ ٹن", "watts": 969, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (1.5 * 12000) / 13.0 EER, times 0.7 modulation factor." },
-    { "id": "ac_2ton", "label": "Air conditioner, 2 ton", "labelUr": "اے سی ۲ ٹن", "watts": 2526, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (2 * 12000) / 9.5 EER." },
-    { "id": "ac_2ton_inverter", "label": "Air conditioner, 2 ton inverter", "labelUr": "انورٹر اے سی ۲ ٹن", "watts": 1292, "typicalHoursPerDay": 6, "season": "summer", "usageModel": "simultaneous", "_source": "DERIVED. (2 * 12000) / 13.0 EER, times 0.7 modulation factor." },
-
-    { "id": "cooler_air", "label": "Air cooler", "labelUr": "ایئر کولر", "watts": 200, "typicalHoursPerDay": 8, "season": "summer", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "fridge", "label": "Refrigerator", "labelUr": "فریج", "watts": 150, "typicalHoursPerDay": 9, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER", "_note": "hours = compressor run time, not 24. See _nameplatePlan for the better method using the energy label's annual kWh." },
-    { "id": "freezer", "label": "Deep freezer", "labelUr": "ڈیپ فریزر", "watts": 200, "typicalHoursPerDay": 10, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
-    { "id": "light_led", "label": "LED bulb or tube", "labelUr": "ایل ای ڈی", "watts": 12, "typicalHoursPerDay": 6, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
-    { "id": "light_tube", "label": "Old tube light", "labelUr": "ٹیوب لائٹ", "watts": 45, "typicalHoursPerDay": 6, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
-    { "id": "light_bulb", "label": "Filament bulb", "labelUr": "بلب", "watts": 60, "typicalHoursPerDay": 5, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" },
-    { "id": "tv", "label": "Television", "labelUr": "ٹی وی", "watts": 80, "typicalHoursPerDay": 5, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "iron", "label": "Iron", "labelUr": "استری", "watts": 1000, "typicalHoursPerDay": 0.5, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "washing_machine", "label": "Washing machine", "labelUr": "واشنگ مشین", "watts": 500, "typicalHoursPerDay": 0.7, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "water_motor", "label": "Water pump / motor", "labelUr": "موٹر", "watts": 750, "typicalHoursPerDay": 1, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "geyser_electric", "label": "Electric geyser", "labelUr": "الیکٹرک گیزر", "watts": 2000, "typicalHoursPerDay": 2, "season": "winter", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "microwave", "label": "Microwave", "labelUr": "مائیکروویو", "watts": 1200, "typicalHoursPerDay": 0.3, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "computer", "label": "Computer or laptop", "labelUr": "کمپیوٹر", "watts": 90, "typicalHoursPerDay": 4, "season": "all", "usageModel": "simultaneous", "_source": "PLACEHOLDER" },
-    { "id": "dispenser", "label": "Water dispenser", "labelUr": "واٹر ڈسپنسر", "watts": 100, "typicalHoursPerDay": 8, "season": "all", "usageModel": "count", "_source": "PLACEHOLDER" }
+    {
+      "id": "fan_ceiling_old",
+      "label": "Ceiling fan, older type",
+      "labelUr": "پرانا پنکھا",
+      "watts": 120,
+      "typicalHoursPerDay": 12,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "SOURCED. Midpoint of the 100-150 W range reported for pre-standard locally manufactured ceiling fans.",
+      "_note": "Most fans installed before mid-2023 are this. If the user does not know which kind they have, this is the safer assumption."
+    },
+    {
+      "id": "fan_ceiling_ac",
+      "label": "Ceiling fan, star-rated",
+      "labelUr": "اسٹار ریٹڈ پنکھا",
+      "watts": 75,
+      "typicalHoursPerDay": 12,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "SOURCED. NEECA MEPS 1-star threshold is under 80 W."
+    },
+    {
+      "id": "fan_ceiling_dc",
+      "label": "Ceiling fan, DC or inverter",
+      "labelUr": "ڈی سی پنکھا",
+      "watts": 48,
+      "typicalHoursPerDay": 12,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "SOURCED. NEECA MEPS 5-star band is 45 to 50 W with an AC inverter or DC motor."
+    },
+    {
+      "id": "ac_1ton",
+      "label": "Air conditioner, 1 ton",
+      "labelUr": "اے سی ۱ ٹن",
+      "watts": 1263,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. (1 * 12000) / 9.5 EER."
+    },
+    {
+      "id": "ac_1ton_inverter",
+      "label": "Air conditioner, 1 ton inverter",
+      "labelUr": "انورٹر اے سی ۱ ٹن",
+      "watts": 646,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. (1 * 12000) / 13.0 EER, times 0.7 modulation factor."
+    },
+    {
+      "id": "ac_1_5ton",
+      "label": "Air conditioner, 1.5 ton",
+      "labelUr": "اے سی ۱.۵ ٹن",
+      "watts": 1895,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. (1.5 * 12000) / 9.5 EER."
+    },
+    {
+      "id": "ac_1_5ton_inverter",
+      "label": "Air conditioner, 1.5 ton inverter",
+      "labelUr": "انورٹر اے سی ۱.۵ ٹن",
+      "watts": 969,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. (1.5 * 12000) / 13.0 EER, times 0.7 modulation factor."
+    },
+    {
+      "id": "ac_2ton",
+      "label": "Air conditioner, 2 ton",
+      "labelUr": "اے سی ۲ ٹن",
+      "watts": 2526,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. (2 * 12000) / 9.5 EER."
+    },
+    {
+      "id": "ac_2ton_inverter",
+      "label": "Air conditioner, 2 ton inverter",
+      "labelUr": "انورٹر اے سی ۲ ٹن",
+      "watts": 1292,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. (2 * 12000) / 13.0 EER, times 0.7 modulation factor."
+    },
+    {
+      "id": "ac_1ton_heat",
+      "label": "Air conditioner heating, 1 ton",
+      "labelUr": "اے سی ۱ ٹن (ہیٹنگ)",
+      "watts": 1263,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
+    },
+    {
+      "id": "ac_1ton_inverter_heat",
+      "label": "Air conditioner heating, 1 ton inverter",
+      "labelUr": "انورٹر اے سی ۱ ٹن (ہیٹنگ)",
+      "watts": 646,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
+    },
+    {
+      "id": "ac_1_5ton_heat",
+      "label": "Air conditioner heating, 1.5 ton",
+      "labelUr": "اے سی ۱.۵ ٹن (ہیٹنگ)",
+      "watts": 1895,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
+    },
+    {
+      "id": "ac_1_5ton_inverter_heat",
+      "label": "Air conditioner heating, 1.5 ton inverter",
+      "labelUr": "انورٹر اے سی ۱.۵ ٹن (ہیٹنگ)",
+      "watts": 969,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
+    },
+    {
+      "id": "ac_2ton_heat",
+      "label": "Air conditioner heating, 2 ton",
+      "labelUr": "اے سی ۲ ٹن (ہیٹنگ)",
+      "watts": 2526,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
+    },
+    {
+      "id": "ac_2ton_inverter_heat",
+      "label": "Air conditioner heating, 2 ton inverter",
+      "labelUr": "انورٹر اے سی ۲ ٹن (ہیٹنگ)",
+      "watts": 1292,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
+    },
+    {
+      "id": "cooler_air",
+      "label": "Air cooler",
+      "labelUr": "ایئر کولر",
+      "watts": 200,
+      "typicalHoursPerDay": 8,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "fridge",
+      "label": "Refrigerator",
+      "labelUr": "فریج",
+      "watts": 150,
+      "typicalHoursPerDay": 9,
+      "season": "all",
+      "usageModel": "count",
+      "_source": "PLACEHOLDER",
+      "_note": "hours = compressor run time, not 24. See _nameplatePlan for the better method using the energy label's annual kWh."
+    },
+    {
+      "id": "freezer",
+      "label": "Deep freezer",
+      "labelUr": "ڈیپ فریزر",
+      "watts": 200,
+      "typicalHoursPerDay": 10,
+      "season": "all",
+      "usageModel": "count",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "light_led",
+      "label": "LED bulb or tube",
+      "labelUr": "ایل ای ڈی",
+      "watts": 12,
+      "typicalHoursPerDay": 6,
+      "season": "all",
+      "usageModel": "count",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "light_tube",
+      "label": "Old tube light",
+      "labelUr": "ٹیوب لائٹ",
+      "watts": 45,
+      "typicalHoursPerDay": 6,
+      "season": "all",
+      "usageModel": "count",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "light_bulb",
+      "label": "Filament bulb",
+      "labelUr": "بلب",
+      "watts": 60,
+      "typicalHoursPerDay": 5,
+      "season": "all",
+      "usageModel": "count",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "tv",
+      "label": "Television",
+      "labelUr": "ٹی وی",
+      "watts": 80,
+      "typicalHoursPerDay": 5,
+      "season": "all",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "iron",
+      "label": "Iron",
+      "labelUr": "استری",
+      "watts": 1000,
+      "typicalHoursPerDay": 0.5,
+      "season": "all",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "washing_machine",
+      "label": "Washing machine",
+      "labelUr": "واشنگ مشین",
+      "watts": 500,
+      "typicalHoursPerDay": 0.7,
+      "season": "all",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "water_motor",
+      "label": "Water pump / motor",
+      "labelUr": "موٹر",
+      "watts": 750,
+      "typicalHoursPerDay": 1,
+      "season": "all",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "geyser_electric",
+      "label": "Electric geyser",
+      "labelUr": "الیکٹرک گیزر",
+      "watts": 2000,
+      "typicalHoursPerDay": 2,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "microwave",
+      "label": "Microwave",
+      "labelUr": "مائیکروویو",
+      "watts": 1200,
+      "typicalHoursPerDay": 0.3,
+      "season": "all",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "stove_electric",
+      "label": "Electric stove or hot plate",
+      "labelUr": "الیکٹرک چولہا",
+      "watts": 1500,
+      "typicalHoursPerDay": 2,
+      "season": "all",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER",
+      "_note": "A single hot plate or induction ring, which is what most households buy when the gas pressure drops. A full electric range with an oven draws far more; someone cooking on one should read the nameplate. Gas load-shedding has pushed a lot of winter cooking onto electricity, which is exactly when the geyser is also running."
+    },
+    {
+      "id": "computer",
+      "label": "Computer or laptop",
+      "labelUr": "کمپیوٹر",
+      "watts": 90,
+      "typicalHoursPerDay": 4,
+      "season": "all",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "dispenser",
+      "label": "Water dispenser",
+      "labelUr": "واٹر ڈسپنسر",
+      "watts": 100,
+      "typicalHoursPerDay": 8,
+      "season": "all",
+      "usageModel": "count",
+      "_source": "PLACEHOLDER"
+    }
   ],
-
   "_upgrades": [
-    { "from": "fan_ceiling_old", "to": "fan_ceiling_dc", "costPkr": [6000, 12000], "label": "Replace an older ceiling fan with a DC fan", "_note": "For most non-AC households this is the single highest-value action in the whole tool. An older fan draws about 120 W against 48 W for a DC one, so a house running four of them for twelve hours a day saves roughly 100 units a month." },
-    { "from": "fan_ceiling_ac", "to": "fan_ceiling_dc", "costPkr": [6000, 12000], "label": "Replace a star-rated ceiling fan with a DC fan" },
-    { "from": "light_bulb", "to": "light_led", "costPkr": [200, 500], "label": "Replace a filament bulb with LED" },
-    { "from": "light_tube", "to": "light_led", "costPkr": [400, 900], "label": "Replace an old tube light with LED" },
-    { "from": "ac_1_5ton", "to": "ac_1_5ton_inverter", "costPkr": [120000, 220000], "label": "Replace a non-inverter AC with an inverter model" },
-    { "from": "ac_1ton", "to": "ac_1ton_inverter", "costPkr": [100000, 180000], "label": "Replace a non-inverter AC with an inverter model" },
-    { "from": "ac_2ton", "to": "ac_2ton_inverter", "costPkr": [150000, 260000], "label": "Replace a non-inverter AC with an inverter model" }
+    {
+      "from": "fan_ceiling_old",
+      "to": "fan_ceiling_dc",
+      "costPkr": [
+        6000,
+        12000
+      ],
+      "label": "Replace an older ceiling fan with a DC fan",
+      "_note": "For most non-AC households this is the single highest-value action in the whole tool. An older fan draws about 120 W against 48 W for a DC one, so a house running four of them for twelve hours a day saves roughly 100 units a month."
+    },
+    {
+      "from": "fan_ceiling_ac",
+      "to": "fan_ceiling_dc",
+      "costPkr": [
+        6000,
+        12000
+      ],
+      "label": "Replace a star-rated ceiling fan with a DC fan"
+    },
+    {
+      "from": "light_bulb",
+      "to": "light_led",
+      "costPkr": [
+        200,
+        500
+      ],
+      "label": "Replace a filament bulb with LED"
+    },
+    {
+      "from": "light_tube",
+      "to": "light_led",
+      "costPkr": [
+        400,
+        900
+      ],
+      "label": "Replace an old tube light with LED"
+    },
+    {
+      "from": "ac_1_5ton",
+      "to": "ac_1_5ton_inverter",
+      "costPkr": [
+        120000,
+        220000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model"
+    },
+    {
+      "from": "ac_1ton",
+      "to": "ac_1ton_inverter",
+      "costPkr": [
+        100000,
+        180000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model"
+    },
+    {
+      "from": "ac_2ton",
+      "to": "ac_2ton_inverter",
+      "costPkr": [
+        150000,
+        260000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model"
+    },
+    {
+      "from": "ac_1_5ton_heat",
+      "to": "ac_1_5ton_inverter_heat",
+      "costPkr": [
+        120000,
+        220000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one."
+    },
+    {
+      "from": "ac_1ton_heat",
+      "to": "ac_1ton_inverter_heat",
+      "costPkr": [
+        100000,
+        180000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one."
+    },
+    {
+      "from": "ac_2ton_heat",
+      "to": "ac_2ton_inverter_heat",
+      "costPkr": [
+        150000,
+        260000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one."
+    }
+  ],
+  "_heatingDerivation": {
+    "_why": "Nearly every split unit sold in Pakistan is a heat pump and reverses to heating, and in an unheated Punjabi or KP winter that is what people use. Leaving AC out of a December bill understated the single largest load in the house for five months of the year.",
+    "inputWatts": "The cooling figure, unchanged. A nameplate lists cooling and heating input separately and they are normally within ten percent of each other; heating is usually the slightly larger of the two.",
+    "_coldCaveat": "Below about 5 C a heat pump loses capacity and many units bring in a resistive element, which draws far more than the compressor alone. On a cold night in Murree or Quetta this figure is an underestimate. The nameplate override is the fix.",
+    "typicalHoursPerDay": 4,
+    "_hoursNote": "Against 6 for summer cooling. Winter heating is an evening and overnight load in most of the country; summer cooling also runs through the afternoon.",
+    "_confidence": "MEDIUM. The reuse of the cooling input is sound for mild weather and optimistic for cold. Treat as ESTIMATED."
+  },
+  "_families": "A PRESENTATION layer over `appliances`, read only by the form. The engine never sees it and its ids are the same ids. It exists because the form was showing three ceiling-fan rows and six air-conditioner rows as if they were nine unrelated appliances, which is not how anyone thinks about their own house: you own \"an air conditioner\", and its size and whether it is an inverter are properties of it. One row per family, with the variants underneath, turns a wall of eighteen number boxes into a list of things a person recognises. `usageModel` moves the \"how many at once\" versus \"how many do you own\" distinction onto the row it applies to, instead of splitting the form into two screens and asking the reader to remember which one they are on.",
+  "families": [
+    {
+      "id": "ac",
+      "label": "Air conditioner",
+      "labelUr": "اے سی",
+      "group": "cooling",
+      "blurb": "Usually the largest single thing on a summer bill.",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "countHint": "Not how many you own. Three units with two ever on at once is 2.",
+      "axes": [
+        {
+          "key": "size",
+          "label": "Size",
+          "options": [
+            "1 ton",
+            "1.5 ton",
+            "2 ton"
+          ],
+          "default": "1.5 ton",
+          "labelUr": "سائز",
+          "optionsUr": [
+            "1 ٹن",
+            "1.5 ٹن",
+            "2 ٹن"
+          ]
+        },
+        {
+          "key": "kind",
+          "label": "Type",
+          "options": [
+            "Regular",
+            "Inverter"
+          ],
+          "default": "Regular",
+          "help": "An inverter unit says so on the box and on the indoor unit. If you are not sure, it is probably regular.",
+          "labelUr": "قسم",
+          "optionsUr": [
+            "عام",
+            "انورٹر"
+          ],
+          "helpUr": "انورٹر یونٹ پر ڈبے اور اندرونی یونٹ دونوں پر لکھا ہوتا ہے۔ یقین نہ ہو تو غالباً عام ہے۔"
+        }
+      ],
+      "variants": [
+        {
+          "id": "ac_1ton",
+          "size": "1 ton",
+          "kind": "Regular"
+        },
+        {
+          "id": "ac_1ton_inverter",
+          "size": "1 ton",
+          "kind": "Inverter"
+        },
+        {
+          "id": "ac_1_5ton",
+          "size": "1.5 ton",
+          "kind": "Regular"
+        },
+        {
+          "id": "ac_1_5ton_inverter",
+          "size": "1.5 ton",
+          "kind": "Inverter"
+        },
+        {
+          "id": "ac_2ton",
+          "size": "2 ton",
+          "kind": "Regular"
+        },
+        {
+          "id": "ac_2ton_inverter",
+          "size": "2 ton",
+          "kind": "Inverter"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day in summer",
+      "hoursMax": 24,
+      "heating": {
+        "label": "We also use it for heating in winter",
+        "hint": "Most split units reverse to heating. If you use yours that way it belongs on a winter bill too, and it is just as heavy.",
+        "suffix": "_heat",
+        "hoursLabel": "Hours a day in winter",
+        "labelUr": "سردیوں میں ہم اسے ہیٹر کے طور پر بھی چلاتے ہیں",
+        "hintUr": "زیادہ تر سپلٹ یونٹ ہیٹنگ پر بھی چلتے ہیں۔ اگر آپ ایسے استعمال کرتے ہیں تو یہ سردیوں کے بل کا بھی حصہ ہے، اور اتنا ہی بھاری ہے۔",
+        "hoursLabelUr": "سردیوں میں روزانہ کتنے گھنٹے"
+      },
+      "nameplate": true,
+      "blurbUr": "گرمیوں کے بل میں عموماً سب سے بڑی چیز۔",
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "countHintUr": "یہ نہیں کہ کتنے ہیں۔ تین یونٹ ہوں اور ایک وقت میں دو چلتے ہوں تو 2 لکھیں۔",
+      "hoursLabelUr": "گرمیوں میں روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "fan",
+      "label": "Ceiling fan",
+      "labelUr": "پنکھا",
+      "group": "cooling",
+      "blurb": "The biggest lever in a house with no air conditioning.",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "countHint": "Six fans with three usually on is 3.",
+      "axes": [
+        {
+          "key": "kind",
+          "label": "Which kind?",
+          "options": [
+            "Older type",
+            "Star-rated",
+            "DC or inverter"
+          ],
+          "default": "Older type",
+          "help": "Choose older type unless you bought it in the last two years. The efficiency standard applies to fans sold, not fans already hanging, so most fans in Pakistani homes are the older kind and they draw more than twice what a DC fan does.",
+          "labelUr": "کون سا؟",
+          "optionsUr": [
+            "پرانا",
+            "اسٹار ریٹڈ",
+            "ڈی سی یا انورٹر"
+          ],
+          "helpUr": "پچھلے دو سال میں خریدا نہ ہو تو \"پرانا\" چنیں۔ کارکردگی کا معیار بکنے والے پنکھوں پر لاگو ہوتا ہے، پہلے سے لگے ہوئوں پر نہیں، اس لیے پاکستانی گھروں کے زیادہ تر پنکھے پرانی قسم کے ہیں اور ڈی سی پنکھے سے دگنی سے زیادہ بجلی لیتے ہیں۔"
+        }
+      ],
+      "variants": [
+        {
+          "id": "fan_ceiling_old",
+          "kind": "Older type"
+        },
+        {
+          "id": "fan_ceiling_ac",
+          "kind": "Star-rated"
+        },
+        {
+          "id": "fan_ceiling_dc",
+          "kind": "DC or inverter"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "blurbUr": "جس گھر میں اے سی نہ ہو، وہاں سب سے بڑا فرق یہی ڈالتے ہیں۔",
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "countHintUr": "چھ پنکھے ہوں اور عموماً تین چلتے ہوں تو 3 لکھیں۔",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "geyser_electric",
+      "label": "Electric geyser",
+      "labelUr": "الیکٹرک گیزر",
+      "group": "heat",
+      "blurb": "Winter only, and heavy while it runs.",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "geyser_electric"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "blurbUr": "صرف سردیوں میں، اور جب تک چلے بھاری رہتا ہے۔",
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "stove_electric",
+      "label": "Electric stove or hot plate",
+      "labelUr": "الیکٹرک چولہا",
+      "group": "kitchen",
+      "blurb": "What a lot of houses cook on once the gas pressure drops.",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "stove_electric"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "blurbUr": "گیس کا پریشر کم ہو تو بہت سے گھر اسی پر کھانا پکاتے ہیں۔",
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "water_motor",
+      "label": "Water pump or motor",
+      "labelUr": "موٹر",
+      "group": "utility",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "water_motor"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "iron",
+      "label": "Iron",
+      "labelUr": "استری",
+      "group": "utility",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "iron"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 8,
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "fridge",
+      "label": "Refrigerator",
+      "labelUr": "فریج",
+      "group": "kitchen",
+      "blurb": "On all month, so it adds up quietly.",
+      "usageModel": "count",
+      "countLabel": "How many do you have?",
+      "countHint": "All of them. A fridge runs whether anyone is thinking about it or not.",
+      "axes": [],
+      "variants": [
+        {
+          "id": "fridge"
+        }
+      ],
+      "hoursEditable": false,
+      "blurbUr": "پورا مہینہ چلتا رہتا ہے، اس لیے خاموشی سے جمع ہوتا جاتا ہے۔",
+      "countLabelUr": "آپ کے پاس کتنے ہیں؟",
+      "countHintUr": "سب کے سب۔ فریج چلتا رہتا ہے چاہے کسی کا دھیان اس پر ہو یا نہ ہو۔"
+    },
+    {
+      "id": "freezer",
+      "label": "Deep freezer",
+      "labelUr": "ڈیپ فریزر",
+      "group": "kitchen",
+      "usageModel": "count",
+      "countLabel": "How many do you have?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "freezer"
+        }
+      ],
+      "hoursEditable": false,
+      "countLabelUr": "آپ کے پاس کتنے ہیں؟"
+    },
+    {
+      "id": "cooler_air",
+      "label": "Air cooler",
+      "labelUr": "ایئر کولر",
+      "group": "cooling",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "cooler_air"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "lights",
+      "label": "Lights",
+      "labelUr": "بتیاں",
+      "group": "utility",
+      "blurb": "Small each, but there are a lot of them.",
+      "usageModel": "count",
+      "countLabel": "How many are on most evenings?",
+      "countHint": "Count bulbs and tubes, not rooms.",
+      "axes": [
+        {
+          "key": "kind",
+          "label": "Which kind?",
+          "options": [
+            "LED",
+            "Old tube light",
+            "Filament bulb"
+          ],
+          "default": "LED",
+          "help": "If they are the long white tubes in old fittings, or the round yellow bulbs that get hot, they are not LED. Add a second row if you have a mix.",
+          "labelUr": "کون سی؟",
+          "optionsUr": [
+            "ایل ای ڈی",
+            "پرانی ٹیوب لائٹ",
+            "فلامنٹ بلب"
+          ],
+          "helpUr": "اگر پرانے فٹنگ میں لمبی سفید ٹیوبیں ہیں، یا گول پیلے بلب جو گرم ہو جاتے ہیں، تو وہ ایل ای ڈی نہیں۔ ملی جلی ہوں تو دوسری قطار شامل کر لیں۔"
+        }
+      ],
+      "variants": [
+        {
+          "id": "light_led",
+          "kind": "LED"
+        },
+        {
+          "id": "light_tube",
+          "kind": "Old tube light"
+        },
+        {
+          "id": "light_bulb",
+          "kind": "Filament bulb"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "blurbUr": "ہر ایک چھوٹی، مگر ہوتی بہت ساری ہیں۔",
+      "countLabelUr": "شام کو عموماً کتنی جل رہی ہوتی ہیں؟",
+      "countHintUr": "بلب اور ٹیوب گنیں، کمرے نہیں۔",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "washing_machine",
+      "label": "Washing machine",
+      "labelUr": "واشنگ مشین",
+      "group": "utility",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "washing_machine"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 8,
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "tv",
+      "label": "Television",
+      "labelUr": "ٹی وی",
+      "group": "living",
+      "usageModel": "simultaneous",
+      "countLabel": "How many are on at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "tv"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "computer",
+      "label": "Computer or laptop",
+      "labelUr": "کمپیوٹر",
+      "group": "living",
+      "usageModel": "simultaneous",
+      "countLabel": "How many are on at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "computer"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 24,
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "microwave",
+      "label": "Microwave",
+      "labelUr": "مائیکروویو",
+      "group": "kitchen",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "microwave"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursMax": 8,
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے"
+    },
+    {
+      "id": "dispenser",
+      "label": "Water dispenser",
+      "labelUr": "واٹر ڈسپنسر",
+      "group": "kitchen",
+      "usageModel": "count",
+      "countLabel": "How many do you have?",
+      "axes": [],
+      "variants": [
+        {
+          "id": "dispenser"
+        }
+      ],
+      "hoursEditable": false,
+      "countLabelUr": "آپ کے پاس کتنے ہیں؟"
+    }
   ]
 }

@@ -13,6 +13,7 @@ import type { ApplianceCount, ApplianceSpec, Upgrade } from '@/lib/bill/applianc
 import type { ConsumerStatus, MeterType } from '@/lib/bill/types';
 import { toCityResource, toLoadShapes, toSolarCosts } from '@/lib/solar/loadSolarData';
 import { adviseSolarBothPaths, sweepWithStorage } from '@/lib/solar/solarAdvisor';
+import { trueConsumptionFromMeter } from '@/lib/solar/existingOffset';
 import type { ConnectionPhase, DaytimeOccupancy, SolarPath } from '@/lib/solar/types';
 import { CITIES } from './cities';
 
@@ -37,6 +38,9 @@ const tariff = loadTariff(tariffJson, {
 const shapes = toLoadShapes(shapesJson);
 const solarCosts = toSolarCosts(costsJson);
 const specs = appliancesJson.appliances as unknown as ApplianceSpec[];
+
+/** Used when the household skips SAN LOAD. See the note at its only call site. */
+const ASSUMED_LOAD_KW = 3;
 const upgrades = appliancesJson._upgrades as unknown as Upgrade[];
 
 
@@ -56,6 +60,8 @@ export interface AdviceRequest {
   hasTouMeter: boolean;
   daysElapsed: number | null;
   daysInCycle: number;
+  /** True when sanctionedLoadKw is our assumption rather than their figure. */
+  loadAssumed: boolean;
   /** 1-12, printed on the bill as BILL MONTH. Decides which appliances count. */
   billMonth: number;
   inventory: ApplianceCount[];
@@ -82,6 +88,17 @@ export type AdviceResult =
       solar: ReturnType<typeof adviseSolarBothPaths>;
       /** Joint (array, battery) sweep on whichever path the verdict points at. */
       storage: ReturnType<typeof sweepWithStorage> | null;
+      /**
+       * True when they skipped SAN LOAD and the fixed charge rests on our 3 kW
+       * assumption rather than on their connection.
+       *
+       * The form says so at the point of input, which is where it matters most.
+       * This carries it to the answer as well, because a figure built on an
+       * assumption that is only disclosed on a screen you have already left is
+       * not really disclosed - and every other number on this page states what
+       * it rests on.
+       */
+      loadAssumed: boolean;
     };
 
 function parseRequest(form: FormData): AdviceRequest {
@@ -100,9 +117,21 @@ function parseRequest(form: FormData): AdviceRequest {
     throw new Error('That is far more than a household uses. Check the UNITS box on your bill.');
   }
 
-  const load = num('sanctionedLoadKw');
-  if (load === null || load <= 0) {
-    throw new Error('Enter your sanctioned load in kW. It is printed as SAN LOAD on your bill.');
+  /* Assumed rather than demanded.
+     This used to be the second question on the form and a hard stop: no
+     sanctioned load, no answer. It is printed on the bill as SAN LOAD, in kW,
+     and plenty of people do not have the bill in front of them or cannot find
+     it - so the form was refusing to tell someone where their units went over a
+     figure that only sets the fixed charge, a minor line. 3 kW is the common
+     single-phase domestic sanction and the value on the reference LESCO bill
+     this engine was settled against. A household thinking about solar still
+     needs the real figure, because it caps the system size, and the form says
+     so on that step. */
+  const loadEntered = num('sanctionedLoadKw');
+  const load = loadEntered !== null && loadEntered > 0 ? loadEntered : ASSUMED_LOAD_KW;
+  const loadAssumed = loadEntered === null || loadEntered <= 0;
+  if (load > 500) {
+    throw new Error('That is not a domestic sanctioned load. Check the SAN LOAD box on your bill.');
   }
 
   const city = String(form.get('city') ?? '');
@@ -112,14 +141,52 @@ function parseRequest(form: FormData): AdviceRequest {
   // a sticker can transpose a digit, and a 26,000 W air conditioner would
   // dominate the breakdown and every recommendation built on it. Outside the
   // range we fall back to the derived figure, which is wrong by less.
-  const inventory: ApplianceCount[] = specs
-    .map((s) => {
-      const count = num(`appliance_${s.id}`) ?? 0;
-      const watts = num(`appliance_watts_${s.id}`);
-      const usable = watts !== null && watts >= 100 && watts <= 6000 ? watts : null;
-      return { id: s.id, count, ...(usable !== null ? { watts: usable } : {}) };
-    })
-    .filter((a) => a.count > 0);
+  /* The appliance list, read back row by row.
+     Fields are indexed by ROW (`appliance_0_id`, `appliance_0_count`, ...) and
+     not named after the appliance. Two rows can legitimately resolve to the
+     same engine id - a 1.5 ton inverter in two rooms on different hours - and
+     under the old `appliance_<id>` naming the second silently overwrote the
+     first, because FormData.get returns one value per name. `buildBreakdown`
+     has always accepted repeated ids; only the trip through the form lost
+     them. */
+  const known = new Set(specs.map((s) => s.id));
+  const inventory: ApplianceCount[] = [];
+  for (let i = 0; ; i++) {
+    const id = String(form.get(`appliance_${i}_id`) ?? '').trim();
+    if (!id) {
+      // Two consecutive gaps end the list. One gap alone does not, because a
+      // row with no heating twin leaves its odd index empty.
+      if (!form.get(`appliance_${i + 1}_id`)) break;
+      continue;
+    }
+    if (!known.has(id)) continue;
+    const count = num(`appliance_${i}_count`) ?? 0;
+    if (count <= 0 || count > 50) continue;
+
+    // The nameplate override is bounded rather than trusted. A household
+    // reading a sticker can transpose a digit, and a 26,000 W air conditioner
+    // would dominate the breakdown and every recommendation built on it.
+    // Outside the range we fall back to the derived figure, which is wrong by
+    // less.
+    const watts = num(`appliance_${i}_watts`);
+    const usableWatts = watts !== null && watts >= 100 && watts <= 6000 ? watts : null;
+
+    /* Hours the household set themselves. The typical figure in the data file
+       is a national average, and hours are the single biggest difference
+       between two homes with the same appliance list: a fan run four hours and
+       one run sixteen are not the same appliance. Bounded, because a mistyped
+       240 would swamp the breakdown. */
+    const hours = num(`appliance_${i}_hours`);
+    const usableHours = hours !== null && hours >= 0 && hours <= 24 ? hours : null;
+
+    inventory.push({
+      id,
+      count,
+      ...(usableWatts !== null ? { watts: usableWatts } : {}),
+      ...(usableHours !== null ? { hoursPerDay: usableHours } : {}),
+    });
+    if (inventory.length >= 60) break; // a domestic list is nowhere near this
+  }
 
   // A time-of-use connection is priced from two meter registers. The bill
   // states it in the TARIFF code; the form asks for the two figures.
@@ -174,8 +241,47 @@ function parseRequest(form: FormData): AdviceRequest {
     daysInCycle: num('daysInCycle') ?? 30,
     billMonth,
     inventory,
+    loadAssumed,
     ...(existingSystem ? { existingSystem } : {}),
   };
+}
+
+/**
+ * The breakdown, measured against what the household USED rather than what the
+ * meter recorded.
+ *
+ * Two passes, and they are not avoidable in one. Self-consumption is the
+ * overlap of load and generation, so it needs the household's total
+ * consumption - and the only estimate of that is the appliance list itself.
+ * So: build the list, ask the roof what it would have covered, then rebuild
+ * with that offset so every ratio in the result is against the right
+ * denominator. The second pass is arithmetic over a dozen rows.
+ *
+ * Without solar the second pass is the first pass and the offset is zero.
+ */
+function solarAwareBreakdown(req: AdviceRequest): ReturnType<typeof buildBreakdown> {
+  const kwp = req.existingSystem?.kwp ?? 0;
+  if (kwp <= 0) return buildBreakdown(req.inventory, specs, req.monthlyUnits, {
+    billMonth: req.billMonth,
+  });
+
+  /* Solved from the METER, not from the appliance list. See
+     trueConsumptionFromMeter: deriving the offset from the inventory made the
+     size of someone's solar array depend on how much of the form they filled
+     in, which is not a property of their roof. */
+  const solved = trueConsumptionFromMeter({
+    meteredUnits: req.monthlyUnits,
+    kwp,
+    occupancy: req.occupancy,
+    billMonth: req.billMonth,
+    resource: toCityResource(resourceJson, req.city),
+    shapes,
+  });
+
+  return buildBreakdown(req.inventory, specs, req.monthlyUnits, {
+    billMonth: req.billMonth,
+    solarSelfConsumedKwh: solved.selfConsumedKwh,
+  });
 }
 
 export async function getAdvice(_prev: unknown, form: FormData): Promise<AdviceResult> {
@@ -228,7 +334,7 @@ export async function getAdvice(_prev: unknown, form: FormData): Promise<AdviceR
 
     const breakdown =
       req.inventory.length > 0
-        ? buildBreakdown(req.inventory, specs, req.monthlyUnits, { billMonth: req.billMonth })
+        ? solarAwareBreakdown(req)
         : null;
 
     const actions = breakdown ? rankedActions(breakdown, upgrades, specs, ctx).slice(0, 3) : [];
@@ -262,6 +368,7 @@ export async function getAdvice(_prev: unknown, form: FormData): Promise<AdviceR
 
     return {
       ok: true,
+      loadAssumed: req.loadAssumed,
       request: req,
       effective:
         req.billAmountPkr && req.billAmountPkr > 0

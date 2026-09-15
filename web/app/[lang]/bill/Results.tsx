@@ -380,7 +380,8 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
   useEffect(() => {
     writeContext(contextFromRequest(result.request));
   }, [result]);
-  const { request, effective, headroom, tou, breakdown, actions, solar, storage } = result;
+  const { request, effective, headroom, tou, breakdown, actions, solar, storage, loadAssumed } =
+    result;
   const c = solar.comparison;
 
   // Show the numbers for whichever path the verdict actually points at. Showing
@@ -402,6 +403,20 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
 
   return (
     <div>
+      {/* Said once, at the top, when a figure underneath rests on a guess.
+          Every other number on this page carries a chip saying what it is built
+          from; the fixed charge is the one that can be built from an assumption
+          the household made by skipping a question, and it would otherwise be
+          the only unlabelled assumption on the screen. */}
+      {loadAssumed && (
+        <p className="wb-assumed">
+          Your sanctioned load was not given, so the fixed charge here assumes{' '}
+          <strong>{request.sanctionedLoadKw} kW</strong>, the usual figure for a home. It is
+          printed on your bill as SAN LOAD, and it changes the fixed charge only - not where your
+          units go.
+        </p>
+      )}
+
       {/* --- where you stand --------------------------------------------- */}
       <section className="wb-section">
         <div className="wb-sechead">

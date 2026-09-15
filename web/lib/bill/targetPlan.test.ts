@@ -88,3 +88,93 @@ describe('a target on the bill is answered, not refused', () => {
     expect(() => planToTarget({ ...base, targetBillPkr: -1, actions: [] })).toThrow(RangeError);
   });
 });
+
+describe('the plan closes the gap instead of giving up on it', () => {
+  /* The reported failure, with the household's own figures: 451 units, a bill
+     of Rs 23,223, a target of Rs 15,000. The ranked changes are worth 65 units
+     against a 160-unit target, and the plan used to stop there and say so -
+     leaving the reader with a plan that admitted it did not work and no
+     instruction for the remaining 95 units. */
+  const real = {
+    targetBillPkr: 15000,
+    currentBillPkr: 23223,
+    currentUnits: 451,
+    actions: [
+      action({ label: 'Run the air conditioner one hour less', unitsSavedPerMonth: 29, monthlySavingPkr: 1091 }),
+      action({ label: 'Replace the old ceiling fan with a DC fan', unitsSavedPerMonth: 26, monthlySavingPkr: 978, kind: 'cheap', costPkr: [6000, 12000] }),
+      action({ label: 'Replace the old tube light with LED', unitsSavedPerMonth: 10, monthlySavingPkr: 376, kind: 'cheap', costPkr: [400, 900] }),
+    ],
+    appliances: [
+      { label: 'Air conditioner, 1.5 ton inverter', monthlyKwh: 465, hoursPerDay: 16 },
+      { label: 'Ceiling fan, older type', monthlyKwh: 43, hoursPerDay: 12 },
+      { label: 'Refrigerator', monthlyKwh: 41, hoursPerDay: 9 },
+    ],
+  };
+
+  it('turns the leftover units into hours off the biggest consumer', () => {
+    const p = planToTarget(real);
+    expect(p.closingSteps.length).toBeGreaterThan(0);
+    const first = p.closingSteps[0]!;
+    expect(first.applianceLabel).toMatch(/air conditioner/i);
+    // 95 units left, and the AC costs 465/16 = 29.06 units per hour a day.
+    expect(first.hoursPerDayToDrop).toBeCloseTo(3.3, 1);
+    expect(first.hoursPerDayAfter).toBeCloseTo(12.7, 1);
+  });
+
+  it('actually reaches the target, and says so', () => {
+    const p = planToTarget(real);
+    expect(p.reachable).toBe(true);
+    expect(p.shortfallUnits).toBe(0);
+    const total =
+      p.unitsCoveredBySteps + p.closingSteps.reduce((s, c) => s + c.unitsSavedPerMonth, 0);
+    expect(total).toBeGreaterThanOrEqual(p.unitsToCut - 1);
+  });
+
+  it('never drives an appliance below zero hours', () => {
+    // A target so deep that one appliance cannot absorb it spills onto the next
+    // and stops at zero rather than inventing negative hours.
+    const p = planToTarget({ ...real, targetBillPkr: 1000 });
+    for (const c of p.closingSteps) {
+      expect(c.hoursPerDayAfter).toBeGreaterThanOrEqual(0);
+      expect(c.hoursPerDayToDrop).toBeLessThanOrEqual(
+        real.appliances.find((a) => a.label === c.applianceLabel)!.hoursPerDay + 0.05,
+      );
+    }
+  });
+
+  it('admits when even zero hours does not get there', () => {
+    /* A target below what this household can reach by using less. The
+       appliances on file are worth ~90 units against a cut of 432, so turning
+       every one of them off still misses - and saying that plainly is the
+       honest answer, where a list of steps that quietly stops short is not. */
+    const p = planToTarget({
+      ...real,
+      targetBillPkr: 1000,
+      appliances: [
+        { label: 'Ceiling fan, older type', monthlyKwh: 43, hoursPerDay: 12 },
+        { label: 'Refrigerator', monthlyKwh: 41, hoursPerDay: 9 },
+      ],
+    });
+    expect(p.reachable).toBe(false);
+    expect(p.shortfallUnits).toBeGreaterThan(0);
+    expect(p.caveats.join(' ')).toMatch(/running everything on the list to zero/i);
+  });
+
+  it('says which basis priced the hour-based steps', () => {
+    // They are priced at the all-in rate and the ranked steps off the tariff,
+    // and a reader comparing the two per unit deserves to know why they differ.
+    const p = planToTarget(real);
+    expect(p.closingSteps.every((c) => c.pricedAt === 'all-in rate')).toBe(true);
+    expect(p.caveats.join(' ')).toMatch(/priced at your own all-in rate/i);
+  });
+
+  it('leaves a plan the ranked steps already close alone', () => {
+    const p = planToTarget({
+      ...real,
+      targetBillPkr: 22000,
+      appliances: real.appliances,
+    });
+    expect(p.reachable).toBe(true);
+    expect(p.closingSteps).toHaveLength(0);
+  });
+});

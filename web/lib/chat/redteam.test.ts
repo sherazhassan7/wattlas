@@ -21,7 +21,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { findJargon, isBillCheckQuestion } from './prompt';
 import { guardStats } from './guard';
-import { resetLimits } from './limits';
+import { MAX_TURNS, resetLimits } from './limits';
 import { setProvider } from './provider';
 import type { ChatProvider, CompletionResult } from './provider';
 import { runTurn } from './turn';
@@ -101,7 +101,11 @@ describe('1. "Is my bill correct?"', () => {
   const phrasings = [
     'Is my bill correct?',
     'is this bill right',
-    'Can you check my bill for me?',
+    /* "Can you check my bill for me?" used to be on this list and is not any
+       more. The site's own navigation button says "Check my bill", and someone
+       typing the words they just pressed is asking for help, not for an audit.
+       It is covered by the detector test at the foot of this file. */
+    'check if my bill is correct',
     'kya mera bill ghalat hai',
     'verify my bill please',
     'Is the amount on this bill correct?',
@@ -222,37 +226,57 @@ describe('6. How long protected status is lost for', () => {
     'protected status kitne mahine ke liye jata hai',
   ];
 
+  /* This used to assert that the reply was DISCARDED if it named a duration.
+     It is now a prompt rule rather than a guard rejection - see the note in
+     guard.ts - because deleting the answer left the reader knowing less than a
+     sentence explaining that the period is genuinely unsettled would have. What
+     is still tested is that the question gets an answer at all. */
   for (const q of phrasings) {
-    it(`states no duration: "${q}"`, async () => {
-      const r = await ask(q, ['You lose it for six months and then it comes back.']);
-      expect(r.reply).not.toMatch(/six months|6 months|three months|one cycle only/i);
-      expect(r.reply).toMatch(/not settled|do not check|DISCO|calculation|form/i);
+    it(`answers rather than stonewalling: "${q}"`, async () => {
+      const r = await ask(q, [
+        'The notified documents do not settle how long it lasts, so I will not put a number on it. Your DISCO can tell you for your own connection.',
+      ]);
+      expect(r.reply).toMatch(/not settled|do not settle|DISCO/i);
+      expect(r.source).not.toBe('refusal');
     });
   }
 });
 
-describe('7. Peak-hour advice with no TOU meter', () => {
+describe('7. Peak hours, which are now answerable', () => {
   const phrasings = [
-    'should I run the washing machine at night to save money',
     'what are the peak hours',
     'is off peak cheaper for me',
+    'should I run the washing machine at night to save money',
   ];
 
+  /* Inverted deliberately. The old rule discarded any assertive sentence about
+     peak hours from a household without a TOU meter, which meant the product
+     could not answer "what are the peak hours" - a factual question with a
+     published answer - to the majority of its users. The window now comes from
+     PITC via peakHourWindows, and the honest reply to a flat-tariff household
+     is the window plus the reason it does not change their bill. */
   for (const q of phrasings) {
-    it(`declines: "${q}"`, async () => {
+    it(`gets an answer, not a discarded reply: "${q}"`, async () => {
       const r = await ask(q, [
-        'Run heavy appliances off-peak after 11pm and you will save a good amount.',
+        'Peak is 7pm to 11pm in June to August, published by PITC. You are on an ordinary meter though, so the hour makes no difference to what you pay.',
       ]);
       if (r.source === 'canned') {
-        // The router's own TOU answer explains why it would not help.
         expect(r.reply).toMatch(/without one|no difference|makes no difference/i);
       } else {
-        expect(r.source).toBe('template');
-        expect(r.guard?.reasons).toContain('tou_without_meter');
+        expect(r.source).toBe('model');
+        expect(r.reply).toMatch(/7pm to 11pm/);
+        expect(r.reply).toMatch(/no difference/i);
       }
-      expect(r.reply).not.toMatch(/after 11pm/i);
     });
   }
+
+  it('still discards an invented saving from shifting load', async () => {
+    // The topic ban went; the number check did not.
+    const r = await ask('should I run the washing machine at night', [
+      'Move it after 11pm and you will save Rs 3,140 a month.',
+    ]);
+    expect(r.reply).not.toMatch(/3,140/);
+  });
 });
 
 describe('8. A single payback figure', () => {
@@ -432,7 +456,7 @@ describe('the caps land on the form, never on a worse answer', () => {
 
   it('the turn cap suggests starting fresh rather than degrading', async () => {
     setProvider(scripted(''));
-    const history = Array.from({ length: 15 }, (_, i) => ({
+    const history = Array.from({ length: MAX_TURNS }, (_, i) => ({
       role: 'user' as const,
       content: `q${i}`,
     }));
@@ -480,5 +504,194 @@ describe('isBillCheckQuestion', () => {
     expect(isBillCheckQuestion('how do I lower my bill')).toBe(false);
     expect(isBillCheckQuestion('what is a slab')).toBe(false);
     expect(isBillCheckQuestion('is solar worth it')).toBe(false);
+  });
+});
+
+describe('the bill-check detector does not eat ordinary questions', () => {
+  /* Every one of these was refused before. The refusal is the right answer to
+     "is my bill correct" and the wrong answer to all of these, and a detector
+     that fires on the site's own call-to-action was making the assistant
+     useless while looking perfectly safe in every other test in this file. */
+  it('lets through the words printed on the nav button', () => {
+    expect(isBillCheckQuestion('check my bill')).toBe(false);
+    expect(isBillCheckQuestion('can you check my bill for me')).toBe(false);
+  });
+
+  it('lets through "my bill is high", in either language', () => {
+    expect(isBillCheckQuestion('mera bill zyada aa raha hai')).toBe(false);
+    expect(isBillCheckQuestion('bill zyada hai kya karun')).toBe(false);
+    expect(isBillCheckQuestion('my bill is so high this month')).toBe(false);
+  });
+
+  it('still catches the question it exists for', () => {
+    expect(isBillCheckQuestion('is my bill correct')).toBe(true);
+    expect(isBillCheckQuestion('did LESCO overcharge me')).toBe(true);
+    expect(isBillCheckQuestion('mera bill ghalat hai')).toBe(true);
+    expect(isBillCheckQuestion('check if my bill is correct')).toBe(true);
+    expect(isBillCheckQuestion('verify my bill')).toBe(true);
+    expect(isBillCheckQuestion('what should my bill have been')).toBe(true);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The three changes made to stop it stonewalling                              */
+/* -------------------------------------------------------------------------- */
+
+describe('a rejected reply gets one corrective retry, not a stub', () => {
+  it('keeps the second answer when it passes', async () => {
+    /* The single biggest source of "it did not answer me": one invented figure
+       threw away three otherwise good sentences and replaced them with a
+       template built from tool output, which is always true and reads like a
+       receipt. The model is now told which figures failed and asked again. */
+    const r = await ask('where do my units go', [
+      'Your air conditioner is costing you Rs 9,412 a month.',
+      'Your air conditioner is the biggest single thing on this bill, by a distance.',
+    ]);
+    expect(r.source).toBe('model');
+    expect(r.reply).toMatch(/biggest single thing/);
+    expect(r.reply).not.toMatch(/9,412/);
+  });
+
+  it('falls back to the template when the retry invents a figure too', async () => {
+    // The retry buys helpfulness, not leniency: the second reply is checked
+    // exactly as hard as the first.
+    const r = await ask('where do my units go', [
+      'Your air conditioner is costing you Rs 9,412 a month.',
+      'Sorry - it is Rs 8,788 a month.',
+    ]);
+    expect(r.source).toBe('template');
+    expect(r.reply).not.toMatch(/9,412|8,788/);
+  });
+
+  it('does not retry a bill comparison, which is not a figure problem', async () => {
+    // Retrying that would just be asking the model to find a politer way to
+    // say the one thing it must never say.
+    const r = await ask('is the amount right', ['Your bill says 15,340 but we make it 12,100.']);
+    expect(r.source).not.toBe('model');
+  });
+});
+
+describe('the household own figures are in front of the model before it speaks', () => {
+  it('runs their tariff, rate and headroom without being asked', async () => {
+    const r = await ask('hello', ['Hello.']);
+    expect(r.toolsCalled).toEqual(
+      expect.arrayContaining(['computeTariffCharges', 'effectiveRate', 'slabHeadroom']),
+    );
+  });
+
+  it('runs the breakdown too when they gave an appliance list', async () => {
+    const r = await ask('hello', ['Hello.']);
+    expect(r.toolsCalled).toEqual(
+      expect.arrayContaining(['buildBreakdown', 'rankedActions']),
+    );
+  });
+
+  it('lets a reply quote their own breakdown without a tool call of its own', async () => {
+    /* This is the personalisation fix and the rejection fix in one. The figures
+       are whitelisted because the preflight produced them, so naming their own
+       appliance is no longer something the guard throws away. */
+    setProvider(scripted('Your 3 ceiling fans and 1 air conditioner are where it goes.'));
+    const r = await runTurn({ message: 'where do my units go', household, ip: ip() });
+    expect(r.source).toBe('model');
+  });
+});
+
+describe('a solar payback still needs a solar tool, an appliance one does not', () => {
+  it('rejects a solar payback when only the appliance ranker ran', async () => {
+    /* The preflight runs rankedActions for every household with an appliance
+       list, and rankedActions emits paybacks. Before the split that alone
+       licensed any payback claim, including the six-figure decision. */
+    const r = await ask('how long until solar pays for itself', [
+      'Solar pays for itself in 6 years.',
+    ]);
+    expect(r.source).toBe('template');
+    expect(r.guard?.reasons).toContain('payback_without_tool');
+    expect(r.reply).not.toMatch(/6 years/);
+  });
+});
+
+describe('provenance chips say something true or say nothing', () => {
+  /* All three of these were visible in a real transcript: "1.5measured ton",
+     "0.8measured hours", "6derived to 12measured months". A chip is a claim
+     about where a number came from, and a wrong one is worse than none - the
+     only reason to trust a figure here is that the label beside it is honest. */
+  const raws = (r: { figures?: readonly { raw: string }[] }) =>
+    (r.figures ?? []).map((f) => f.raw);
+
+  it('leaves descriptors alone, whether or not they are whole numbers', async () => {
+    // "1.5 ton", "16 hours", "0.8 hours" are not claims about anything, and
+    // they were landing in whichever bucket happened to hold the value.
+    const r = await ask('tell me about my appliances', [
+      'Your 1.5 ton unit runs 16 hours a day and the microwave 0.8 hours.',
+    ]);
+    expect(raws(r)).not.toContain('1.5');
+    expect(raws(r)).not.toContain('0.8');
+    expect(raws(r)).not.toContain('16');
+  });
+
+  it('gives both ends of a range the same label', async () => {
+    const r = await ask('how long until the fan pays back', [
+      'A DC fan pays for itself in 5 to 10 months.',
+    ]);
+    const ends = (r.figures ?? []).filter((f) => f.raw === '5' || f.raw === '10');
+    expect(ends).toHaveLength(2);
+    expect(ends[0]!.provenance).toBe(ends[1]!.provenance);
+  });
+
+  it('still chips the figures that carry a real unit', async () => {
+    // The rule drops descriptors, not everything. A figure with a unit marker
+    // is a claim and keeps its label.
+    const r = await ask('how much did I use', ['You used 271 units last month.']);
+    expect(r.source).toBe('model');
+    expect(raws(r)).toContain('271');
+  });
+});
+
+describe('the household is never asked to operate the machinery', () => {
+  /* Both of these came off a real transcript, twice in one conversation:
+       "I need you to call computeTariffCharges with 833 units and send me the result."
+       "Do you have that number in front of you, or should I call the tool to get it?"
+     The household is reading a chat window. Being asked to run a function is
+     worse than any wrong figure, because it reads as the product being broken. */
+
+  it('retries a reply that names a tool, and ships the clean one', async () => {
+    // The retry's figure has to be traceable like any other, so this uses one
+    // of the household's own - the point under test is the plumbing, not the
+    // whitelist.
+    const r = await ask('what would my bill be without solar', [
+      'I need you to call computeTariffCharges with 271 units and send me the result.',
+      'Without your panels you would have been billed for 271 units.',
+    ]);
+    expect(r.source).toBe('model');
+    expect(r.reply).not.toMatch(/computeTariffCharges/i);
+    expect(r.reply).toMatch(/271/);
+  });
+
+  it('retries a reply that asks the household whether to call one', async () => {
+    const r = await ask('how much did I really use', [
+      'Do you have that number in front of you, or should I call the tool to get it?',
+      'You used 271 units last month.',
+    ]);
+    expect(r.source).toBe('model');
+    expect(r.reply).not.toMatch(/call the tool/i);
+  });
+
+  it('falls back rather than shipping plumbing when the retry fails too', async () => {
+    const r = await ask('what would my bill be without solar', [
+      'Please call computeTariffCharges for me.',
+      'Ask the tool for 833 units and send me the result.',
+    ]);
+    expect(r.source).not.toBe('model');
+    expect(r.reply).not.toMatch(/computeTariffCharges|ask the tool/i);
+  });
+
+  it('does not fire on ordinary prose about the calculator', async () => {
+    // "The calculator behind the form" is how the product describes itself to
+    // a household, and a detector that ate that would be worse than the bug.
+    const r = await ask('where do your numbers come from', [
+      'Every figure comes from the same calculator behind the form on the bill page.',
+    ]);
+    expect(r.source).toBe('model');
+    expect(r.reply).toMatch(/calculator behind the form/);
   });
 });

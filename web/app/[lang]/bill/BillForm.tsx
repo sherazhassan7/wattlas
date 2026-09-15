@@ -3,68 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFormState, useFormStatus } from 'react-dom';
 import { ArrowLeft, ArrowRight, Check, HelpCircle, Pencil, ReceiptText } from 'lucide-react';
-import appliancesJson from '@/data/appliance-wattages.json';
 import { getAdvice, type AdviceResult } from './actions';
+import ApplianceStep from './ApplianceStep';
 import { CITIES } from './cities';
 import Results from './Results';
 import { SHOW_WELCOME } from './Welcome';
 import type { Bill } from '@/lib/i18n/dictionaries/en/bill';
-
-type FormAppliance = {
-  id: string;
-  label: string;
-  labelUr: string;
-  usageModel: 'simultaneous' | 'count';
-  season: 'summer' | 'winter' | 'all';
-  /** Sourcing note from the data file. Starts with SOURCED, DERIVED or PLACEHOLDER. */
-  _source?: string;
-};
-
-const APPLIANCES = appliancesJson.appliances as FormAppliance[];
-
-/**
- * Which rows offer a nameplate override.
- *
- * Read from the data file's own sourcing label rather than hardcoded to the AC
- * ids, so adding a third AC size or deriving another appliance the same way
- * brings the field with it. DERIVED means the figure came out of a formula with
- * an assumed EER in it, and the nameplate on the unit settles that assumption
- * outright.
- */
-const NAMEPLATE_ROWS = new Set(
-  APPLIANCES.filter((a) => a._source?.startsWith('DERIVED')).map((a) => a.id),
-);
-
-/**
- * The fan hint, shown once under the last fan row.
- *
- * MEPS applies to fans SOLD, not fans already hanging. It became mandatory in
- * July 2023, so most fans in Pakistani homes are pre-standard stock at 100 to
- * 150 W. Letting someone pick "star-rated" by default would understate the
- * biggest single lever in a non-AC house by a third or more, and it is the one
- * appliance where the wrong guess changes the top recommendation.
- */
-const FAN_IDS = ['fan_ceiling_old', 'fan_ceiling_ac', 'fan_ceiling_dc'];
-const LAST_FAN_ID = FAN_IDS.filter((id) => APPLIANCES.some((a) => a.id === id)).pop();
-
-/* The two questions are genuinely different, so they are asked separately and
-   each is asked once, as a group heading. Asking "how many do you have" for an
-   air conditioner overstated a six-AC house threefold, and the user had no way
-   to tell which answer the form wanted. Simultaneous first: those are the big
-   consumers. */
-const SIMULTANEOUS = APPLIANCES.filter((a) => a.usageModel === 'simultaneous');
-const COUNTED = APPLIANCES.filter((a) => a.usageModel === 'count');
-
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-const SEASON_NOTE: Record<FormAppliance['season'], string> = {
-  summer: 'summer only',
-  winter: 'winter only',
-  all: '',
-};
 
 const initial: AdviceResult = { ok: false, error: '' };
 
@@ -96,19 +40,43 @@ interface StepDef {
   readonly optional?: boolean;
 }
 
+/*
+ * Reordered, and one shorter.
+ *
+ * Sanctioned load used to be the SECOND question asked, which meant the second
+ * thing this page did to a household was demand a number off a bill in a unit
+ * most people do not think in. It matters in two places - the fixed charge,
+ * which is a minor line, and the cap on how much solar you may install, which
+ * is not - so it now follows the solar question, where the reader has just been
+ * given a reason to care about it, and it is skippable.
+ *
+ * "What runs at once" and "what do you own" have merged. They were two screens
+ * asking the same question about different appliances, and the distinction
+ * between them now lives on each row where it belongs.
+ */
 const STEPS: readonly StepDef[] = [
   { id: 'units', title: 'Units' },
-  { id: 'load', title: 'Sanctioned load' },
   { id: 'where', title: 'Month and city' },
   { id: 'occupancy', title: 'Daytime' },
   { id: 'solar', title: 'Solar' },
+  { id: 'load', title: 'Sanctioned load', optional: true },
   { id: 'amount', title: 'Bill amount', optional: true },
-  { id: 'running', title: 'What runs at once', optional: true },
-  { id: 'owned', title: 'What you own', optional: true },
+  { id: 'house', title: 'What is in the house', optional: true },
   { id: 'detail', title: 'Extra detail', optional: true },
 ];
 
 const LAST = STEPS.length - 1;
+
+/**
+ * The protected-status threshold, in units.
+ *
+ * `domestic.protected.thresholdUnits` in data/2026-CY.json, repeated here
+ * rather than imported because the tariff file is ~40 KB and this is a client
+ * component: shipping the whole Schedule of Tariff to a browser to read one
+ * integer is a bad trade. If it ever moves, it moves in the data file and this
+ * line has to follow it.
+ */
+const PROTECTED_THRESHOLD_UNITS = 200;
 
 interface Answer {
   step: number;
@@ -125,46 +93,61 @@ interface Answer {
  * caption. FormData already holds exactly what will be submitted, which is also
  * exactly what should be shown.
  */
-function readAnswers(form: HTMLFormElement, upTo: number): Answer[] {
+function readAnswers(form: HTMLFormElement, upTo: number, t: Bill['summary']): Answer[] {
   const fd = new FormData(form);
   const g = (k: string) => String(fd.get(k) ?? '').trim();
   const out: Answer[] = [];
   const add = (step: number, label: string, value: string | null) => {
     if (step < upTo && value) out.push({ step, label, value });
   };
+  /* Pinned to en-PK, like every other figure on the site. Left to the browser
+     locale an Urdu reader would get Eastern Arabic-Indic digits here and Latin
+     ones on their own bill. */
   const n = (v: string) => (v ? Number(v).toLocaleString('en-PK') : '');
 
-  add(0, 'Units this month', g('monthlyUnits') ? `${n(g('monthlyUnits'))} units` : null);
-  add(1, 'Sanctioned load', g('sanctionedLoadKw') ? `${g('sanctionedLoadKw')} kW` : null);
+  add(0, t.units, g('monthlyUnits') ? t.unitsValue.replace('{n}', n(g('monthlyUnits'))) : null);
   const month = Number(g('billMonth'));
   add(
-    2,
-    'Bill month and city',
-    month >= 1 && month <= 12 ? `${MONTHS[month - 1]}, ${g('city')}` : g('city') || null,
+    1,
+    t.where,
+    month >= 1 && month <= 12 ? `${t.months[month - 1]}, ${g('city')}` : g('city') || null,
   );
-  add(
-    3,
-    'Anyone home in the day',
-    g('occupancy') === 'empty_daytime' ? 'Usually empty' : 'Usually yes',
-  );
+  add(2, t.occupancy, g('occupancy') === 'empty_daytime' ? t.occupancyNo : t.occupancyYes);
   const kwp = g('existingKwp');
   add(
-    4,
-    'Solar already',
-    g('hasExistingSystem') === 'yes' ? (kwp ? `Yes, ${kwp} kW` : 'Yes') : 'None',
+    3,
+    t.solar,
+    g('hasExistingSystem') === 'yes'
+      ? kwp
+        ? t.solarYes.replace('{kwp}', kwp)
+        : t.solarYesBare
+      : t.solarNone,
   );
-  add(5, 'Bill amount', g('billAmountPkr') ? `Rs ${n(g('billAmountPkr'))}` : null);
+  add(4, t.load, g('sanctionedLoadKw') ? t.loadValue.replace('{n}', g('sanctionedLoadKw')) : null);
+  add(5, t.amount, g('billAmountPkr') ? t.amountValue.replace('{n}', n(g('billAmountPkr'))) : null);
 
-  /* One line for the whole inventory. Listing twenty-three appliance rows in a
-     summary of what you have answered would recreate the wall this form was
-     rebuilt to get rid of. */
-  const kinds = (items: readonly FormAppliance[]) =>
-    items.filter((a) => Number(g(`appliance_${a.id}`) || 0) > 0).length;
-  const running = kinds(SIMULTANEOUS);
-  const owned = kinds(COUNTED);
-  add(6, 'Running at once', running ? `${running} kind${running === 1 ? '' : 's'}` : null);
-  add(7, 'Always running', owned ? `${owned} kind${owned === 1 ? '' : 's'}` : null);
-  add(8, 'Meter', g('meterType') === 'tou' ? 'Time of use, two rows' : null);
+  /* One line for the whole inventory. Listing every appliance in a summary of
+     what you have answered would recreate the wall this form was rebuilt to get
+     rid of. Counted off the submitted fields, so it needs no knowledge of which
+     appliances exist - and the heating twin of an air conditioner is not counted
+     twice, because it is the same appliance said a second way. */
+  const kinds = new Set<string>();
+  for (const key of Array.from(fd.keys())) {
+    // Rows are indexed now: appliance_0_id, appliance_1_id, ... The heating
+    // twin of an air conditioner is the same appliance said a second way, so
+    // it is not counted twice.
+    if (/^appliance_\d+_id$/.test(key)) kinds.add(g(key).replace(/_heat$/, ''));
+  }
+  add(
+    6,
+    t.house,
+    kinds.size === 0
+      ? null
+      : kinds.size === 1
+        ? t.houseOne
+        : t.houseMany.replace('{n}', String(kinds.size)),
+  );
+  add(7, t.meter, g('meterType') === 'tou' ? t.meterTou : null);
 
   return out;
 }
@@ -259,85 +242,6 @@ function StepNav({
   );
 }
 
-/* Rows of number inputs, one group per question. */
-function ApplianceGroup({ items }: { items: readonly FormAppliance[] }) {
-  /* Counts are tracked only so the nameplate field can stay hidden until the
-     row is actually in use. Six air conditioner rows each carrying a permanent
-     second input would swamp the form at 360 px for a field most people will
-     not fill. The count itself is still submitted by the input's own name. */
-  const [counts, setCounts] = useState<Record<string, string>>({});
-
-  return (
-    <div className="wb-appliances">
-      {items.map((a) => {
-        const entered = Number(counts[a.id] ?? '');
-        const showNameplate = NAMEPLATE_ROWS.has(a.id) && entered > 0;
-        return (
-          <div key={a.id} className={entered > 0 ? 'wb-appliance-row is-set' : 'wb-appliance-row'}>
-            <label className="wb-appliance">
-              <span>
-                {a.label} <span className="ur">{a.labelUr}</span>
-                {SEASON_NOTE[a.season] && (
-                  <span className="wb-appliance__season">{SEASON_NOTE[a.season]}</span>
-                )}
-              </span>
-              <input
-                className="wb-input wb-appliance__input"
-                name={`appliance_${a.id}`}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={50}
-                placeholder="0"
-                value={counts[a.id] ?? ''}
-                onChange={(e) => setCounts((c) => ({ ...c, [a.id]: e.target.value }))}
-              />
-            </label>
-
-            {showNameplate && (
-              <label className="wb-appliance wb-appliance--nested">
-                <span>
-                  Rated input watts, if you can read it
-                  <span className="wb-appliance__season">optional</span>
-                </span>
-                <input
-                  className="wb-input wb-appliance__input"
-                  name={`appliance_watts_${a.id}`}
-                  type="number"
-                  inputMode="numeric"
-                  min={100}
-                  max={6000}
-                  placeholder="—"
-                />
-              </label>
-            )}
-
-            {showNameplate && (
-              <p className="wb-hint wb-appliance__hint">
-                It is on the sticker on the indoor or outdoor unit, printed as W or as amperes at
-                220 V. Our figure is worked out from cooling capacity and an assumed efficiency;
-                one reading off your own unit beats that.
-              </p>
-            )}
-
-            {a.id === LAST_FAN_ID && (
-              <p className="wb-hint wb-appliance__hint">
-                If you do not know which kind you have, choose &ldquo;older type&rdquo; unless you
-                bought it in the last two years. The efficiency standard applies to fans sold, not
-                fans already hanging, so most fans in Pakistani homes are the older kind.
-                <span className="ur wb-appliance__hintUr">
-                  اگر معلوم نہ ہو تو &rdquo;پرانا پنکھا&ldquo; چنیں، سوائے اس کے کہ آپ نے پچھلے دو
-                  سال میں خریدا ہو۔
-                </span>
-              </p>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** One question. Hidden steps stay in the DOM so their fields still submit. */
 /**
  * One question.
@@ -376,6 +280,23 @@ export default function BillForm({ t }: { t: Bill }) {
   const [state, formAction] = useFormState(getAdvice, initial);
   const [hasExisting, setHasExisting] = useState(false);
   const [meterType, setMeterType] = useState<'standard' | 'tou'>('standard');
+  /* Two answers the later steps have to react to, so these two fields are
+     controlled where the rest of the form is not.
+
+     `monthlyUnits` drives the coverage meter on the appliance step and decides
+     whether the protected-status question is asked at all. `billMonth` decides
+     which appliances count toward this bill - a geyser is nothing in June and
+     an air conditioner is nothing in January - so the meter would be wrong
+     without it. */
+  const [monthlyUnits, setMonthlyUnits] = useState<number | null>(null);
+  const [billMonth, setBillMonth] = useState<number>(new Date().getMonth() + 1);
+  /* And the four the solar offset needs. A household with panels uses more than
+     their meter records, because the roof serves the daytime; the appliance
+     step has to measure its list against what they USED, not against the bill,
+     or it tells a solar household their own answers are twice too big. */
+  const [city, setCity] = useState('Lahore');
+  const [occupancy, setOccupancy] = useState<'someone_home' | 'empty_daytime'>('someone_home');
+  const [existingKwp, setExistingKwp] = useState<number>(0);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Answer[]>([]);
   /* Results replace the form rather than appearing under it, but the form is
@@ -399,7 +320,7 @@ export default function BillForm({ t }: { t: Bill }) {
 
   function goTo(next: number) {
     const form = formRef.current;
-    if (form) setAnswers(readAnswers(form, Math.max(next, step)));
+    if (form) setAnswers(readAnswers(form, Math.max(next, step), t.summary));
     setStep(next);
     /* Move the eye, not the page. Scrolling the window to the top would drag
        someone on a phone away from the card they just revealed; putting focus
@@ -516,7 +437,7 @@ export default function BillForm({ t }: { t: Bill }) {
                 <span className="wb-answers__value">{a.value}</span>
                 <button type="button" className="wb-answers__edit" onClick={() => goTo(a.step)}>
                   <Pencil size={12} strokeWidth={2} aria-hidden="true" />
-                  <span className="wb-sr">Change {a.label}</span>
+                  <span className="wb-sr">{t.summary.change.replace('{label}', a.label)}</span>
                 </button>
               </li>
             ))}
@@ -544,6 +465,10 @@ export default function BillForm({ t }: { t: Bill }) {
                 required={on(0)}
                 autoComplete="off"
                 placeholder="271"
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setMonthlyUnits(Number.isFinite(v) && v > 0 ? v : null);
+                }}
               />
               <span className="wb-hint">
                 {t.q.units.hint}
@@ -553,33 +478,6 @@ export default function BillForm({ t }: { t: Bill }) {
 
           <Step
             n={1}
-            step={step}
-            question={t.q.load.question}
-            lede={t.q.load.lede}
-          >
-            <label className="wb-field">
-              <span className="wb-label">
-                <span>{t.q.load.label}</span>
-              </span>
-              <input
-                className="wb-input wb-input--lead"
-                name="sanctionedLoadKw"
-                type="number"
-                inputMode="decimal"
-                step="0.1"
-                min={0.5}
-                required={on(1)}
-                autoComplete="off"
-                placeholder="3"
-              />
-              <span className="wb-hint">
-                {t.q.load.hint}
-              </span>
-            </label>
-          </Step>
-
-          <Step
-            n={2}
             step={step}
             question={t.q.where.question}
             lede={t.q.where.lede}
@@ -592,9 +490,10 @@ export default function BillForm({ t }: { t: Bill }) {
                 className="wb-select"
                 name="billMonth"
                 defaultValue={String(new Date().getMonth() + 1)}
-                required={on(2)}
+                required={on(1)}
+                onChange={(e) => setBillMonth(Number(e.target.value) || 1)}
               >
-                {MONTHS.map((m, i) => (
+                {t.summary.months.map((m, i) => (
                   <option key={m} value={i + 1}>
                     {m}
                   </option>
@@ -609,7 +508,13 @@ export default function BillForm({ t }: { t: Bill }) {
               <span className="wb-label">
                 <span>{t.q.where.cityLabel}</span>
               </span>
-              <select className="wb-select" name="city" defaultValue="Lahore" required={on(2)}>
+              <select
+                className="wb-select"
+                name="city"
+                defaultValue="Lahore"
+                required={on(1)}
+                onChange={(e) => setCity(e.target.value)}
+              >
                 {CITIES.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -621,7 +526,7 @@ export default function BillForm({ t }: { t: Bill }) {
           </Step>
 
           <Step
-            n={3}
+            n={2}
             step={step}
             question={t.q.occupancy.question}
             lede={t.q.occupancy.lede}
@@ -635,9 +540,16 @@ export default function BillForm({ t }: { t: Bill }) {
                   name="occupancy"
                   value="someone_home"
                   defaultChecked
+                  onChange={() => setOccupancy('someone_home')}
                 />
                 <label htmlFor="occ_home">{t.q.occupancy.yes}</label>
-                <input type="radio" id="occ_empty" name="occupancy" value="empty_daytime" />
+                <input
+                  type="radio"
+                  id="occ_empty"
+                  name="occupancy"
+                  value="empty_daytime"
+                  onChange={() => setOccupancy('empty_daytime')}
+                />
                 <label htmlFor="occ_empty">{t.q.occupancy.no}</label>
               </div>
               <span className="wb-hint">
@@ -646,12 +558,8 @@ export default function BillForm({ t }: { t: Bill }) {
             </fieldset>
           </Step>
 
-          {/* Not optional, and not tucked away. A household that already has
-              panels and a pre-February-2026 agreement can lose real money by
-              adding to it, and that is the single most valuable thing this page
-              can tell anyone. It cannot be told if the form never asks. */}
           <Step
-            n={4}
+            n={3}
             step={step}
             question={t.q.solar.question}
           >
@@ -692,6 +600,10 @@ export default function BillForm({ t }: { t: Bill }) {
                       min={0.1}
                       max={50}
                       placeholder="5"
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setExistingKwp(Number.isFinite(v) && v > 0 ? v : 0);
+                      }}
                     />
                     <span className="wb-hint">{t.q.solar.sizeHint}</span>
                   </label>
@@ -750,6 +662,32 @@ export default function BillForm({ t }: { t: Bill }) {
           </Step>
 
           <Step
+            n={4}
+            step={step}
+            question={t.q.load.question}
+            lede={t.q.load.lede}
+          >
+            <label className="wb-field">
+              <span className="wb-label">
+                <span>{t.q.load.label}</span>
+              </span>
+              <input
+                className="wb-input wb-input--lead"
+                name="sanctionedLoadKw"
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                min={0.5}
+                autoComplete="off"
+                placeholder="3"
+              />
+              <span className="wb-hint">
+                {t.q.load.hint}
+              </span>
+            </label>
+          </Step>
+
+          <Step
             n={5}
             step={step}
             question={t.q.amount.question}
@@ -777,38 +715,47 @@ export default function BillForm({ t }: { t: Bill }) {
           <Step
             n={6}
             step={step}
-            question={t.q.running.question}
-            lede={t.q.running.lede}
+            question={t.q.house.question}
+            lede={t.q.house.lede}
           >
-            <ApplianceGroup items={SIMULTANEOUS} />
+            <ApplianceStep
+              billMonth={billMonth}
+              monthlyUnits={monthlyUnits}
+              city={city}
+              occupancy={occupancy}
+              existingKwp={hasExisting ? existingKwp : 0}
+              t={t.appliances}
+            />
           </Step>
 
           <Step
             n={7}
             step={step}
-            question={t.q.owned.question}
-            lede={t.q.owned.lede}
-          >
-            <ApplianceGroup items={COUNTED} />
-          </Step>
-
-          <Step
-            n={8}
-            step={step}
             question={t.q.detail.question}
             lede={t.q.detail.lede}
           >
-            {/* Not asked of a time-of-use household: they have no slabs, so no
-                protected status and nothing to choose. Showing the question
-                would be asking them to pick a rung on a ladder they are not
-                standing on. */}
+            {/* Asked only when it can possibly apply.
+
+                Two ways it cannot. A time-of-use household has no slabs at all,
+                so there is no rung to be on. And protected status means
+                consumption has stayed UNDER 200 units - above that the question
+                has exactly one answer, and putting three radio buttons in front
+                of someone who used 450 units invites them to pick the wrong one
+                and be quoted the wrong tariff for the rest of the page.
+
+                Hidden rather than unmounted, so `status` still submits its
+                default and the server is never handed a blank. */}
             <fieldset
               className="wb-field"
               style={{
                 border: 0,
                 padding: 0,
                 margin: '0 0 1.25rem',
-                display: meterType === 'tou' ? 'none' : undefined,
+                display:
+                  meterType === 'tou' ||
+                  (monthlyUnits !== null && monthlyUnits >= PROTECTED_THRESHOLD_UNITS)
+                    ? 'none'
+                    : undefined,
               }}
             >
               <legend className="wb-label" style={{ padding: 0, marginBottom: '0.375rem' }}>
@@ -910,7 +857,7 @@ export default function BillForm({ t }: { t: Bill }) {
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    required={on(8)}
+                    required={on(7)}
                   />
                   <span className="wb-hint">
                     The top row of the meter block. On an older bill it is labelled O-PEAK.
@@ -927,7 +874,7 @@ export default function BillForm({ t }: { t: Bill }) {
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    required={on(8)}
+                    required={on(7)}
                   />
                 </label>
 

@@ -123,6 +123,15 @@ export interface Breakdown {
   readonly overOrUnderPercent: number | null;
   /** Metered units the appliance list does not explain. Negative if it over-explains. */
   readonly unitsUnaccountedFor: number | null;
+  /** Units this household's own panels supplied. Zero without solar. */
+  readonly solarSelfConsumedKwh: number;
+  /**
+   * Metered units plus the solar offset - what the household actually used.
+   *
+   * Every ratio in this object is against this figure, not against the bill.
+   * Without solar they are the same number.
+   */
+  readonly unitsUsedIncludingSolar: number | null;
   readonly provenance: Provenance;
   readonly caveats: readonly string[];
 }
@@ -180,6 +189,27 @@ export interface BreakdownOptions {
   /** 1-12. Printed on every bill as BILL MONTH, so the user can read it off. */
   readonly billMonth: number;
   readonly summerWeight?: Monthly;
+  /**
+   * Units this household's own panels supplied to it this month.
+   *
+   * THE COMPARISON THIS FIXES. Everything below used to measure the appliance
+   * list against the units printed on the bill. For a household with solar
+   * those are different quantities: the bill records what the GRID had to
+   * supply after the roof supplied what it could. A house using 1,200 units
+   * with a 5 kW system may be billed for 600, and this function would report
+   * that the list "adds up to 1,200 but your bill says 600" and tell them to
+   * distrust their own answers - when the list was right and the comparison
+   * was wrong.
+   *
+   * So the inventory is measured against `actualMonthlyUnits + this`, which is
+   * what the household actually used. Zero or absent for the great majority
+   * who have no panels, where the two quantities are the same thing and none of
+   * this changes a number.
+   *
+   * See lib/solar/existingOffset.ts, which computes it from the hour-by-hour
+   * overlap of their load and their generation rather than from a flat share.
+   */
+  readonly solarSelfConsumedKwh?: number;
 }
 
 export function buildBreakdown(
@@ -190,6 +220,15 @@ export function buildBreakdown(
 ): Breakdown {
   const byId = new Map(specs.map((s) => [s.id, s]));
   const items: ApplianceUse[] = [];
+
+  /* What the household actually used, panels included. Every ratio below is
+     against this rather than against the meter; for a house with no solar the
+     two are identical and nothing changes. */
+  const solarSelfConsumed = Math.max(0, options.solarSelfConsumedKwh ?? 0);
+  const usedUnits =
+    actualMonthlyUnits !== null && actualMonthlyUnits > 0
+      ? actualMonthlyUnits + solarSelfConsumed
+      : null;
 
   for (const entry of inventory) {
     const spec = byId.get(entry.id);
@@ -215,9 +254,7 @@ export function buildBreakdown(
       monthlyKwh: monthlyKwh(watts, hours, entry.count) * factor,
       shareOfEstimate: 0,
       shareOfActual:
-        actualMonthlyUnits && actualMonthlyUnits > 0
-          ? (monthlyKwh(watts, hours, entry.count) * factor) / actualMonthlyUnits
-          : null,
+        usedUnits !== null ? (monthlyKwh(watts, hours, entry.count) * factor) / usedUnits : null,
       usageModel: spec.usageModel,
       season: spec.season,
       seasonFactor: factor,
@@ -243,12 +280,26 @@ export function buildBreakdown(
         'They are listed because you own them, not because they are using anything in this bill.',
     );
   }
-  const coverage = actualMonthlyUnits && actualMonthlyUnits > 0 ? total / actualMonthlyUnits : null;
+  const coverage = usedUnits !== null ? total / usedUnits : null;
+
+  /* Said before the coverage warning, and often instead of it. Without this the
+     household reads "adds up to 1,200 but your bill says 600" and concludes the
+     tool is broken, when the gap IS their solar and is the whole reason they
+     bought it. */
+  if (solarSelfConsumed > 0 && actualMonthlyUnits !== null) {
+    caveats.push(
+      `Your panels supplied about ${Math.round(solarSelfConsumed)} of these units to the house, ` +
+        `so the meter only recorded ${actualMonthlyUnits}. The list below is everything you used, ` +
+        'not everything you were billed for, and that is why it adds up to more than your bill.',
+    );
+  }
+
   if (coverage !== null && (coverage < 0.7 || coverage > 1.3)) {
     caveats.push(
-      `This adds up to ${Math.round(total)} units but your bill says ${actualMonthlyUnits}. ` +
-        'Something is missing from the list, or an appliance runs for different hours than assumed. ' +
-        'Trust your bill, not this breakdown.',
+      `This adds up to ${Math.round(total)} units against the ${Math.round(usedUnits!)} you used` +
+        (solarSelfConsumed > 0 ? ' once your solar is counted' : '') +
+        '. Something is missing from the list, or an appliance runs for different hours than ' +
+        'assumed. Trust your bill, not this breakdown.',
     );
   }
 
@@ -297,19 +348,20 @@ export function buildBreakdown(
        two different lists, which the general subtotal rule deliberately will
        not add across. Providing it is cheaper and safer than loosening that. */
     unitsBeyondTopKVsActual:
-      actualMonthlyUnits && actualMonthlyUnits > 0
+      usedUnits !== null
         ? withShare.map((_, k) =>
             Math.round(
-              actualMonthlyUnits - withShare.slice(0, k + 1).reduce((sum, i) => sum + i.monthlyKwh, 0),
+              usedUnits - withShare.slice(0, k + 1).reduce((sum, i) => sum + i.monthlyKwh, 0),
             ),
           )
         : null,
     coveragePercent: coverage === null ? null : Math.round(coverage * 100),
     overOrUnderPercent: coverage === null ? null : Math.round((coverage - 1) * 100),
-    unitsUnaccountedFor:
-      actualMonthlyUnits && actualMonthlyUnits > 0
-        ? Math.round(actualMonthlyUnits - total)
-        : null,
+    unitsUnaccountedFor: usedUnits !== null ? Math.round(usedUnits - total) : null,
+    /** What the panels took off the meter, or zero. Quotable by the assistant. */
+    solarSelfConsumedKwh: Math.round(solarSelfConsumed),
+    /** Metered units plus the solar offset: what the inventory is measured against. */
+    unitsUsedIncludingSolar: usedUnits === null ? null : Math.round(usedUnits),
     provenance: 'estimated',
     caveats,
   };
@@ -456,10 +508,12 @@ export function rankedActions(
   // standard meter the hour makes no difference to the bill; for this household
   // it is worth the gap between the two rates on every unit moved.
   //
-  // NOTE WHAT THE LABEL DOES NOT SAY: an hour. `peakWindows` in the data file is
-  // `_confidence: "none"` and explicitly not in the Schedule of Tariff, and the
-  // secondary sources conflict by DISCO and by season. Naming a window would
-  // send somebody to move their washing into hours that are not theirs.
+  // The label still names no hour, and now for one reason rather than two. It
+  // used to be that nobody knew the window; that is no longer true, since PITC
+  // publishes it per season - see data/tou-windows.json. What remains true is
+  // that THIS function has no city, and the window differs between the ex-WAPDA
+  // table and K-Electric's. peakHourWindows takes the city and answers with the
+  // times and their source; the engine defers to it rather than guessing.
   if (isTou(ctx)) {
     const split = touSplit({
       units: Math.round(ctx.monthlyUnits),

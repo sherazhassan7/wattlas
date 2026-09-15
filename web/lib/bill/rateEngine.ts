@@ -385,9 +385,15 @@ export function touSplit(input: ComputeInput): TouSplitResult {
     caveats: [
       'Every unit you move out of peak hours saves the gap between the two rates. That is real for you, ' +
         'unlike for a household on an ordinary meter.',
-      'We will not tell you when your peak hours are. They are set per distribution company and per season, ' +
-        'they are not in the notified Schedule of Tariff, and the sources we can reach disagree with each ' +
-        'other. Ask your DISCO for your own window; it is a question they can answer in one call.',
+      /* This used to say "we will not tell you when your peak hours are" and
+         send the household off to ring their DISCO. The engine still does not
+         name a window here, for the good reason that it has no city and the
+         window is per-DISCO - but it no longer pretends the figure is
+         unknowable, because PITC publishes it. peakHourWindows has the city and
+         gives the times with their source. */
+      'Peak is a four-hour evening window that moves with the season, and it is published: ' +
+        'ask for your own window and it can be given to you along with where it comes from. ' +
+        'The tariff line on your bill is the final word for your connection.',
     ],
   };
 }

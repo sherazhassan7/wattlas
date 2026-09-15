@@ -56,6 +56,16 @@ export interface AllowedNumbers {
   readonly printed?: readonly number[];
   /** Whether any solar tool ran this turn. Gates payback claims. */
   readonly solarToolCalled?: boolean;
+  /**
+   * Did a SOLAR tool run, as opposed to any tool that emits a payback?
+   *
+   * The two used to be one flag, and the preflight forced them apart.
+   * `rankedActions` now runs on every turn with an appliance list and it emits
+   * a payback for swapping a fan, so the single flag was true for most
+   * households - which meant an invented solar payback, the most expensive
+   * figure this product can get wrong, had nothing left checking it.
+   */
+  readonly solarPaybackToolCalled?: boolean;
   /** Whether the household has a TOU meter. Gates peak-hour advice. */
   readonly hasTouMeter?: boolean;
 }
@@ -63,9 +73,7 @@ export interface AllowedNumbers {
 export type RejectionCode =
   | 'unwhitelisted_figure'
   | 'bill_comparison'
-  | 'payback_without_tool'
-  | 'tou_without_meter'
-  | 'protected_lookback_duration';
+  | 'payback_without_tool';
 
 export interface GuardFigure {
   readonly raw: string;
@@ -141,7 +149,8 @@ const FIGURE_RE = new RegExp(
 );
 
 /** Range connectors across which a unit marker applies to both sides. */
-const RANGE_JOIN = /^\s*(?:to|and|or|-|–|—)\s*$/i;
+/** What sits between the two halves of "6 to 12 months". Exported for `chips`. */
+export const RANGE_JOIN = /^\s*(?:to|and|or|-|–|—)\s*$/i;
 
 function normaliseUnit(token: string | undefined): string | null {
   if (!token) return null;
@@ -335,6 +344,7 @@ export function buildAllowed(input: {
   /** The assistant's own earlier replies this conversation. See `fromHistory`. */
   assistantMessages?: readonly string[];
   solarToolCalled?: boolean;
+  solarPaybackToolCalled?: boolean;
   hasTouMeter?: boolean;
 }): AllowedNumbers {
   const fromTools: number[] = [];
@@ -355,6 +365,9 @@ export function buildAllowed(input: {
     ...(fromHistory.length ? { fromHistory: withPercentForms(fromHistory) } : {}),
     ...(input.printed ? { printed: input.printed } : {}),
     ...(input.solarToolCalled !== undefined ? { solarToolCalled: input.solarToolCalled } : {}),
+    ...(input.solarPaybackToolCalled !== undefined
+      ? { solarPaybackToolCalled: input.solarPaybackToolCalled }
+      : {}),
     ...(input.hasTouMeter !== undefined ? { hasTouMeter: input.hasTouMeter } : {}),
   };
 }
@@ -537,37 +550,19 @@ const COMPARISON_PHRASES: readonly RegExp[] = [
 const REFUSAL_MARKERS =
   /\b(cannot|can ?not|can't|cant|do not|don't|dont|does not|doesn't|will not|won't|wont|never|unable|not able|no way to|not something|refuse|we do ?n.t)\b/i;
 
-/** Claims about payback that require a solar tool to have run. */
+/** Claims about payback that require a tool which computes one to have run. */
 const PAYBACK_PHRASES = /\b(pays? (for itself|back)|paid back|payback|break ?even|recoup)/i;
 
-/** Time-of-use advice, which is meaningless without a TOU meter. */
-const TOU_PHRASES =
-  /\b(peak hours?|off[- ]peak|time of use|time-of-use|tou meter|shift(ing)? (your )?(load|usage)|run (it|them|the) (at night|after \d))/i;
-
 /**
- * Any claim about HOW LONG protected status is lost.
+ * A payback sentence that is about SOLAR rather than about an appliance.
  *
- * `lookbackMonths` is null in the tariff file, flagged UNRESOLVED, and the
- * notified documents do not settle it. Sources give both "that cycle only" and
- * "six months". This field decides the size of the headline warning the product
- * shows, so a model guessing at it is worse than saying nothing.
+ * Swapping a fan pays back in months and `rankedActions` computes it. A rooftop
+ * system pays back in years, costs six figures, and only the solar advisor can
+ * say. Both sentences look identical to a phrase match, so the subject decides
+ * which tool is required to have run.
  */
-const DURATION = String.raw`(\d+|one|two|three|six|twelve)\s*(months?|billing cycles?|cycles?)`;
-const LOOKBACK_PHRASES = new RegExp(
-  // Anchored on protected status, in either order, within one clause.
-  //
-  // An earlier version matched "for ... N months" anywhere, which caught
-  // "pays for itself in 5 to 10 months" - the single most common sentence the
-  // tool produces. A rule that fires on the product's main output is not a
-  // safety control, it is an outage.
-  String.raw`\bprotect(ed|ion)?\b[^.]{0,60}?\b${DURATION}\b` +
-    '|' +
-    String.raw`\b${DURATION}\b[^.]{0,60}?\bprotect(ed|ion)?\b`,
-  'i',
-);
+const SOLAR_SUBJECT = /\b(solar|panels?|rooftop|net billing|pv|system)\b/i;
 
-/* -------------------------------------------------------------------------- */
-/* The guard                                                                   */
 /* -------------------------------------------------------------------------- */
 
 let checked = 0;
@@ -684,27 +679,51 @@ export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult 
   // The hazard is a payback NUMBER, not the word. "We never quote a single
   // payback figure, only a range" is the policy being stated correctly, and it
   // carries no duration, so it passes.
-  if (
-    !allowed.solarToolCalled &&
-    sents.some(
-      (s) =>
-        PAYBACK_PHRASES.test(s.text) &&
-        figuresIn(s).some((f) => f.unit === 'year' || f.unit === 'month'),
-    )
-  ) {
-    reasons.push('payback_without_tool');
+  const paybackClaims = sents.filter(
+    (s) =>
+      PAYBACK_PHRASES.test(s.text) &&
+      figuresIn(s).some((f) => f.unit === 'year' || f.unit === 'month'),
+  );
+  for (const s of paybackClaims) {
+    const needed = SOLAR_SUBJECT.test(s.text)
+      ? allowed.solarPaybackToolCalled
+      : allowed.solarToolCalled;
+    if (!needed) {
+      reasons.push('payback_without_tool');
+      break;
+    }
   }
 
-  /* --- time-of-use without a meter --------------------------------------- */
-  if (
-    allowed.hasTouMeter === false &&
-    sents.some((s) => TOU_PHRASES.test(s.text) && asserts(s))
-  ) {
-    reasons.push('tou_without_meter');
-  }
-
-  /* --- protected-status duration ----------------------------------------- */
-  if (LOOKBACK_PHRASES.test(reply)) reasons.push('protected_lookback_duration');
+  /* --- two topic bans, removed ------------------------------------------- */
+  /*
+   * There used to be two more rejections here, and both were bans on a SUBJECT
+   * rather than checks on a figure. They are gone, deliberately.
+   *
+   * `tou_without_meter` discarded any assertive sentence mentioning peak hours
+   * when the household was on an ordinary meter. The intent was sound - telling
+   * someone on a flat tariff to run the washing machine at midnight costs them
+   * effort and saves them nothing - but the rule could not tell advice from
+   * explanation, so "peak hours are 7pm to 11pm, but on your meter it makes no
+   * difference to what you pay" was thrown away. That is the correct answer to
+   * the question, and "what are the peak hours" is one of the most common
+   * things anyone asks. The rule was refusing the right answer to a fair
+   * question, and it is now a prompt rule instead, where it can be applied with
+   * judgement.
+   *
+   * `protected_lookback_duration` discarded any reply that put a number of
+   * months near the word "protected", because how long protected status is lost
+   * for is genuinely unsettled in the notified documents. It still is, and the
+   * prompt still says so - but a guard that silently deletes the whole answer
+   * teaches the reader nothing, where a sentence saying the period is not
+   * settled and their DISCO can confirm it teaches them the actual state of the
+   * world.
+   *
+   * What did NOT move: `bill_comparison` and `unwhitelisted_figure`. Those are
+   * not topic bans. One is the single promise this product makes - it does not
+   * check bills - and the other is what stops a figure nobody can trace from
+   * reaching someone making a decision about money. Neither is negotiable and
+   * neither is what was making the assistant unhelpful.
+   */
 
   const ok = reasons.length === 0;
   if (!ok) {

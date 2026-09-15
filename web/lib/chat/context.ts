@@ -17,6 +17,7 @@
  * sitting next to it.
  */
 
+import appliancesJson from '@/data/appliance-wattages.json';
 import type { ApplianceCount } from '@/lib/bill/appliances';
 import type { Household } from '@/lib/solar/types';
 
@@ -314,6 +315,14 @@ const MONTHS = [
  * than on one tool call. Everything beyond these fields comes from a tool, and
  * the tools now run without asking the user for what they have already given.
  */
+/** id -> the words on the form, so the summary reads as English. */
+const APPLIANCE_LABELS = new Map(
+  (appliancesJson.appliances as unknown as { id: string; label: string }[]).map((a) => [
+    a.id,
+    a.label.toLowerCase(),
+  ]),
+);
+
 export function summariseForPrompt(ctx: HouseholdContext): string {
   const h = ctx.household;
   const bits = [
@@ -351,9 +360,21 @@ export function summariseForPrompt(ctx: HouseholdContext): string {
   // typed, so quoting it back is quoting them to themselves; the breakdown of
   // what each one costs stays behind buildBreakdown, because that is a
   // calculation and calculations are the tools' job.
+  /* Labels, not ids. This used to emit "4 fan_ceiling_old, 1 ac_1_5ton", which
+     the model cannot repeat to a household without sounding like a database,
+     and which it therefore tended to paraphrase away into "your fans" - part of
+     why the replies read as generic. The hours matter too: the form now asks
+     for them, and two houses with the same list and different hours are not the
+     same house. */
   bits.push(
     ctx.inventory.length
-      ? `appliances: ${ctx.inventory.map((i) => `${i.count} ${i.id}`).join(', ')}`
+      ? `appliances: ${ctx.inventory
+          .map((i) => {
+            const label = APPLIANCE_LABELS.get(i.id) ?? i.id;
+            const hours = i.hoursPerDay !== undefined ? ` at ${i.hoursPerDay}h a day` : '';
+            return `${i.count} x ${label}${hours}`;
+          })
+          .join(', ')}`
       : 'no appliance list yet',
   );
 

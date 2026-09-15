@@ -369,13 +369,18 @@ describe('9. time-shift advice states a value and never a clock time', () => {
     expect(blendedTouRate(touInput)).toBeCloseTo(37.62, 2);
   });
 
-  it('never names an hour, anywhere in what it returns', () => {
-    // `peakWindows` in the data file is `_confidence: "none"`, is explicitly
-    // not in the Schedule of Tariff, and the secondary sources give
-    // 6:30-10:30pm, 7-11pm and "5-11pm advised" for different DISCOs.
+  it('names no hour itself, but no longer calls the window unknowable', () => {
+    /* Two different claims, and only one of them survived.
+       This function has no city, and the window differs between the ex-WAPDA
+       table and K-Electric's, so a time stated HERE would carry the engine's
+       authority while being wrong for Karachi. That still holds.
+       What does not hold any more is "nobody can tell you": PITC publishes the
+       schedule, peakHourWindows serves it with its source, and the caveat used
+       to send the household away to ring their DISCO for a figure we have. */
     const text = split.caveats.join(' ');
     expect(text).not.toMatch(/\d\s*(am|pm)|\d{1,2}:\d{2}|between \d/i);
-    expect(text).toMatch(/ask your disco/i);
+    expect(text).not.toMatch(/we will not tell you|ask your disco for your own window/i);
+    expect(text).toMatch(/published/i);
   });
 
   it('the ranked action names no hour either', () => {

@@ -125,17 +125,24 @@ export function resetLimits(): void {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Fifteen turns per session.
+ * Thirty turns per session.
  *
  * Not a cost control - the spend cap does that - but a quality one. A
- * conversation this long has almost always stopped converging, and the honest
- * move is to send the household to the form, which answers the whole question
- * at once instead of a slice at a time.
+ * conversation this long has usually stopped converging, and the honest move is
+ * to send the household to the form, which answers the whole question at once
+ * instead of a slice at a time.
+ *
+ * Raised from fifteen. That was set when most turns were one question and one
+ * answer; the assistant now has the household's own figures in front of it and
+ * conversations genuinely run longer because they are getting somewhere. Being
+ * cut off mid-thread by a cap is indistinguishable, from the household's side,
+ * from the thing refusing to answer - and the daily spend cap is what actually
+ * stands between this and a large bill.
  *
  * Counted from the transcript the browser sends, so it is per conversation
  * rather than per person and needs no shared state.
  */
-export const MAX_TURNS = 15;
+export const MAX_TURNS = 30;
 
 export function checkTurnCap(turnsSoFar: number): LimitVerdict {
   return turnsSoFar >= MAX_TURNS ? { allowed: false, reason: 'turn_cap' } : { allowed: true };

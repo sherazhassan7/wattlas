@@ -21,7 +21,14 @@
  * and nothing it writes reaches a user unchecked.
  */
 
-import { buildAllowed, collectNumbers, guardReply, labelFigures, withPercentForms } from './guard';
+import {
+  RANGE_JOIN,
+  buildAllowed,
+  collectNumbers,
+  guardReply,
+  labelFigures,
+  withPercentForms,
+} from './guard';
 import type { FigureProvenance, GuardResult } from './guard';
 import { configNumbers } from './configNumbers';
 import {
@@ -107,6 +114,68 @@ function provenanceOf(name: string, result: unknown): FigureProvenance {
   return SOLAR_TOOLS.has(name) ? 'estimated' : 'derived';
 }
 
+/**
+ * Did the reply leak its own plumbing to the household?
+ *
+ * Two shapes of the same failure, both seen live:
+ *
+ *   "I need you to call computeTariffCharges with 833 units and send me the
+ *    result."
+ *   "Do you have that number in front of you, or should I call the tool?"
+ *
+ * The household is reading a chat window. They cannot call a tool, they do not
+ * know what one is, and being asked to operate the machinery is worse than any
+ * wrong figure because it reads as the thing being broken - which, in that
+ * moment, it is.
+ *
+ * A tool NAME is a near-perfect signal: those identifiers exist only inside
+ * this process and have no business in prose. The phrases beside them catch the
+ * version that describes the machinery without naming it.
+ *
+ * This does not reject the reply. It sends it back for one more attempt, the
+ * same way an unwhitelisted figure does, because the model usually has
+ * everything it needs and has simply addressed the wrong reader.
+ */
+const TOOL_NAMES = TOOL_DECLARATIONS.map((t) => t.name);
+const PLUMBING = new RegExp(
+  [
+    // Any internal tool name, in prose.
+    String.raw`\b(${TOOL_NAMES.join('|')})\b`,
+    // Asking the reader to operate it.
+    String.raw`\b(you|u) (to |should |need to |can )?(call|run|invoke|query) the tool`,
+    String.raw`\b(should|shall) i call the tool\b`,
+    String.raw`\bask the tool\b`,
+    String.raw`\bsend me the (result|output|figure) `,
+    String.raw`\bcall the (tool|function|calculator) (and|with|for)\b`,
+  ].join('|'),
+  'i',
+);
+
+/**
+ * Did any tool this turn actually produce a payback figure?
+ *
+ * This used to be `toolsCalled.some((n) => PAYBACK_TOOLS.has(n))` - a test on
+ * the NAME of the tool - and the preflight broke it in both directions.
+ * `rankedActions` is in that set and now runs on every turn with an appliance
+ * list, so the name test started returning true for every such household and
+ * quietly licensed a solar payback figure the model had invented. Going the
+ * other way, refusing to count it would reject the legitimate appliance payback
+ * that same tool produces.
+ *
+ * Asking the RESULT settles both: a payback claim is allowed exactly when
+ * something in front of the model computed a payback.
+ */
+function hasPaybackField(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasPaybackField);
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (/payback/i.test(k) && v !== null && v !== undefined) return true;
+      if (hasPaybackField(v)) return true;
+    }
+  }
+  return false;
+}
+
 function findProvenance(value: unknown): FigureProvenance | null {
   if (Array.isArray(value)) {
     for (const v of value) {
@@ -187,7 +256,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
         source: 'canned',
         mood: 'rest',
         guard,
-        figures: chips(guard, { measured: [...config, ...allowed.fromUser] }),
+        figures: chips(guard, { measured: [...config, ...allowed.fromUser] }, hit.answer),
       };
     }
   }
@@ -209,6 +278,119 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   const messages: ChatMessage[] = [...history, { role: 'user', content: req.message }];
   const toolResults: { name: string; result: unknown }[] = [];
   const toolsCalled: string[] = [];
+
+  /* THE HOUSEHOLD'S OWN FIGURES, RUN BEFORE THE MODEL GETS A TURN.
+
+     The complaint this answers: the replies were generic. They read like a
+     leaflet about Pakistani electricity rather than an answer about THIS bill,
+     and the reason was structural rather than a prompting failure. The model
+     was handed a sixty-token summary of the household and a list of tools, and
+     everything specific - what their units actually cost, how close they are to
+     a boundary, which appliance is eating the money - existed only if it chose
+     to go and fetch it. Mid-conversation it often did not, and answered from
+     the summary, which is exactly a generic answer.
+
+     So the four questions almost every conversation turns on are answered
+     before the model speaks, and the results go in front of it. It cannot now
+     give a general answer to "why is my bill so high" while their own
+     breakdown is sitting in its context.
+
+     Two things fall out of this beyond the tone. Every figure here lands in
+     `toolResults`, so the guard whitelists it and a reply quoting their own
+     numbers stops being rejected - which was the other half of the "it did not
+     answer me" complaint. And the model needs fewer tool round-trips, each of
+     which was a full extra provider call, so the fatter system prompt is not
+     the cost it looks like.
+
+     Failures are silent on purpose. A household that skipped the appliance step
+     has no breakdown, and that is a normal state, not an error. */
+  if (req.household) {
+    const preflight: [string, Record<string, unknown>][] = [
+      ['computeTariffCharges', {}],
+      ['effectiveRate', {}],
+      ['slabHeadroom', {}],
+    ];
+    if (req.household.inventory.length > 0) {
+      preflight.push(['buildBreakdown', {}], ['rankedActions', {}]);
+    }
+    if (req.household.hasTouMeter) {
+      preflight.push(['touSplit', {}], ['peakHourWindows', {}]);
+    }
+
+    const ran: string[] = [];
+    for (const [name, args] of preflight) {
+      try {
+        const result = executeTool(name, args, req.household);
+        toolResults.push({ name, result });
+        toolsCalled.push(name);
+        ran.push(`${name}: ${JSON.stringify(result)}`);
+      } catch {
+        /* Not available for this household. The model is not told about the
+           failure, because "buildBreakdown refused" is our word, not theirs. */
+      }
+    }
+
+    /* "WHAT WOULD MY BILL BE WITHOUT SOLAR", answered before it is asked.
+
+       A household with panels asks this almost immediately, and it is the one
+       question the assistant kept failing: it would say the charge would
+       "roughly double", or instruct the household to go and run a tool. Telling
+       it harder to call computeTariffCharges at a different unit count did not
+       stick, for the same reason planToTarget did not stick until the route ran
+       it - a rule a model follows most of the time is a tendency, not a rule.
+
+       So it is run here. The household's own consumption including what their
+       roof supplied is already in the breakdown; putting that through the same
+       tariff calculation gives the answer, and it lands in toolResults so the
+       guard whitelists every figure in it. */
+    const withSolar = toolResults.find((t) => t.name === 'buildBreakdown')?.result as
+      | { unitsUsedIncludingSolar?: number | null; solarSelfConsumedKwh?: number }
+      | undefined;
+    const trueUse = withSolar?.unitsUsedIncludingSolar ?? null;
+    if (trueUse && (withSolar?.solarSelfConsumedKwh ?? 0) > 0) {
+      try {
+        const noSolar = executeTool(
+          'computeTariffCharges',
+          { units: Math.round(trueUse) },
+          req.household,
+        );
+        toolResults.push({ name: 'computeTariffCharges', result: noSolar });
+        ran.push(
+          `computeTariffCharges at ${Math.round(trueUse)} units — WHAT THEY WOULD PAY WITH NO ` +
+            `SOLAR AT ALL, because that is everything they used before their panels covered ` +
+            `part of it. This is the answer to "what would my bill be without solar". It is a ` +
+            `tariff figure and carries the usual caveat: no GST, duty, surcharges or TV fee, so ` +
+            `it is not a bill total. Say the number: ${JSON.stringify(noSolar)}`,
+        );
+      } catch {
+        /* Falls back to the model calling it itself, which it may. */
+      }
+    }
+
+    if (ran.length > 0) {
+      system +=
+        `\n\nTHEIR OWN FIGURES, ALREADY WORKED OUT\n\n` +
+        `These came from the tools a moment ago, for THIS household, on THIS turn. ` +
+        `They are yours to quote directly.\n\n` +
+        `Answer from these where they contain the answer. A reply that could have been ` +
+        `written for any household in Pakistan is a failed reply when this much is known ` +
+        `about this one: name their appliance, their rate, their headroom.\n\n` +
+        /* This paragraph is load-bearing and replaces one that said "do not go
+           looking for a tool". That was written to stop redundant calls and was
+           read as a ban: asked what their bill would be without solar, the model
+           answered "I need YOU to call computeTariffCharges with 833 units and
+           send me the result" - instructing the household to operate machinery
+           only it can reach. Twice in one conversation. The rule it needed was
+           about redundancy, never about permission. */
+        `YOU STILL HAVE EVERY TOOL. This list saves you repeating a call, it does ` +
+        `not take the tools away. If the answer is NOT here - a hypothetical, another ` +
+        `unit count, a different target - call the tool that produces it, including the ` +
+        `same tools again with different arguments. Never ask the household to call a ` +
+        `tool, run a calculation, or send you a result: they are reading a chat window ` +
+        `and cannot do any of those things. If you need a figure, fetch it.` +
+        `\n\n${ran.join('\n\n')}`;
+    }
+  }
 
   /* THE TARGET PLAN, RUN BEFORE THE MODEL GETS A TURN.
      Asking the model to call planToTarget was not reliable. Mid-conversation it
@@ -295,24 +477,20 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     return { reply: FORM_FALLBACK, source: 'error', exhausted: true };
   }
 
-  /* 9. Cost, logged and counted, before anything is returned. ------------- */
-  const costUsd = costPerCall({ inputTokens, outputTokens });
-  await recordSpend(costUsd);
-  const usage = { inputTokens, outputTokens, costUsd };
-  console.info(
-    `[wattlas-chat] ${provider.name} in=${inputTokens} out=${outputTokens} ` +
-      `cost=$${costUsd.toFixed(5)} tools=${toolsCalled.join(',') || 'none'}`,
-  );
-
   const results = toolResults.map((t) => t.result);
   const mood = results.length
     ? moodFromToolResults(results, { monthlyUnits: req.household?.household.monthlyUnits ?? null })
     : 'rest';
 
+  const usageNow = () => {
+    const costUsd = costPerCall({ inputTokens, outputTokens });
+    return { inputTokens, outputTokens, costUsd };
+  };
+
   const template = () => ({
     reply: templateFromToolResults(toolResults).text,
     source: 'template' as const,
-    usage,
+    usage: usageNow(),
     toolsCalled,
     mood,
   });
@@ -327,7 +505,12 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     ...(req.household ? { contextNumbers: contextNumbers(req.household) } : {}),
     toolResults: results,
     ...(req.printed ? { printed: req.printed } : {}),
-    solarToolCalled: toolsCalled.some((n) => PAYBACK_TOOLS.has(n)),
+    solarToolCalled: toolResults.some(
+      (t) => PAYBACK_TOOLS.has(t.name) && hasPaybackField(t.result),
+    ),
+    solarPaybackToolCalled: toolResults.some(
+      (t) => SOLAR_TOOLS.has(t.name) && hasPaybackField(t.result),
+    ),
     ...(req.household ? { hasTouMeter: req.household.hasTouMeter } : {}),
   });
   const buckets = {
@@ -345,13 +528,74 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     buckets[provenanceOf(t.name, t.result)].push(...withPercentForms(collectNumbers(t.result)));
   }
 
-  const guard = guardReply(text, allowed);
+  /* 8. The guard, and ONE chance to put it right. --------------------------
+     A rejected reply used to go straight to the template, which is built from
+     the tool results and is always true but reads like a receipt. That was the
+     single biggest source of "it did not answer me": one unwhitelisted figure -
+     often the model doing arithmetic it was asked not to do - threw away an
+     otherwise good three sentences and replaced them with a stub.
+     So the model is told exactly which figures failed and asked for the same
+     answer without them. It keeps the reply that passes. The whitelist is
+     unchanged and the second reply is checked exactly as hard as the first, so
+     this buys helpfulness without moving the line: a retry that also fails
+     still lands on the template. */
+  let guard = guardReply(text, allowed);
+  const leaked = PLUMBING.test(text);
+  if (leaked || (!guard.ok && guard.reasons.includes('unwhitelisted_figure'))) {
+    const correction = leaked
+      ? 'That reply talks about tools, or asks the household to run one. They are reading a ' +
+        'chat window: they cannot call anything, and being asked to is the most broken this can ' +
+        'look. YOU have the tools. Call whatever you need - including a tool you have already ' +
+        'called, with different arguments - and then answer with the figure. Say the same thing ' +
+        'again with the number in it and no mention of tools.'
+      : `Those figures are not ones any tool gave you this turn: ${guard.offending
+          .map((f) => f.raw)
+          .join(', ')}. Say the same thing again without them. Either call the tool that ` +
+        `produces the figure, or drop the number and make the point in words.`;
+    messages.push({ role: 'assistant', content: text });
+    messages.push({
+      role: 'user',
+      content: `${correction} Do not apologise and do not mention this correction - the household never saw the first answer.`,
+    });
+    try {
+      const res = await provider.complete({ system, messages, tools: TOOL_DECLARATIONS });
+      inputTokens += res.usage.inputTokens;
+      outputTokens += res.usage.outputTokens;
+      if (res.text && !res.refused && !PLUMBING.test(res.text)) {
+        const second = guardReply(res.text, allowed);
+        if (second.ok) {
+          text = res.text;
+          guard = second;
+        }
+      }
+    } catch (e) {
+      // The first answer is already unusable, so a failed retry costs nothing
+      // beyond the call. Fall through to the template.
+      console.warn('[wattlas-chat] guard retry failed', e);
+    }
+  }
+
+  /* 9. Cost, logged and counted, before anything is returned. ------------- */
+  const usage = usageNow();
+  await recordSpend(usage.costUsd);
+  console.info(
+    `[wattlas-chat] ${provider.name} in=${inputTokens} out=${outputTokens} ` +
+      `cost=$${usage.costUsd.toFixed(5)} tools=${toolsCalled.join(',') || 'none'}`,
+  );
+
+  if (PLUMBING.test(text)) {
+    // The retry did not fix it, or there was no retry budget. Anything is
+    // better than handing someone an instruction to call a function.
+    console.warn(`[wattlas-chat] PLUMBING LEAKED, falling back :: ${text.slice(0, 500)}`);
+    return { ...template(), usage, guard };
+  }
+
   if (!guard.ok) {
     console.warn(
       `[wattlas-chat] GUARD REJECTED (${guard.reasons.join(', ')}) ` +
         `figures=[${guard.offending.map((f) => f.raw).join(', ')}] :: ${text.slice(0, 1500)}`,
     );
-    return { ...template(), guard };
+    return { ...template(), usage, guard };
   }
 
   // Stripped AFTER the guard, so what was checked is what the guard saw.
@@ -363,7 +607,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     usage,
     toolsCalled,
     mood,
-    figures: chips(guard, buckets),
+    figures: chips(guard, buckets, text),
   };
 }
 
@@ -374,9 +618,29 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
  * the reply - so anything unlabelled is a bare integer or a year, which needs
  * no chip because it is not a claim about money or energy.
  */
+/**
+ * Which figures in a reply get a provenance chip, and what it says.
+ *
+ * A chip is a claim about where a number came from, and a wrong one is worse
+ * than none: the whole reason a household is asked to trust a figure here is
+ * that the label beside it is honest. Two ways it was lying.
+ *
+ * SMALL BARE NUMBERS. A number with no unit marker is usually a count, an
+ * ordinal or an hour - "1.5 ton", "16 hours a day", "0.8 hours" - and it is not
+ * a claim about anything. It also collides with something in the config often
+ * enough that whichever bucket it lands in is arbitrary. The rule was already
+ * here but tested `Number.isInteger`, so it caught "16 hours" and let
+ * "1.5measured ton" and "0.8measured hours" straight through.
+ *
+ * RANGES. "pays back in 6 to 12 months" is ONE claim, and labelling the two
+ * ends from different buckets produced "6derived to 12measured months" - which
+ * says the same sentence is two different kinds of fact. The second half of a
+ * range now inherits the first half's label.
+ */
 function chips(
   guard: GuardResult,
   buckets: Partial<Record<FigureProvenance, readonly number[]>>,
+  text: string,
 ): readonly LabelledFigure[] {
   const filled = {
     measured: buckets.measured ?? [],
@@ -384,16 +648,23 @@ function chips(
     estimated: buckets.estimated ?? [],
     synthetic: buckets.synthetic ?? [],
   };
-  // Bare small integers get no chip. They are list positions, counts and hours
-  // - "1.", "you have 4", "12 hours a day" - and badging every one of them
-  // buries the figures that are actually claims about money under noise. Worse,
-  // a small integer collides with something in the config often enough that the
-  // badge it gets is arbitrary.
-  return labelFigures(guard.figures, filled)
-    .filter(
-      ({ figure }) =>
-        !(figure.unit === null && Number.isInteger(figure.value) && figure.value <= 24),
-    )
+
+  const labelled = [...labelFigures(guard.figures, filled)];
+
+  /* Carry the first half of a range across the join. `figures` is in document
+     order, so "between" is the text from the end of one to the start of the
+     next. */
+  for (let i = 1; i < labelled.length; i++) {
+    const prev = labelled[i - 1]!.figure;
+    const here = labelled[i]!.figure;
+    const between = text.slice(prev.index + prev.raw.length, here.index);
+    if (RANGE_JOIN.test(between)) {
+      labelled[i] = { figure: here, provenance: labelled[i - 1]!.provenance };
+    }
+  }
+
+  return labelled
+    .filter(({ figure }) => !(figure.unit === null && Math.abs(figure.value) <= 24))
     .map(({ figure, provenance }) => ({ raw: figure.raw, provenance }));
 }
 

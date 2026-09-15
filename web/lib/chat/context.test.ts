@@ -219,15 +219,29 @@ describe('4. the system prompt summary stays small', () => {
      list from one it had not looked at, so it hedged by asking for everything.
      Observed live: someone with results on screen was told to go and fill in
      the form. */
-  it('lists the appliances rather than counting them', () => {
-    // The count alone was not enough. "8 appliance types listed" tells the
-    // model something exists without telling it what, so it either called a
-    // tool to find out or hedged; naming them is a handful of tokens and
-    // removes both.
+  it('names the appliances in words, not in ids', () => {
+    /* The count alone was not enough - "8 appliance types listed" tells the
+       model something exists without telling it what. Naming them is a handful
+       of tokens and removes the hedge.
+       The ids went too. "4 fan_ceiling_old" is not something anyone can say to
+       a household, so the model paraphrased it into "your fans" and the answer
+       lost the one detail that made it theirs. The label from the data file is
+       the same string the form showed them. */
     const s = summariseForPrompt(full);
     expect(s).toContain('appliances:');
-    for (const item of full.inventory) expect(s).toContain(item.id);
+    expect(s).toMatch(/ceiling fan/i);
+    expect(s).not.toMatch(/fan_ceiling_old|ac_1_5ton/);
     expect(summariseForPrompt({ ...full, inventory: [] })).toContain('no appliance list yet');
+  });
+
+  it('carries the hours a household set, because two lists are not one house', () => {
+    // The form asks for hours per appliance now. A fan run for four hours and
+    // one run for sixteen are the same row and a different bill.
+    const withHours = {
+      ...full,
+      inventory: [{ id: 'fan_ceiling_old', count: 4, hoursPerDay: 16 }],
+    };
+    expect(summariseForPrompt(withHours)).toMatch(/16h a day/);
   });
 
   it('carries every figure the household typed, not just the ones tools want', () => {

@@ -38,6 +38,7 @@ import type { ApplianceCount, ApplianceSpec, Upgrade } from '@/lib/bill/applianc
 import type { ConsumerStatus } from '@/lib/bill/types';
 import { toCityResource, toLoadShapes, toSolarCosts } from '@/lib/solar/loadSolarData';
 import { adviseSolarBothPaths, assessExpansion } from '@/lib/solar/solarAdvisor';
+import { trueConsumptionFromMeter } from '@/lib/solar/existingOffset';
 import { assessBattery } from '@/lib/solar/battery';
 import type {
   ConnectionPhase,
@@ -105,6 +106,10 @@ export const TOOL_DECLARATIONS: readonly ToolDeclaration[] = [
     name: 'computeTariffCharges',
     description:
       'Energy charge plus fixed charge for a month at a given number of units, priced off the notified Schedule of Tariff. ' +
+      'PASS `units` TO ANSWER A HYPOTHETICAL. "What would my bill be without solar", "what if I used 300 units", ' +
+      '"what does another 50 units cost me" are all this tool at a different unit count - buildBreakdown returns ' +
+      'unitsUsedIncludingSolar, which is exactly the figure a no-solar question is asking about. Answer those ' +
+      'questions with a number from here rather than saying it would "roughly double". ' +
       'MUST NOT be used as a bill total or compared with any figure printed on a bill: it deliberately excludes GST, ' +
       'electricity duty, the TV fee, meter rent, surcharges and arrears, so it is not the same quantity as the amount payable.',
     parameters: obj({ units }),
@@ -165,8 +170,8 @@ export const TOOL_DECLARATIONS: readonly ToolDeclaration[] = [
       'The three highest-value things this household could do, ranked in rupees per month, each priced by differencing ' +
       'two bills. Time-of-use advice is withheld unless the household has a TOU meter. MUST NOT be reordered or ' +
       're-costed; the ranking already accounts for slab position. If the ranking includes moving load out of peak ' +
-      'hours, call peakHourWindows too and say roughly when peak falls, with its caveats: ranking an action and ' +
-      'refusing to say when to do it is not an answer.',
+      'hours, call peakHourWindows too and say WHEN peak falls: ranking an action and not saying when to do it ' +
+      'is not an answer.',
     parameters: obj({}),
   },
   {
@@ -193,20 +198,20 @@ export const TOOL_DECLARATIONS: readonly ToolDeclaration[] = [
     name: 'touSplit',
     description:
       'For a TIME-OF-USE household only: their peak and off-peak split, what each half costs, their own ' +
-      'blended rate, and what moving one unit out of peak is worth. MUST NOT be used to state when peak ' +
-      'hours are - those are not in the notified schedule, sources conflict, and only their DISCO can say. ' +
-      'Refuses for an ordinary meter, where the hour makes no difference to the bill.',
+      'blended rate, and what moving one unit out of peak is worth. Does not carry the clock window - ' +
+      'peakHourWindows is the tool for when peak is. Refuses for an ordinary meter, where the hour makes ' +
+      'no difference to the bill.',
     parameters: obj({}),
   },
   {
     name: 'peakHourWindows',
     description:
-      'The commonly published peak-hour window for this household\'s DISCO and month, WITH its sources and the ' +
-      'disagreement between them. These are not in the notified Schedule of Tariff and no source is primary, so the ' +
-      'result is explicitly tentative: state it as roughly-when, name where it came from, and tell them their DISCO ' +
-      'is the only authority. MUST NOT be used to compute a saving from shifting load - the data is not precise ' +
-      'enough to put a rupee figure on and touSplit is the tool for what peak units cost. Refuses for an ordinary ' +
-      'meter, where the hour makes no difference to the bill at all.',
+      'When peak hours are for this household\'s DISCO and month, plus all four seasonal windows and the source. ' +
+      'Published by PITC, which runs billing for every ex-WAPDA DISCO; K-Electric has its own table and is read ' +
+      'from that. STATE THE WINDOW and name the source - do not hedge it and do not send them to ask their DISCO, ' +
+      'the figure is published. The one thing it MUST NOT be used for is computing a saving from shifting load: ' +
+      'the window is known, how many units they would actually move is not, and touSplit is the tool for what ' +
+      'peak units cost. Refuses for an ordinary meter, where the hour makes no difference to the bill at all.',
     parameters: obj({}),
   },
   {
@@ -252,21 +257,43 @@ export class ToolError extends Error {}
 
 function computeInput(ctx: HouseholdContext, override?: number) {
   const h = ctx.household;
+  const units = Math.round(override ?? h.monthlyUnits);
+
+  /* A time-of-use household has no slabs at all, so the whole slab path is the
+     wrong tariff for them rather than an approximation of it: they are priced
+     from the two meter registers.
+
+     WHICH SILENTLY BROKE EVERY HYPOTHETICAL THEY ASKED. The registers were
+     passed straight through from the context, so `units` was accepted and then
+     ignored - "what would I pay at 661 units" came back priced at the 338 + 113
+     they actually recorded, which is 451. The model was not wrong to ask the
+     question and got a confidently wrong answer to it, every time, for the one
+     group of households where the hour matters most.
+
+     Scaling the two registers by the same factor keeps THEIR peak share, which
+     is the only defensible assumption available: it is the split they actually
+     run, and the alternative is inventing a different one. Stated in the
+     result rather than left implicit. */
+  if (h.meterType !== 'tou') {
+    return { units, status: h.status, sanctionedLoadKw: h.sanctionedLoadKw, tariff };
+  }
+
+  const offPeak = Math.round(h.offPeakUnits ?? 0);
+  const peak = Math.round(h.peakUnits ?? 0);
+  const recorded = offPeak + peak;
+  const scale = recorded > 0 && units > 0 ? units / recorded : 1;
+
   return {
-    units: Math.round(override ?? h.monthlyUnits),
+    units,
     status: h.status,
     sanctionedLoadKw: h.sanctionedLoadKw,
     tariff,
-    // A time-of-use household has no slabs at all, so the whole slab path is
-    // the wrong tariff for them rather than an approximation of it.
-    ...(h.meterType === 'tou'
-      ? {
-          meterType: 'tou' as const,
-          offPeakUnits: Math.round(h.offPeakUnits ?? 0),
-          peakUnits: Math.round(h.peakUnits ?? 0),
-          ...(h.mdiKw !== undefined ? { mdiKw: h.mdiKw } : {}),
-        }
-      : {}),
+    meterType: 'tou' as const,
+    offPeakUnits: Math.round(offPeak * scale),
+    // The remainder, so the two halves always add to the total asked for
+    // rather than drifting by a rounding unit.
+    peakUnits: Math.max(0, units - Math.round(offPeak * scale)),
+    ...(h.mdiKw !== undefined ? { mdiKw: h.mdiKw } : {}),
   };
 }
 
@@ -292,8 +319,26 @@ function breakdownOf(ctx: HouseholdContext) {
       'No appliance list on file for this household. Ask them which appliances they run, or send them to the form.',
     );
   }
+  /* Two passes when the household has panels, so every ratio is measured
+     against what they USED rather than against what the meter recorded. See
+     lib/solar/existingOffset.ts: for a 1,200-unit house with a 5 kW system
+     billed for 600, comparing against the bill reports the list as twice too
+     big and tells them to distrust their own answers. */
+  const kwp = ctx.household.existingSystem?.kwp ?? 0;
   const base = buildBreakdown(inventory, specs, ctx.household.monthlyUnits, {
     billMonth: ctx.billMonth,
+    ...(kwp > 0
+      ? {
+          solarSelfConsumedKwh: trueConsumptionFromMeter({
+            meteredUnits: ctx.household.monthlyUnits,
+            kwp,
+            occupancy: ctx.household.occupancy,
+            billMonth: ctx.billMonth,
+            resource: toCityResource(resourceJson, ctx.household.city),
+            shapes,
+          }).selfConsumedKwh,
+        }
+      : {}),
   });
 
   /* A money column, when their bill total is on file.
@@ -382,8 +427,27 @@ export function executeTool(name: string, args: unknown, ctx: HouseholdContext):
   const a = (args && typeof args === 'object' ? args : {}) as Args;
 
   switch (name) {
-    case 'computeTariffCharges':
-      return computeTariffCharges(computeInput(ctx, num(a, 'units')));
+    case 'computeTariffCharges': {
+      const override = num(a, 'units');
+      const input = computeInput(ctx, override);
+      const out = computeTariffCharges(input) as unknown as Record<string, unknown>;
+      /* Say that the split was assumed, when it was. A household reading "at
+         661 units your charge is X" deserves to know the peak share came from
+         their own meter rather than from somewhere else. */
+      if (override !== undefined && 'offPeakUnits' in input) {
+        return {
+          ...out,
+          hypothetical: true,
+          assumedOffPeakUnits: input.offPeakUnits,
+          assumedPeakUnits: input.peakUnits,
+          note:
+            `This prices ${input.units} units at the same peak-to-off-peak split this household ` +
+            `actually runs. Their own month was ${ctx.household.offPeakUnits} off-peak and ` +
+            `${ctx.household.peakUnits} peak.`,
+        };
+      }
+      return out;
+    }
 
     case 'marginalUnitCost': {
       const input = computeInput(ctx, num(a, 'units'));
@@ -419,11 +483,22 @@ export function executeTool(name: string, args: unknown, ctx: HouseholdContext):
             'them for the bill total.',
         );
       }
+      const forPlan = breakdownOf(ctx);
       return planToTarget({
         targetBillPkr: target,
         currentBillPkr: bill,
         currentUnits: ctx.household.monthlyUnits,
-        actions: rankedActions(breakdownOf(ctx), upgrades, specs, {
+        /* So the plan can close a gap the ranked list cannot. Out-of-season
+           rows are dropped: telling someone to run their geyser less in July
+           is not a saving, it is a rounding error dressed as advice. */
+        appliances: forPlan.items
+          .filter((i) => i.monthlyKwh > 0 && i.hoursPerDay > 0)
+          .map((i) => ({
+            label: i.label,
+            monthlyKwh: i.monthlyKwh,
+            hoursPerDay: i.hoursPerDay,
+          })),
+        actions: rankedActions(forPlan, upgrades, specs, {
           monthlyUnits: ctx.household.monthlyUnits,
           status: ctx.household.status,
           sanctionedLoadKw: ctx.household.sanctionedLoadKw,
@@ -558,11 +633,11 @@ export function executeTool(name: string, args: unknown, ctx: HouseholdContext):
 /* Peak hours                                                                  */
 /* -------------------------------------------------------------------------- */
 
-interface TouWindow {
+interface TouSeason {
+  readonly id: string;
   readonly months: readonly number[];
   readonly startTime: string;
   readonly endTime: string;
-  readonly _contested?: string;
 }
 
 interface TouWindowsFile {
@@ -576,43 +651,40 @@ interface TouWindowsFile {
     confidence: string;
     primary: boolean;
   }[];
-  readonly _disagreement: string;
-  readonly agreed: {
-    windowLengthHours: number;
-    winter: TouWindow;
-    shoulder: TouWindow;
-    summer: TouWindow;
-  };
-  readonly discos: Record<string, { offsetMinutes: number; cities: readonly string[] }>;
+  readonly seasons: readonly TouSeason[];
+  readonly _keSeasons: readonly TouSeason[];
+  readonly windowLengthHours: number;
+  readonly discos: Record<string, { cities: readonly string[]; ownSchedule?: string }>;
 }
 
 const TOU_WINDOWS = touWindowsJson as unknown as TouWindowsFile;
 
-/** Shift "18:00" by K-Electric's half hour. Returns the same string at zero. */
-function shift(time: string, minutes: number): string {
-  if (!minutes) return time;
+/** "19:00" -> "7pm", "18:30" -> "6:30pm". How a person says a time. */
+function clock(time: string): string {
   const [h, m] = time.split(':').map(Number);
-  const total = (h! * 60 + m! + minutes + 1440) % 1440;
-  const hh = String(Math.floor(total / 60)).padStart(2, '0');
-  return `${hh}:${String(total % 60).padStart(2, '0')}`;
+  const hour = h! % 12 === 0 ? 12 : h! % 12;
+  const suffix = h! < 12 ? 'am' : 'pm';
+  return m ? `${hour}:${String(m).padStart(2, '0')}${suffix}` : `${hour}${suffix}`;
 }
 
 /**
- * Roughly when peak is, for a household on a time-of-use meter.
+ * When peak is, for a household on a time-of-use meter.
  *
- * Every field on the way out is hedged, because the underlying data is. The
- * notified Schedule of Tariff does not carry peak windows at all - it says they
- * are seasonal and set per DISCO - and the secondary sources that do publish
- * them disagree about high summer. What this returns is therefore not "the
- * window" but "what is commonly published, who published it, and where they
- * differ", which is the most that can honestly be said and is still worth far
- * more to a household than silence.
+ * This used to hedge every field on the way out and end with "your DISCO is the
+ * only authority, go and ask them". That was the right answer while the only
+ * evidence was two bill-checking sites that disagreed with each other. It is the
+ * wrong answer now: PITC publishes the timing table on the same portal that
+ * serves the bill, and PITC operates billing for every ex-WAPDA DISCO. Telling
+ * someone to go and find out a figure we have from the operator is not caution,
+ * it is a worse product.
  *
- * Note what it does NOT return: a rupee figure. Multiplying an uncertain window
- * by a certain rate produces a confident-looking number built on a guess, and a
- * household would reasonably make a decision on it. `touSplit` prices peak units
- * from their own meter registers, which are measured; that is the tool for what
- * peak costs.
+ * So it states the window and names the source. What it still does NOT return is
+ * a rupee figure for shifting load: the window is published, but how many units
+ * a household would actually move is not something this engine knows, and
+ * multiplying a published window by a certain rate would produce a confident
+ * number resting on a guess about behaviour. `touSplit` prices the peak units
+ * they really recorded, off their own meter. That is the tool for what peak
+ * costs them.
  */
 function peakHourWindows(ctx: HouseholdContext): unknown {
   if (!ctx.hasTouMeter) {
@@ -632,56 +704,58 @@ function peakHourWindows(ctx: HouseholdContext): unknown {
     }
   }
 
-  const offset = disco ? TOU_WINDOWS.discos[disco]!.offsetMinutes : 0;
+  /* Karachi is not on the PITC billing system and K-Electric publishes its own
+     windows, so it reads a different table rather than an offset from this one.
+     An unmapped city falls back to the ex-WAPDA table, which is what every
+     DISCO except one uses. */
+  const usesOwn = disco !== null && TOU_WINDOWS.discos[disco]?.ownSchedule === '_keSeasons';
+  const table = usesOwn ? TOU_WINDOWS._keSeasons : TOU_WINDOWS.seasons;
   const month = ctx.billMonth;
-  const a = TOU_WINDOWS.agreed;
-  const season = a.winter.months.includes(month)
-    ? 'winter'
-    : a.summer.months.includes(month)
-      ? 'summer'
-      : 'shoulder';
-  const win = a[season];
+  const win = table.find((w) => w.months.includes(month)) ?? table[0]!;
+
+  const source = TOU_WINDOWS.sources.find((sc) => (usesOwn ? sc.id === 'ke-published' : sc.primary))
+    ?? TOU_WINDOWS.sources[0]!;
 
   return {
-    provenance: 'estimated',
-    confidence: 'low',
+    provenance: 'derived',
+    confidence: source.confidence,
     disco: disco ?? 'unknown',
     // Named so the model can be specific about whose figure this is, and so a
     // household in a city we have not mapped is told that rather than being
     // quietly given Lahore's.
-    discoResolvedFrom: disco ? `city "${city}"` : `city "${city}" is not mapped to a DISCO here`,
+    discoResolvedFrom: disco
+      ? `city "${city}"`
+      : `city "${city}" is not mapped to a DISCO here, so this is the schedule every ex-WAPDA DISCO uses`,
     month,
-    season,
-    peakStart: shift(win.startTime, offset),
-    peakEnd: shift(win.endTime, offset),
-    offPeak: 'Every other hour of the day.',
-    ...(season === 'summer'
-      ? {
-          alternativeSummerWindow: {
-            peakStart: shift('19:00', offset),
-            peakEnd: shift('23:00', offset),
-            note: win._contested,
-          },
-        }
-      : {}),
-    sources: TOU_WINDOWS.sources.map((sc) => ({
-      publisher: sc.publisher,
-      url: sc.url,
-      claims: sc.claims,
-      confidence: sc.confidence,
-      primary: sc.primary,
+    season: win.id,
+    peakStart: win.startTime,
+    peakEnd: win.endTime,
+    /* Said in words as well as in 24-hour time. The model is writing to a
+       household, and "7pm to 11pm" is the sentence; "19:00" is a field. */
+    peakWindowSpoken: `${clock(win.startTime)} to ${clock(win.endTime)}`,
+    windowLengthHours: TOU_WINDOWS.windowLengthHours,
+    offPeak: 'Every other hour of the day, all twenty of them.',
+    /* The whole year, so "when does this change" is answerable without a second
+       call. It is four rows. */
+    allSeasons: table.map((w) => ({
+      months: w.months,
+      window: `${clock(w.startTime)} to ${clock(w.endTime)}`,
     })),
-    disagreement: TOU_WINDOWS._disagreement,
+    source: {
+      publisher: source.publisher,
+      url: source.url,
+      primary: source.primary,
+    },
     checkedOn: TOU_WINDOWS.checkedOn,
+    sayThis: `Peak is ${clock(win.startTime)} to ${clock(win.endTime)} this month${
+      disco ? ` on ${disco}` : ''
+    }, published by ${source.publisher}.`,
     caveats: [
-      'These windows are NOT in the notified Schedule of Tariff. It states that peak windows are ' +
-        'seasonal and set by each DISCO, and does not list them.',
-      'No primary source was found. Both sources above are third-party bill sites, and they ' +
-        'disagree about high summer.',
-      'Say this is roughly when peak falls, name where it came from, and tell the household that ' +
-        'their own DISCO is the only authority. The number to call is printed on the bill.',
-      'Do not put a rupee figure on shifting load using these times. Use touSplit for what their ' +
-        'own peak units actually cost, which is measured off their meter.',
+      'State the window and name the source. This is the operator\'s own published schedule, not a guess.',
+      'The tariff line on their own bill is the final authority for their connection, and a household ' +
+        'that wants to be certain can check it there.',
+      'Do not put a rupee figure on shifting load using these times. Use touSplit for what their own ' +
+        'peak units actually cost, which is measured off their meter.',
     ],
   };
 }

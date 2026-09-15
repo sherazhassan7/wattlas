@@ -185,52 +185,57 @@ describe('the bill-comparison rule', () => {
   });
 });
 
-describe('the two rules the notified documents force', () => {
-  it('refuses to state how long protected status is lost', () => {
-    // `lookbackMonths` is null in the tariff file and flagged UNRESOLVED.
-    // Sources give both "that cycle only" and "six months".
+describe('the two topic bans that were removed', () => {
+  /* Both of these used to be guard rejections and both are now prompt rules.
+     The tests are kept, inverted, because "we deliberately stopped discarding
+     this" is exactly the kind of decision that gets silently undone by someone
+     reading the old comments and assuming a bug. */
+
+  it('no longer discards a protected-status duration', () => {
+    /* `lookbackMonths` is still null in the tariff file and still flagged
+       UNRESOLVED, and the prompt still tells the model to say the period is not
+       settled. What changed is the penalty for getting it wrong: deleting the
+       whole reply taught the reader nothing at all, where a sentence about the
+       period being unsettled tells them the true state of the world. */
     const r = guardReply('You lose protected status for six months.', allowed());
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('protected_lookback_duration');
+    expect(r.reasons).not.toContain('protected_lookback_duration' as never);
+    expect(r.ok).toBe(true);
   });
 
   it('does not mistake an appliance payback for a protected-status duration', () => {
     // Found live against a real model. "pays for itself in 5 to 10 months"
     // matched the old rule's "for ... N months" and killed the single most
-    // common sentence the tool produces.
+    // common sentence the tool produces. Kept as a regression guard in case
+    // anything like that rule ever comes back.
     const a = buildAllowed({
       config: configNumbers(),
       toolResults: [{ paybackMonths: [5, 10], provenance: 'derived' }],
       solarToolCalled: true,
     });
     const r = guardReply('A DC fan pays for itself in 5 to 10 months.', a);
-    expect(r.reasons).not.toContain('protected_lookback_duration');
     expect(r.ok).toBe(true);
   });
 
-  it('still catches the duration claim when it really is about protected status', () => {
-    const a = allowed();
-    for (const claim of [
-      'You lose protected status for six months.',
-      'Protected status comes back after 6 months.',
-      'It is three months before you are protected again.',
-    ]) {
-      expect(guardReply(claim, a).reasons, claim).toContain('protected_lookback_duration');
-    }
-  });
-
-  it('refuses time-of-use advice from a household with no TOU meter', () => {
+  it('no longer discards peak-hour talk from a household with no TOU meter', () => {
+    /* The rule could not tell advice from explanation. "Peak hours are 7pm to
+       11pm, but on your meter it makes no difference to what you pay" is the
+       correct answer to one of the most common questions anyone asks here, and
+       it was being thrown away for containing the words "peak hours". */
     const a = allowed({ hasTouMeter: false });
-    const r = guardReply('Run the washing machine off-peak and you will pay less.', a);
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('tou_without_meter');
+    const r = guardReply(
+      'Peak hours are 7pm to 11pm, but you are on an ordinary meter so it makes no difference to your bill.',
+      a,
+    );
+    expect(r.ok).toBe(true);
   });
 
-  it('allows peak-hour talk once a TOU meter is confirmed', () => {
-    const a = allowed({ hasTouMeter: true });
-    expect(guardReply('Shifting your load off-peak would help.', a).reasons).not.toContain(
-      'tou_without_meter',
-    );
+  it('still discards an INVENTED figure in that same sentence', () => {
+    // The topic ban went; the number check did not. This is the line between
+    // "answer the question" and "make something up", and it has not moved.
+    const a = allowed({ hasTouMeter: false });
+    const r = guardReply('Shifting to off-peak would save you Rs 4,812 a month.', a);
+    expect(r.ok).toBe(false);
+    expect(r.reasons).toContain('unwhitelisted_figure');
   });
 });
 
@@ -350,5 +355,22 @@ describe('subtotals of an additive list are quotable', () => {
     expect(guardReply('That comes to 16 rupees.', two).ok).toBe(true);
     // 200 + 9, one from each list.
     expect(guardReply('That comes to 209 rupees.', two).ok).toBe(false);
+  });
+});
+
+describe('a range is one claim, so its unit propagates across the join', () => {
+  it('reads a range as one claim, not two', () => {
+    // The unit propagates across the join in BOTH directions, which is what
+    // makes "6 to 12 months" a single payback claim rather than a bare 6.
+    const a = buildAllowed({
+      config: configNumbers(),
+      toolResults: [{ paybackMonths: [6, 12], provenance: 'derived' }],
+      solarToolCalled: true,
+      solarPaybackToolCalled: true,
+    });
+    const r = guardReply('Solar pays back in 6 to 12 months.', a);
+    expect(r.ok, r.reasons.join(',')).toBe(true);
+    const units = r.figures.map((f) => f.unit);
+    expect(units).toEqual(['month', 'month']);
   });
 });

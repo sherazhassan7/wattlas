@@ -125,14 +125,30 @@ export function templateFromToolResults(
   results: readonly { name: string; result: unknown }[],
 ): Rendered {
   const parts: string[] = [];
+  /* ONE PARAGRAPH PER THING, not one per tool result.
+     A tool can legitimately run several times in a turn - the preflight runs
+     computeTariffCharges before the model speaks, and the model then calls it
+     again itself, sometimes with a different unit count - and this loop
+     rendered a paragraph for each. The reader got the same four sentences
+     four times over, which reads exactly like a model stuck in a loop and was
+     reported as one. Both guards are kept: the same tool never contributes
+     twice, and two different tools that happen to render identical text
+     contribute once. */
+  const seenTool = new Set<string>();
+  const seenText = new Set<string>();
+
   for (const { name, result } of results) {
     if (!isRow(result) && !Array.isArray(result)) continue;
+    if (seenTool.has(name)) continue;
     let piece: string | null = null;
     if (name === 'computeTariffCharges' && isRow(result)) piece = renderCharges(result);
     else if (name === 'slabHeadroom' && isRow(result)) piece = renderHeadroom(result);
     else if (name === 'rankedActions') piece = renderActions(result);
     else if (name === 'adviseSolarBothPaths' && isRow(result)) piece = renderVerdict(result);
-    if (piece) parts.push(piece);
+    if (!piece || seenText.has(piece)) continue;
+    seenTool.add(name);
+    seenText.add(piece);
+    parts.push(piece);
   }
 
   if (parts.length === 0) {
