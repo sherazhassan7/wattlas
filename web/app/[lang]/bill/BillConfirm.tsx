@@ -229,6 +229,13 @@ export default function BillConfirm({
         )}
 
         <input type="hidden" name="connectionPhase" value={doc.reading.connectionPhase} />
+        {/* What the reader actually read, carried so the action can tell a
+            figure off the bill from one the household typed or corrected. Only
+            the document path emits it; the manual stepper never does, which is
+            exactly right - nothing there was read off anything. */}
+        {doc.reading.totalUnits !== null && (
+          <input type="hidden" name="documentUnits" value={doc.reading.totalUnits} />
+        )}
       </section>
 
       {/* --- what it could not say --------------------------------------- */}

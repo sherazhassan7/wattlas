@@ -17,6 +17,8 @@ import type { ReactNode } from 'react';
  * straddle a `**`, so nothing is lost by chipping per leaf, and every leaf gets
  * the same treatment the whole string used to.
  *
+ * PROVENANCE IS A TOOLTIP HERE, not a word. See `chipText`.
+ *
  * WHAT IT SUPPORTS, and nothing more: `**bold**` and line breaks. No links (a
  * reply has no business linking anywhere), no headings, no tables, no code
  * fences, no raw HTML anywhere — the output is React elements built from
@@ -24,7 +26,13 @@ import type { ReactNode } from 'react';
  * sanitise and no injection surface at all.
  */
 
-export type Provenance = 'measured' | 'derived' | 'estimated' | 'synthetic' | 'general';
+export type Provenance =
+  | 'measured'
+  | 'derived'
+  | 'estimated'
+  | 'synthetic'
+  | 'stated'
+  | 'general';
 
 export interface Figure {
   readonly raw: string;
@@ -48,10 +56,25 @@ function chipText(
   return parts.map((part, i) => {
     const prov = i % 2 === 1 ? byRaw.get(part) : undefined;
     if (!prov) return <span key={`${keyPrefix}t${i}`}>{part}</span>;
+    /* THE LABEL IS THE TOOLTIP, NOT TEXT BESIDE THE NUMBER.
+
+       It used to render as a word in its own span after the figure. In a
+       results table that reads as a chip in a column; in a sentence it reads
+       as part of the number - "426estimated units", "Rs 60,000measured" - and
+       no amount of margin fixes it, because the reader is parsing a sentence
+       and the sentence now has a word glued into the middle of a quantity.
+
+       So in prose the provenance becomes a dotted underline and a title. The
+       information survives for anyone who wants it and the sentence reads as a
+       sentence. `aria-label` is deliberately absent: a screen reader would
+       announce the label inline, which is the exact failure this removes. */
     return (
-      <span className="wb-chatnum" key={`${keyPrefix}n${i}`}>
+      <span
+        className={`wb-chatnum wb-chatnum--${prov}`}
+        title={labels[prov]}
+        key={`${keyPrefix}n${i}`}
+      >
         {part}
-        <span className={`wb-prov wb-prov--${prov}`}>{labels[prov]}</span>
       </span>
     );
   });

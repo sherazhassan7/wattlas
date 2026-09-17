@@ -2520,6 +2520,35 @@ html[dir="rtl"] .wb-fold[open] > summary::before {
   font-weight: 700;
 }
 
+/* PROVENANCE IN PROSE IS A DOTTED UNDERLINE, NEVER A WORD.
+
+   The results page prints the label as a chip, which works because a chip in a
+   table sits in its own column. The same chip inside a sentence reads as part
+   of the number - "426estimated units", "Rs 60,000measured" - and margin does
+   not save it, because the reader is parsing a sentence and there is now a
+   word inside a quantity.
+
+   So here the label moves entirely into the `title`. The underline is the only
+   visible signal: enough to say "there is something to know about this figure",
+   not enough to interrupt the sentence. `text-underline-offset` keeps it clear
+   of the digits' baseline, and the colour is the figure's own so it never
+   competes with the cliff or the live accent. */
+.wb-chatnum[class*='wb-chatnum--'] {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  cursor: help;
+}
+
+/* One exception, and it is the one that matters. A figure we did not work out
+   and did not read gets a visible warmth to it, because "I know this from
+   general knowledge" is the claim a reader is most entitled to notice without
+   hovering anything. Still no words. */
+.wb-chatnum--general {
+  text-decoration-color: color-mix(in srgb, var(--sun) 70%, transparent);
+}
+
 /* --- the greeting -------------------------------------------------------- */
 
 .wb-chat__greeting {
@@ -3605,10 +3634,15 @@ html[lang="ur"] .wb-app3__meterlede { line-height: 1.9; }
 html[lang="ur"] .wb-rail__says,
 html[lang="ur"] .wb-rail__promises li { line-height: 1.9; }
 
-/* A figure nothing here worked out. Neutral, not alarming — it is allowed to be
-   said, it just is not about their bill. */
-.wb-prov--general {
-  border-color: var(--rule);
-  color: var(--ink-faint);
-  background: transparent;
+/* The household's own figure: neither read off a bill nor worked out here.
+   Neutral, because there is nothing wrong with it — it just is not a
+   measurement, and the chip is the only thing that says so. */
+.wb-prov--stated {
+  background: color-mix(in srgb, var(--ink-faint) 16%, transparent);
+  color: var(--ink-soft);
 }
+
+/* `.wb-prov--general` used to live here for the chat, which printed the label
+   as a word beside the figure. Chat renders provenance as a dotted underline
+   and a tooltip now (see .wb-chatnum), so nothing emits a general chip and the
+   rule was styling an element that no longer exists. */

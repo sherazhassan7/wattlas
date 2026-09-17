@@ -72,6 +72,17 @@ export interface AdviceRequest {
    * theirs and which are ours.
    */
   assumed: string[];
+  /**
+   * The units on this request were READ OFF the uploaded document, unedited.
+   *
+   * The results page chips the unit count `measured`, and that word has to mean
+   * the one thing: a figure taken off their bill by the reader. Typed into the
+   * manual form it is the household's own statement, and corrected on the
+   * confirm screen it is their correction - true in both cases, measured in
+   * neither. Set only when the reader found a figure AND the submitted value is
+   * still that figure.
+   */
+  unitsFromDocument: boolean;
   /** 1-12, printed on the bill as BILL MONTH. Decides which appliances count. */
   billMonth: number;
   inventory: ApplianceCount[];
@@ -243,10 +254,12 @@ function parseRequest(form: FormData): AdviceRequest {
         }
       : undefined;
 
+  const monthlyUnits =
+    meterType === 'tou' ? Math.round((offPeakUnits ?? 0) + (peakUnits ?? 0)) : Math.round(units);
+
   return {
     city,
-    monthlyUnits:
-      meterType === 'tou' ? Math.round((offPeakUnits ?? 0) + (peakUnits ?? 0)) : Math.round(units),
+    monthlyUnits,
     billAmountPkr: num('billAmountPkr'),
     sanctionedLoadKw: load,
     status: (form.get('status') as ConsumerStatus) ?? 'unprotected',
@@ -268,6 +281,14 @@ function parseRequest(form: FormData): AdviceRequest {
     billMonth,
     inventory,
     assumed,
+    /* `documentUnits` is a hidden field the confirm screen carries: what the
+       reader actually read. Comparing rather than trusting a boolean means
+       editing the box downgrades the claim automatically, which is the case a
+       flag set at upload time would get wrong. */
+    unitsFromDocument: (() => {
+      const read = num('documentUnits');
+      return read !== null && read === monthlyUnits;
+    })(),
     ...(existingSystem ? { existingSystem } : {}),
   };
 }

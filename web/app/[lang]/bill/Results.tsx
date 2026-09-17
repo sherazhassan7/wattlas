@@ -70,16 +70,30 @@ function Slotted({
 const rs = (n: number) =>
   `Rs ${Math.round(n).toLocaleString('en-US')}`;
 
-const Prov = ({ p }: { p: Provenance }) => {
+/**
+ * `stated` is a DISPLAY provenance, not an engine one.
+ *
+ * The engine's `Provenance` is the four things a calculation can be, and it
+ * stays that way - nothing in the engine takes dictation. But a figure the
+ * household typed is neither measured nor computed, and calling it measured
+ * was the bug: the unit count was chipped "measured" whether it had been read
+ * off an uploaded bill or typed into the manual form from memory.
+ */
+type ShownProvenance = Provenance | 'stated';
+
+const Prov = ({ p, title }: { p: ShownProvenance; title?: string }) => {
   const t = useContext(Copy);
-  const meaning = t
-    ? {
-        measured: t.provMeasured,
-        derived: t.provDerived,
-        estimated: t.provEstimated,
-        synthetic: t.provSynthetic,
-      }[p]
-    : undefined;
+  const meaning =
+    title ??
+    (t
+      ? {
+          measured: t.provMeasured,
+          derived: t.provDerived,
+          estimated: t.provEstimated,
+          synthetic: t.provSynthetic,
+          stated: t.provStated,
+        }[p]
+      : undefined);
   /* The chip's own text stays the English word at every width and in both
      languages. It is a one-word machine label with a full sentence on hover,
      it has to fit in a gap beside a figure, and translating it would leave the
@@ -666,7 +680,10 @@ export default function Results({
           </p>
           <p className="wb-figure wb-figure--hero" style={{ margin: '0.25rem 0 0' }}>
             {request.monthlyUnits}
-            <Prov p="measured" />
+            {/* Measured ONLY when the reader took it off their document and
+                nobody edited it afterwards. Typed in, it is their own figure -
+                true, and theirs, but not a measurement. */}
+            <Prov p={request.unitsFromDocument ? 'measured' : 'stated'} />
           </p>
           {effective && (
             <p className="wb-hint" style={{ marginTop: '0.5rem' }}>
@@ -682,7 +699,11 @@ export default function Results({
                   ),
                 }}
               />
-              <Prov p="measured" />
+              {/* Bill divided by units. Both inputs are theirs, which is what
+                  makes this the most grounded figure here - but dividing one
+                  by the other is a calculation, so it is not "measured", and
+                  it is not from the tariff either. It gets its own words. */}
+              <Prov p="derived" title={t.provEffective} />
             </p>
           )}
         </div>

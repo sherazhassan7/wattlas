@@ -123,13 +123,14 @@ export const bill: Bill = {
     errGeneric: 'یہ بھیجا نہیں جا سکا۔',
     errOffline: 'انٹرنیٹ نہیں ہے۔ بل والے صفحے کا فارم میرے بغیر بھی چلتا ہے اور وہی اعداد دیتا ہے۔',
 
-    // The chips beside every figure. Plain words, not terminology: the chip is
-    // the reason the figure is allowed to be on screen, so it has to be
-    // readable by whoever is reading the figure.
+    // The tooltip on every figure. Plain words, not terminology: this is the
+    // reason the figure is allowed to be on screen, so it has to be readable
+    // by whoever is reading the figure.
     provMeasured: 'آپ کے بل سے',
-    provDerived: 'حساب سے',
+    provDerived: 'ٹیرف سے نکالا گیا',
     provEstimated: 'اندازہ',
-    provSynthetic: 'عارضی',
+    provSynthetic: 'عارضی ہندسہ',
+    provStated: 'یہ آپ نے بتایا تھا',
     provGeneral: 'آپ کے بل سے نہیں',
 
     // The city comes first in Urdu, which is the whole reason these are slots.
@@ -173,6 +174,8 @@ export const bill: Bill = {
     provDerived: 'نوٹیفائیڈ ٹیرف سے نکالا گیا',
     provEstimated: 'عام اعداد سے نکالا گیا، آپ کے اپنے سے نہیں',
     provSynthetic: 'ایک بنائے ہوئے پروفائل سے نکالا گیا، ماپے ہوئے اعداد سے نہیں',
+    provStated: 'یہ ہندسہ آپ نے دیا تھا',
+    provEffective: 'آپ کا بل آپ کے units پر تقسیم',
 
     rungAbove: '{min} units اور اس سے اوپر',
     rungRange: '{min} سے {max} units',

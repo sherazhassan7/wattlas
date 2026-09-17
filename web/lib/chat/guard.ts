@@ -447,14 +447,25 @@ export type FigureProvenance =
   | 'derived'
   | 'estimated'
   | 'synthetic'
+  | 'stated'
   | 'general';
 
 /** Numbers grouped by where they came from, for the chips in the transcript. */
 export interface ProvenanceBuckets {
+  /**
+   * Read off the document the household uploaded. NOTHING ELSE.
+   *
+   * This bucket used to also hold the notified tariff tables and every number
+   * the reader had typed, which made "measured" mean "allowed" rather than
+   * "measured". A target bill the reader invented came back labelled as though
+   * we had read it off their meter. The word has to mean the one thing.
+   */
   readonly measured: readonly number[];
   readonly derived: readonly number[];
   readonly estimated: readonly number[];
   readonly synthetic: readonly number[];
+  /** The household said so. Their target, their correction, their own figure. */
+  readonly stated: readonly number[];
 }
 
 /** The four a figure can be traced INTO. `general` is the absence of all four. */
@@ -473,7 +484,20 @@ export function labelFigures(
   figures: readonly GuardFigure[],
   buckets: ProvenanceBuckets,
 ): readonly { figure: GuardFigure; provenance: FigureProvenance }[] {
-  const order: TracedProvenance[] = ['measured', 'derived', 'estimated', 'synthetic'];
+  /* `stated` sits LAST, not beside `measured`.
+     Every number in a user message lands in that bucket, including ones the
+     reader quoted back from an earlier answer - "why is it 17,566?" - and
+     those are the engine's own figures, not the reader's claim. Checking the
+     traced buckets first keeps a real derivation labelled as one, and leaves
+     `stated` for what it is actually for: a figure that exists only because
+     somebody typed it. */
+  const order: TracedProvenance[] = [
+    'measured',
+    'derived',
+    'estimated',
+    'synthetic',
+    'stated',
+  ];
   const out: { figure: GuardFigure; provenance: FigureProvenance }[] = [];
   for (const f of figures) {
     const hit = order.find((p) => matchesWhitelist(f.value, buckets[p]));

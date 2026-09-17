@@ -111,15 +111,18 @@ export const bill = {
     errGeneric: 'That did not go through.',
     errOffline: 'No connection. The form on the bill page works without me and gives you the same numbers.',
 
-    /* The provenance chips, in the plainest words available.
-       They were hard-coded English inside the panel, which meant an Urdu
-       reader got an Urdu answer with an English label glued to every figure in
-       it - the one place where a stray English word is least excusable,
-       because the label is the whole justification for printing the figure. */
-    provMeasured: 'measured',
-    provDerived: 'derived',
-    provEstimated: 'estimated',
-    provSynthetic: 'placeholder',
+    /* Where a figure came from, as the TOOLTIP on the number.
+       These used to render as a word printed after the figure, which in a
+       results table reads as a chip and in a sentence reads as part of the
+       quantity: "426estimated units". They are titles now, so they are written
+       as short phrases a person would say rather than as one-word categories. */
+    provMeasured: 'from your bill',
+    provDerived: 'worked out from the tariff',
+    provEstimated: 'estimate',
+    provSynthetic: 'placeholder figure',
+    /* A figure the household gave us - a target, a correction, their own
+       number. True, and theirs, but not something we read or worked out. */
+    provStated: 'you told us this',
     /* Not from their bill and not from the calculator: general knowledge, said
        because refusing to say it was worse. */
     provGeneral: 'not from your bill',
@@ -188,6 +191,14 @@ export const bill = {
     provDerived: 'Calculated from the notified tariff',
     provEstimated: 'Calculated from typical figures, not your own',
     provSynthetic: 'Calculated from a constructed profile, not measured data',
+    /* Neither read nor computed: the household typed it. Chipping this
+       "measured" was the bug - the unit count claimed to have been read off a
+       bill even when it had been typed into the manual form from memory. */
+    provStated: 'The figure you gave us',
+    /* The effective rate is their bill over their units. Both inputs are
+       theirs, which makes it the most grounded number on the page, but the
+       division is still a calculation and the tariff plays no part in it. */
+    provEffective: 'Your bill divided by your units',
 
     // The slab ladder.
     rungAbove: '{min} units and above',

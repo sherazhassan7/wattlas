@@ -780,3 +780,65 @@ describe('12. the one question it must not answer is refused in Urdu too', () =>
     expect(r.source).not.toBe('refusal');
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* Provenance means what it says                                               */
+/* -------------------------------------------------------------------------- */
+
+describe('13. "measured" means read off their bill, and nothing else', () => {
+  /* Reported from the live chat: "Rs 60,000measured" for a target the reader
+     had just invented, and "426estimated units" glued together in prose.
+
+     The label bug and the glue bug were the same bug wearing two hats. The
+     `measured` bucket held the notified tariff AND every number anybody had
+     typed, so "measured" had drifted to mean "allowed to be said" - and it was
+     being printed as a word inside the sentence, where "allowed to be said"
+     reads as a claim about the reader's own meter. */
+
+  const provOf = (r: Awaited<ReturnType<typeof ask>>, raw: string) =>
+    r.figures?.find((f) => f.raw === raw)?.provenance;
+
+  it('does not call a target the reader invented "measured"', async () => {
+    // 60,000 appears nowhere except in the reader's own sentence.
+    const r = await ask('get my bill down to 60,000', [
+      'To reach Rs 60,000 you would need to cut roughly a third of your units.',
+    ]);
+    expect(provOf(r, '60,000')).not.toBe('measured');
+  });
+
+  it('calls a figure only the reader ever mentioned "stated"', async () => {
+    /* A target like 60,000 goes INTO planToTarget, so it comes back out of a
+       tool result and keeps that traced label - which is right, and is why
+       `stated` is checked last. This is the other case: a number the reader
+       mentioned that no tool ever consumed. It exists because they said it,
+       and that is exactly what the label should say. */
+    const r = await ask('my neighbour says he pays 9,873 a month, is that normal', [
+      'Rs 9,873 tells you very little on its own without knowing his units.',
+    ]);
+    expect(provOf(r, '9,873')).toBe('stated');
+  });
+
+  it('does not call a notified tariff rate "measured"', async () => {
+    // A slab rate is a fact about the Schedule of Tariff. Nobody measured it.
+    const r = await ask('what is the top slab rate', ['The top slab is Rs 47.20 a unit.']);
+    expect(provOf(r, '47.20')).not.toBe('measured');
+  });
+
+  it('does not call an upgrade price "measured"', async () => {
+    // Equipment prices are market estimates from vendor sources. They are not
+    // read off anybody's bill and must never claim to be.
+    const r = await ask('what does a DC fan cost', [
+      'A DC fan runs about Rs 6,000 to Rs 12,000 fitted.',
+    ]);
+    for (const raw of ['6,000', '12,000']) {
+      expect(provOf(r, raw), `${raw} should not be measured`).not.toBe('measured');
+    }
+  });
+
+  it('still calls a figure read off the uploaded bill "measured"', async () => {
+    // The mirror of every test above: `printed` is the one true source, and
+    // narrowing the bucket must not empty it. `ask` passes printed: [15340, 8970].
+    const r = await ask('what did my bill say', ['Your bill printed Rs 15,340.']);
+    expect(provOf(r, '15,340')).toBe('measured');
+  });
+});

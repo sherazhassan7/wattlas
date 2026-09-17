@@ -25,7 +25,7 @@ import type { Mood } from '@/components/bijli-baba';
 
 interface Figure {
   raw: string;
-  provenance: 'measured' | 'derived' | 'estimated' | 'synthetic' | 'general';
+  provenance: 'measured' | 'derived' | 'estimated' | 'synthetic' | 'stated' | 'general';
 }
 
 /**
@@ -42,6 +42,7 @@ function provLabels(t: Bill['chatUi']): Record<Figure['provenance'], string> {
     derived: t.provDerived,
     estimated: t.provEstimated,
     synthetic: t.provSynthetic,
+    stated: t.provStated,
     general: t.provGeneral,
   };
 }

@@ -118,9 +118,10 @@ type TracedProvenance = 'measured' | 'derived' | 'estimated' | 'synthetic';
 
 function provenanceOf(name: string, result: unknown): TracedProvenance {
   const seen = findProvenance(result);
-  // A tool result is by definition traced; `general` is what a figure gets when
-  // it matched no bucket at all, which cannot happen here.
-  if (seen && seen !== 'general') return seen;
+  /* A tool result is by definition traced. `general` is what a figure gets
+     when it matched no bucket at all, and `stated` means a person typed it -
+     neither can describe something the engine just computed. */
+  if (seen && seen !== 'general' && seen !== 'stated') return seen;
   return SOLAR_TOOLS.has(name) ? 'estimated' : 'derived';
 }
 
@@ -290,7 +291,13 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
         source: 'canned',
         mood: 'rest',
         guard,
-        figures: chips(guard, { measured: [...config, ...allowed.fromUser] }, hit.answer),
+        figures: chips(
+          guard,
+          // The notified tariff is `derived`; what the reader typed is
+          // `stated`. Neither was measured off anybody's bill.
+          { derived: [...config], stated: [...allowed.fromUser] },
+          hit.answer,
+        ),
       };
     }
   }
@@ -549,16 +556,28 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     ...(req.household ? { hasTouMeter: req.household.hasTouMeter } : {}),
     hasImage: !!req.attachments?.length,
   });
+  /* WHAT EACH BUCKET ACTUALLY MEANS.
+
+     All three of the first bucket's old contents were wrong together. `config`
+     is the notified tariff and the market price list; `fromUser` is whatever
+     the reader has typed, including a target bill they invented. Calling any
+     of that "measured" made the word mean "allowed to be said", and the reader
+     saw a target of their own invention labelled as though it had been read
+     off their meter.
+
+     Measured now means the one thing it says: read off the document they
+     uploaded. */
   const buckets = {
-    measured: [...config, ...allowed.fromUser, ...(req.printed ?? [])],
-    derived: [] as number[],
+    measured: [...(req.printed ?? [])],
+    // A slab rate is a fact about the Schedule of Tariff, which is exactly what
+    // the form calls `derived` - "calculated from the notified tariff".
+    derived: [...config],
     // Figures re-quoted from earlier replies land here when nothing this turn
-    // also produced them. `labelFigures` checks measured first, so a figure
-    // that is both (their own 451, say) keeps its measured chip; for the rest,
-    // "estimated" is the humble end of the scale, and underclaiming a derived
-    // figure is the acceptable direction to be wrong in.
+    // also produced them. "Estimated" is the humble end of the scale, and
+    // underclaiming a derived figure is the acceptable direction to be wrong in.
     estimated: [...(allowed.fromHistory ?? [])],
     synthetic: [] as number[],
+    stated: [...allowed.fromUser],
   };
   for (const t of toolResults) {
     buckets[provenanceOf(t.name, t.result)].push(...withPercentForms(collectNumbers(t.result)));
@@ -683,6 +702,7 @@ function chips(
     derived: buckets.derived ?? [],
     estimated: buckets.estimated ?? [],
     synthetic: buckets.synthetic ?? [],
+    stated: buckets.stated ?? [],
   };
 
   const labelled = [...labelFigures(guard.figures, filled)];
