@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, AlertTriangle, Info, ChevronRight } from "lucide-react";
+import { X, AlertTriangle, ChevronRight } from "lucide-react";
 import type { BatteryBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
 
 // ── Number formatting ─────────────────────────────────────────────────────────
@@ -17,13 +17,19 @@ function fmt(n: number | null | undefined, opts?: { sign?: boolean; decimals?: n
   return n < 0 ? "−" + abs : abs;
 }
 
-// ── Balance colour helper ─────────────────────────────────────────────────────
+/* ── Colour rule for this whole panel ────────────────────────────────────
+   Red/amber marks a shortfall that still exists. Green marks an improvement
+   and nothing else — never a remaining amount. A surplus is not an
+   improvement, so it reads neutral rather than green; otherwise a province
+   that is merely fine looks like a province that just got better. */
 
+/** A balance: negative is a live deficit, positive is simply not a deficit. */
 function balClass(n: number | null | undefined): string {
   if (n == null) return "text-muted";
-  return n >= 0 ? "text-ok" : "text-danger";
+  return n < -0.5 ? "text-danger" : "text-fg";
 }
 
+/** A change, signed so that positive = improvement. */
 function deltaClass(n: number | null | undefined): string {
   if (n == null) return "text-muted";
   if (n > 0.5)  return "text-ok font-semibold";
@@ -31,35 +37,17 @@ function deltaClass(n: number | null | undefined): string {
   return "text-faint";
 }
 
-// ── System KPI strip ──────────────────────────────────────────────────────────
-
-function KpiStrip({ res }: { res: ScenarioResponse }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      <div className="panel p-3">
-        <p className="text-[10px] uppercase tracking-wider text-faint">Before</p>
-        <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${balClass(res.system_before_mw)}`}>
-          {fmt(res.system_before_mw, { sign: true })} MW
-        </p>
-        <p className="text-[10px] text-faint">supply − demand</p>
-      </div>
-      <div className="panel p-3">
-        <p className="text-[10px] uppercase tracking-wider text-faint">After</p>
-        <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${balClass(res.system_after_mw)}`}>
-          {fmt(res.system_after_mw, { sign: true })} MW
-        </p>
-        <p className="text-[10px] text-faint">supply − demand</p>
-      </div>
-      <div className="panel p-3">
-        <p className="text-[10px] uppercase tracking-wider text-faint">Change</p>
-        <p className={`mt-1 font-display text-lg font-semibold tabular-nums ${deltaClass(res.system_delta_mw)}`}>
-          {fmt(res.system_delta_mw, { sign: true })} MW
-        </p>
-        <p className="text-[10px] text-faint">net change</p>
-      </div>
-    </div>
-  );
+/** An amount of shortfall left on the table. */
+function shortfallClass(mw: number): string {
+  return mw > 0.5 ? "text-danger" : "text-faint";
 }
+
+/* The "System balance" KPI strip that used to live here has gone. It showed
+   the same result as the headline in the opposite sign convention (−1,673 →
+   −1,555, +118) which invited the reader to work out whether two numbers
+   were the same fact twice. Shortfall framing is now the only framing:
+   a positive number of MW that people go without, which falls when things
+   improve. */
 
 // ── Province table ────────────────────────────────────────────────────────────
 
@@ -142,7 +130,7 @@ function ProvinceTable({
                   <span
                     className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                       a.status === "SURPLUS"
-                        ? "bg-ok/10 text-ok"
+                        ? "bg-elevated text-muted"
                         : "bg-danger/10 text-danger"
                     }`}
                   >
@@ -207,7 +195,9 @@ function SimpleProvinceTable({
                 <td className="px-2 py-1.5 whitespace-nowrap">
                   <span
                     className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                      a.status === "SURPLUS" ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"
+                      a.status === "SURPLUS"
+                        ? "bg-elevated text-muted"
+                        : "bg-danger/10 text-danger"
                     }`}
                   >
                     {a.status === "SURPLUS" ? "Enough" : "Short"}
@@ -220,6 +210,77 @@ function SimpleProvinceTable({
       </table>
     </div>
   );
+}
+
+/* ── The action, in a sentence ────────────────────────────────────────────
+   The engine's action_desc is a machine string ("ADD_PLANT: ... | fuel=wind
+   | nameplate=500 MW | lat=25.02, lon=68.065 → province=Sindh"). It is the
+   authoritative record of what ran, so it is kept — but in the Assumptions
+   expander, where somebody who wants coordinates can find them. The panel
+   itself opens with what a reader would say out loud. */
+
+export function describeAction(desc: string): {
+  sentence: string;
+  rows: [string, string][];
+} {
+  const rows: [string, string][] = [];
+  const grab = (re: RegExp) => desc.match(re)?.[1]?.trim();
+  const prov = grab(/province=([^|→]+)$/) ?? grab(/province=([^|]+)/);
+  const place = grab(/near ([^|]+?)\s*\|/);
+  const where =
+    (place ? ` near ${place}` : "") + (prov ? `, in ${prov}` : "");
+
+  if (desc.startsWith("ADD_PLANT")) {
+    const fuel = grab(/fuel=([a-z]+)/) ?? "generation";
+    const mw = grab(/nameplate=([\d,.]+)\s*MW/);
+    const lat = grab(/lat=([-\d.]+)/);
+    const lon = grab(/lon=([-\d.]+)/);
+    const cf = desc.match(/\(([^)]*capacity factor[^)]*)\)/i)?.[1]
+      ?? desc.match(/→ province=[^(]*\((.+)\)\s*$/)?.[1];
+    const noun = fuel === "solar" || fuel === "wind" ? `${fuel} farm` : `${fuel} plant`;
+    if (mw) rows.push(["Nameplate capacity", `${mw} MW`]);
+    rows.push(["Fuel", fuel]);
+    if (lat && lon) rows.push(["Coordinates", `${lat}° N, ${lon}° E`]);
+    if (prov) rows.push(["Assigned province", prov]);
+    if (cf) rows.push(["Capacity factor", cf]);
+    return { sentence: `You added a ${mw ?? ""} MW ${noun}${where}.`.replace("  ", " "), rows };
+  }
+  if (desc.startsWith("ADD_BATTERY")) {
+    const mw = grab(/power=([\d,.]+)\s*MW/);
+    const mwh = grab(/energy=([\d,.]+)\s*MWh/);
+    const h = grab(/\(([\d.]+)\s*h\)/);
+    if (mw) rows.push(["Power rating", `${mw} MW`]);
+    if (mwh) rows.push(["Energy", `${mwh} MWh`]);
+    if (h) rows.push(["Duration", `${h} hours`]);
+    if (prov) rows.push(["Assigned province", prov]);
+    return {
+      sentence: `You added a ${mw ?? ""} MW battery${h ? ` with ${h} hours of storage` : ""}${prov ? `, in ${prov}` : ""}.`,
+      rows,
+    };
+  }
+  if (desc.startsWith("RETIRE_PLANT")) {
+    const ref = grab(/RETIRE_PLANT: '([^']+)'/);
+    const n = grab(/→ (\d+) plant/);
+    const mw = grab(/nameplate=([\d,.]+)\s*MW/);
+    if (n) rows.push(["Plants matched", n]);
+    if (mw) rows.push(["Nameplate removed", `${mw} MW`]);
+    if (prov) rows.push(["Province", prov]);
+    return {
+      sentence: `You closed ${ref ?? "a power plant"}${mw ? ` — ${mw} MW` : ""}${prov ? `, in ${prov}` : ""}.`,
+      rows,
+    };
+  }
+  if (desc.startsWith("ADD_DEMAND")) {
+    const mw = grab(/\+([\d,.]+)\s*MW/);
+    const loc = grab(/MW at (.+)$/);
+    if (mw) rows.push(["Added demand", `${mw} MW`]);
+    if (loc) rows.push(["Location", loc]);
+    return {
+      sentence: `You added ${mw ?? ""} MW of demand${loc ? ` at ${loc}` : ""}.`,
+      rows,
+    };
+  }
+  return { sentence: desc, rows };
 }
 
 // ── Main exported component ───────────────────────────────────────────────────
@@ -242,8 +303,8 @@ export function ScenarioResults({
         <div>
           <p className="eyebrow">Scenario result</p>
           {result && (
-            <p className="mt-0.5 text-[11px] text-faint font-mono">
-              {result.action_desc}
+            <p className="mt-0.5 text-sm font-medium leading-snug text-fg">
+              {describeAction(result.action_desc).sentence}
             </p>
           )}
         </div>
@@ -307,21 +368,6 @@ export function ScenarioResults({
           <DiscoBreakdown res={result} />
           <DistrictImpact res={result} />
 
-          {/* System balance strip */}
-          <div>
-            <p className="mb-2 text-xs font-semibold text-fg">System balance</p>
-            <KpiStrip res={result} />
-          </div>
-
-          {/* Narrative — verbatim from engine */}
-          <div className="rounded-md border border-line bg-elevated/60 px-4 py-3">
-            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
-              <Info className="h-3.5 w-3.5" />
-              What this means
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-fg">{result.narrative}</p>
-          </div>
-
           {/* Battery evening-window analysis — ADD_BATTERY only */}
           {result.battery && <BatteryPanel b={result.battery} />}
 
@@ -358,13 +404,18 @@ export function ScenarioResults({
             </details>
           </div>
 
-          {/* How this was calculated — provenance tucked away */}
+          {/* Assumptions — the exact inputs, for anyone who wants them */}
           <details className="group/how">
             <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-muted transition-colors hover:text-fg">
               <ChevronRight className="h-3 w-3 transition-transform group-open/how:rotate-90" />
-              How this was calculated
+              Assumptions
             </summary>
             <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-faint">
+              {describeAction(result.action_desc).rows.map(([k, v]) => (
+                <p key={k}>
+                  <strong className="text-muted">{k}:</strong> {v}
+                </p>
+              ))}
               <p>
                 <strong className="text-muted">Moving power between regions:</strong>{" "}
                 {result.transfer_model}
@@ -593,52 +644,61 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
   const cap = capMatch ? Number(capMatch[1].replace(/,/g, "")) : null;
   const batteryWouldCut = cap != null ? Math.min(cap, uB) : null;
 
+  /* One sentence a non-engineer reads once. The hour is named rather than
+     left as "the peak scenario": the whole point of the number is that it is
+     the hour the country actually runs short. */
+  const when = res.scenario === "peak" ? "the 11pm peak" : res.scenario_label;
+  const cut = Math.abs(delta);
+  const sentence =
+    uB <= 0.5
+      ? `There is no shortfall to cut at ${when} in this scenario.`
+      : Math.abs(delta) < 0.5
+      ? `At ${when}, this leaves the shortfall unchanged at ${fmt(uB)} MW.`
+      : delta < 0
+      ? `At ${when}, this cuts the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW. ${fmt(cut)} MW less load-shedding, about ${Math.abs(pct).toFixed(0)}% of the gap.`
+      : `At ${when}, this raises the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW — ${fmt(cut)} MW more load-shedding, about ${Math.abs(pct).toFixed(0)}% worse.`;
+
   return (
     <div className="rounded-md border border-line bg-panel p-4">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
-        Evening shortfall at the 23:00 peak
-      </p>
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-display text-2xl font-extrabold tabular-nums text-fg">
-          {fmt(uB)} <span className="text-base text-faint">→</span> {fmt(uA)}
-        </span>
-        <span className="text-sm font-semibold text-muted">MW unserved</span>
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
-            delta < -0.5
-              ? "bg-ok/10 text-ok"
-              : delta > 0.5
-              ? "bg-danger/10 text-danger"
-              : "bg-elevated text-faint"
-          }`}
-        >
-          {Math.abs(delta) < 0.5
-            ? "no change"
-            : `${fmt(delta, { sign: true })} MW (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`}
-        </span>
-      </div>
-      <div className="mt-3 space-y-2">
-        {(
-          [
-            ["before", uB, "bg-line"],
-            ["after", uA, delta < -0.5 ? "bg-ok/70" : "bg-danger/70"],
-          ] as const
-        ).map(([label, v, color]) => (
-          <div key={label} className="flex items-center gap-2">
-            <span className="w-12 shrink-0 text-[10px] uppercase tracking-wider text-faint">
-              {label}
+      <p className="text-sm font-semibold leading-relaxed text-fg">{sentence}</p>
+
+      {/* One bar, not two: the full height is the shortfall before the change,
+          the red part is what is still unserved after it, the green part is
+          the slice this change removed. Green never stands for a remainder. */}
+      <div className="mt-3">
+        <div className="flex h-4 w-full overflow-hidden rounded bg-line/25">
+          <div
+            className="h-4 bg-danger/80 transition-all duration-500"
+            style={{ width: `${(uA / scale) * 100}%` }}
+            title={`${fmt(uA)} MW still unserved`}
+          />
+          {delta < -0.5 && (
+            <div
+              className="h-4 bg-ok/80 transition-all duration-500"
+              style={{ width: `${(cut / scale) * 100}%` }}
+              title={`${fmt(cut)} MW of shortfall removed`}
+            />
+          )}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px]">
+          <span className="tabular-nums text-danger">
+            <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-danger/80 align-middle" />
+            {fmt(uA)} MW still short
+          </span>
+          {delta < -0.5 ? (
+            <span className="tabular-nums font-semibold text-ok">
+              <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-ok/80 align-middle" />
+              {fmt(cut)} MW removed
             </span>
-            <div className="h-3.5 flex-1 rounded bg-line/25">
-              <div
-                className={`h-3.5 rounded ${color} transition-all duration-500`}
-                style={{ width: `${(v / scale) * 100}%`, minWidth: v > 0 ? 4 : 0 }}
-              />
-            </div>
-            <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted">
-              {fmt(v)}
+          ) : delta > 0.5 ? (
+            <span className="tabular-nums font-semibold text-danger">
+              +{fmt(cut)} MW added to the shortfall
             </span>
-          </div>
-        ))}
+          ) : (
+            <span className="text-faint">no change</span>
+          )}
+          <span className="text-faint">was {fmt(uB)} MW</span>
+        </div>
       </div>
       {isSolar && batteryWouldCut != null && (
         <div className="mt-3 rounded-lg border border-amber/40 bg-amber/[0.06] px-3 py-2.5">
@@ -678,7 +738,7 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
   return (
     <div className="rounded-md border border-line bg-panel p-4">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
-        By distribution company · unserved MW
+        By distribution company · MW still short after this change
       </p>
       <div className="mt-2.5 space-y-2">
         {rows.map((r) => {
@@ -688,32 +748,35 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
               <span className="w-14 shrink-0 text-[11px] font-semibold text-fg">
                 {r.disco}
               </span>
-              <div className="relative h-3.5 flex-1 rounded bg-line/25">
+              {/* red = still short, green = the slice this change removed */}
+              <div className="flex h-3.5 flex-1 overflow-hidden rounded bg-line/25">
                 <div
-                  className="absolute h-3.5 rounded bg-line/70"
-                  style={{ width: `${(r.before / scale) * 100}%` }}
-                />
-                <div
-                  className={`absolute h-3.5 rounded ${
-                    d < -0.5 ? "bg-ok/80" : d > 0.5 ? "bg-danger/80" : "bg-amber/70"
-                  }`}
+                  className="h-3.5 bg-danger/80"
                   style={{ width: `${(r.after / scale) * 100}%` }}
                 />
+                {d < -0.5 && (
+                  <div
+                    className="h-3.5 bg-ok/80"
+                    style={{ width: `${(Math.abs(d) / scale) * 100}%` }}
+                  />
+                )}
               </div>
-              <span className="w-24 shrink-0 text-right text-[11px] tabular-nums text-muted">
-                {fmt(r.before)} → {fmt(r.after)}
+              <span
+                className={`w-20 shrink-0 text-right text-[11px] tabular-nums ${shortfallClass(r.after)}`}
+              >
+                {fmt(r.after)} MW short
               </span>
               <span
-                className={`w-14 shrink-0 text-right text-[11px] tabular-nums ${deltaClass(-d)}`}
+                className={`w-16 shrink-0 text-right text-[11px] tabular-nums ${deltaClass(-d)}`}
               >
-                {Math.abs(d) < 0.5 ? "·" : fmt(d, { sign: true })}
+                {Math.abs(d) < 0.5 ? "·" : d < 0 ? `−${fmt(Math.abs(d))}` : `+${fmt(d)}`}
               </span>
             </div>
           );
         })}
       </div>
       <p className="mt-2 text-[10px] text-faint">
-        Grey bar: before. Coloured bar: after. Derived allocation.
+        Red: shortfall that remains. Green: the reduction. Derived allocation.
       </p>
     </div>
   );
@@ -791,7 +854,7 @@ function DistrictImpact({ res }: { res: ScenarioResponse }) {
                   {i + 1}. {d.name}
                   <span className="text-faint"> · {d.disco}</span>
                 </span>
-                <span className="whitespace-nowrap text-muted">
+                <span className="whitespace-nowrap font-semibold text-danger">
                   {fmt(d.after)} MW
                 </span>
               </li>

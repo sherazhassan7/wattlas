@@ -1,6 +1,7 @@
 "use client";
 
 import { History, Trash2, MapPin } from "lucide-react";
+import { describeAction } from "./scenario-results";
 import type { ScenarioResponse } from "@/lib/api";
 
 export interface HistoryEntry {
@@ -105,7 +106,7 @@ export function ScenarioHistory({
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="flex-1 text-[11px] leading-snug text-fg line-clamp-2">
-                  {e.response.action_desc}
+                  {describeAction(e.response.action_desc).sentence}
                 </p>
                 <span className="shrink-0 text-[10px] tabular-nums text-faint">
                   {e.at}

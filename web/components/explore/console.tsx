@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
-import { ScenarioResults } from "./scenario-results";
+import { ScenarioResults, describeAction } from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
 import { InfoTip } from "./info-tip";
 import { PageCaveat } from "@/components/page-caveat";
@@ -551,7 +551,9 @@ export function ExploreConsole() {
 
               {liveCorridors && result ? (
                 <div className="mt-2">
-                  <p className="text-[11px] leading-snug text-muted">{result.action_desc}</p>
+                  <p className="text-[11px] leading-snug text-muted">
+                    {describeAction(result.action_desc).sentence}
+                  </p>
                   <button
                     onClick={() => setCorridorUseLive(false)}
                     className="mt-1 text-[11px] text-amber underline-offset-2 hover:underline"
