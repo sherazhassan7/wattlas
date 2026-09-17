@@ -1,16 +1,16 @@
 """
-regional_balance.py — Step 9b: Province-level zonal energy balance + scenario engine
+regional_balance.py - Step 9b: Province-level zonal energy balance + scenario engine
 
 REFRAME (replaces Step 9 component-based model)
 -----------------------------------------------
-The 360 OSM graph components are a DATA ARTIFACT — missing lines in the OSM export,
+The 360 OSM graph components are a DATA ARTIFACT - missing lines in the OSM export,
 not real electrical islands. Pakistan runs as ONE synchronous AC grid (NTDC backbone +
 K-Electric in Karachi, synchronized since 2009). Modeling balance per OSM component
 incorrectly stranded generation: Multan solar and Jhimpir wind showed "no backbone
 impact" only because they landed in disconnected graph fragments, not for any physical
 reason. This step corrects that.
 
-METHOD: ZONAL ENERGY BALANCE — two simultaneous views
+METHOD: ZONAL ENERGY BALANCE - two simultaneous views
 ------------------------------------------------------
 For every scenario, two views are computed:
 
@@ -24,17 +24,17 @@ For every scenario, two views are computed:
 
 WHAT THIS MODEL CANNOT SHOW
 ----------------------------
-• Within-province line congestion — whether Ghazi-Barotha (KPK border) can deliver
+• Within-province line congestion - whether Ghazi-Barotha (KPK border) can deliver
   to Lahore within Punjab requires AC power-flow with line impedances (Step 10).
-• Inter-provincial transfer limits — Guddu→Muzaffargarh 500 kV has finite capacity.
+• Inter-provincial transfer limits - Guddu→Muzaffargarh 500 kV has finite capacity.
   The System View assumes unconstrained transfer. This is an upper-bound assumption.
-• T&D losses: ~18% nationally (PER-2025 p.19) — not applied here.
+• T&D losses: ~18% nationally (PER-2025 p.19) - not applied here.
 • Merit-order dispatch.
 
 PROVINCIAL DEMAND SHARES
 --------------------------
 Source: PTGM 2015 city-population spatial weights (272 cities, 43.3M people),
-assigned to provinces by coordinate. Labeled: "estimated — PTGM 2015 population proxy."
+assigned to provinces by coordinate. Labeled: "estimated - PTGM 2015 population proxy."
 Cross-check: K-Electric (Karachi, Sindh) peak FY24-25 medium scenario = 4,290 MW =
 14.7% of the 29,201 MW national peak (FY25 NPCC max; KE anchor: IGCEP-2024 Table 4-7,
 measured). Our model's Sindh share will be higher than 14.7% because PTGM captures all
@@ -42,7 +42,7 @@ of Sindh (not just Karachi),
 and because Karachi's large population doesn't translate linearly to per-MW demand.
 No DISCO-wise provincial GWh splits were available in our extracted data.
 
-AVAILABILITY FACTORS: same as Step 8 — labeled as assumptions, with one measured
+AVAILABILITY FACTORS: same as Step 8 - labeled as assumptions, with one measured
 exception: peak.solar = 0.00 (NPCC grid-solar output is 0.0 MW at the FY25 ~23:00
 binding hours; the peak scenario models the evening peak).
 """
@@ -63,16 +63,16 @@ PROVINCES = ["Punjab", "Sindh", "KPK", "Balochistan", "ICT", "AJK/GB"]
 
 # ── K-Electric anchors (used in the night_peak total and as cross-checks) ────
 # KE summer peak: measured reference figure from IGCEP-2024 Table 4-7 (p.33),
-# FY24-25 medium scenario ("NTDC=25,579 + KE=4,290") — pk_demand_reference.csv.
+# FY24-25 medium scenario ("NTDC=25,579 + KE=4,290") - pk_demand_reference.csv.
 KE_PEAK_FY2425_MW = 4_290
 KE_SOURCE = "IGCEP-2024 Table 4-7, K-Electric FY24-25 medium scenario peak"
 
 # Winter-evening / summer-peak ratio: ~0.60, implied by TSEP-2024 p.49
-# Table 5-8 (Jan-2027 NTDC+DISCOs 15,927 MW vs July-2026 summer ~26-27 GW) —
+# Table 5-8 (Jan-2027 NTDC+DISCOs 15,927 MW vs July-2026 summer ~26-27 GW) -
 # recorded as winter_peak_fraction_of_summer in pk_demand_reference.csv.
 KE_WINTER_RATIO = 0.60
 
-# DERIVED ESTIMATE — NOT MEASURED. TSEP's Jan-2027 winter-evening case
+# DERIVED ESTIMATE - NOT MEASURED. TSEP's Jan-2027 winter-evening case
 # excludes K-Electric, but our provincial demand shares (PTGM) include
 # Karachi. To keep the total and the shares consistent, a KE winter-evening
 # component is DERIVED from two cited anchors and added to the total:
@@ -82,7 +82,7 @@ KE_WINTER_RATIO = 0.60
 # Anchor choice: the FY24-25 medium-scenario peak (4,290) is used because
 # its vintage sits closest to the Jan-2027 TSEP case and it is the
 # engine's established KE anchor. The FY22-23 ACTUAL KE peak is 3,654 MW
-# (pk_demand_reference.csv, IGCEP Table 4-5) and would give 2,192 MW —
+# (pk_demand_reference.csv, IGCEP Table 4-5) and would give 2,192 MW -
 # i.e. the derived component carries roughly ±400 MW anchor sensitivity.
 # The national winter/summer ratio is applied to KE for lack of a
 # KE-specific winter figure; Karachi's milder winters may make the true
@@ -91,18 +91,18 @@ KE_NIGHT_PEAK_MW = round(KE_PEAK_FY2425_MW * KE_WINTER_RATIO)   # 2,574
 
 DEMAND_SCENARIOS: dict[str, dict] = {
     # FY25 refresh (demand only; fleet/derating untouched). Basis = NPCC
-    # "computed demand" (served + load-management estimate) — the same series
+    # "computed demand" (served + load-management estimate) - the same series
     # PER-2025 p.36 reported as 30,150 MW for FY24 (npcc_hourly.csv holds
     # 30,150.274 at 2023-08-22 14:00; the old label's "Aug-2024" was misdated).
     # FY2024-25 max on this series: 29,201 MW at 2025-06-20 23:00.
     # SIR-2025 p.193's max-day profile (22-Jul-2024, 28,837 MW) matches this
     # series to the MW but predates the Jun-2025 peak; SIR-2025 p.194's
-    # month-wise table (28,306 MW, Jul) is demand MET — a lower, served basis.
+    # month-wise table (28,306 MW, Jul) is demand MET - a lower, served basis.
     # The binding hour is ~23:00: rooftop solar has pushed the net system peak
     # into the evening (47 of the FY25 top-50 demand hours fall 19:00–01:00).
-    # The scenario therefore models the EVENING peak — solar availability 0.00
+    # The scenario therefore models the EVENING peak - solar availability 0.00
     # (measured: NPCC grid-solar output is 0.0 MW in all top-10 FY25 demand
-    # hours) and a 33°C reference temperature (derived — see SCENARIO_REF_TEMP).
+    # hours) and a 33°C reference temperature (derived - see SCENARIO_REF_TEMP).
     "peak": {
         "mw":   29_201,
         "label": ("measured: NPCC hourly computed demand (permissioned, via "
@@ -112,7 +112,7 @@ DEMAND_SCENARIOS: dict[str, dict] = {
         "time":  "summer evening peak ~23:00 (Jun)",
     },
     "night_peak": {
-        "mw":   15_927 + KE_NIGHT_PEAK_MW,   # 18,501 — KE-inclusive
+        "mw":   15_927 + KE_NIGHT_PEAK_MW,   # 18,501 - KE-inclusive
         "label": ("planning model + derived estimate: TSEP-2024 p.49 "
                   "Table 5-8 Jan-2027 NTDC+DISCOs winter-evening load-flow "
                   "(15,927 MW, excludes KE) + derived KE winter-evening "
@@ -129,12 +129,12 @@ DEMAND_SCENARIOS: dict[str, dict] = {
     },
 }
 
-# Per-fuel availability factors — ASSUMPTIONS, with one measured exception:
-# peak.solar = 0.00 — the peak scenario models the ~23:00 FY25 binding hour,
+# Per-fuel availability factors - ASSUMPTIONS, with one measured exception:
+# peak.solar = 0.00 - the peak scenario models the ~23:00 FY25 binding hour,
 # where NPCC grid-solar output is 0.0 MW (measured, all top-10 demand hours).
 # Measured single-hour utilisations at that hour differ from other assumed
 # factors too (wind ~0.50 vs 0.22; hydel ~0.64–0.71 vs 0.55; nuclear 0.53 vs
-# 0.85 — Jun-2025 outage), but utilisation ≠ availability (dispatch outcome
+# 0.85 - Jun-2025 outage), but utilisation ≠ availability (dispatch outcome
 # vs planning ceiling), so those are FLAGGED here, not folded in.
 # Sources: NEPRA SOIR-2024, IGCEP-2024 Annex B-5, PAEC annual reports.
 AVAIL: dict[str, dict[str, float]] = {
@@ -157,9 +157,9 @@ AVAIL: dict[str, dict[str, float]] = {
         "biomass;coal": 0.40, "unknown": 0.55,
     },
 }
-# Battery storage (scenario-only fuel; ADD_BATTERY action) — ASSUMPTIONS:
+# Battery storage (scenario-only fuel; ADD_BATTERY action) - ASSUMPTIONS:
 # discharges at rated power at the evening/night binding hour (1.0);
-# energy-neutral across an average day (0.0 — it shifts, it doesn't add).
+# energy-neutral across an average day (0.0 - it shifts, it doesn't add).
 # The energy (MWh) limit across the evening window is handled by the
 # battery scenario analysis, not by this snapshot factor.
 for _scn, _af in (("peak", 1.0), ("night_peak", 1.0), ("average", 0.0)):
@@ -233,14 +233,14 @@ def nearest_wind_site(lat: float, lon: float):
 
 
 # ── Temperature-demand sensitivity ────────────────────────────────────────────
-# Source: REAL PAKISTANI DATA — NPCC Computed Demand + REWDP weather, Jul 2023–Nov 2024.
+# Source: REAL PAKISTANI DATA - NPCC Computed Demand + REWDP weather, Jul 2023–Nov 2024.
 # Method: NPCC hourly demand merged with demand-weighted national temperature (6 REWDP cities:
 #   Islamabad, Karachi, Lahore, Multan, Peshawar, Skardu; weighted by provincial demand share).
 #   Demand binned by 1°C, linear regression on bin averages in 26-40°C range (15 bins, 12,433 obs).
 #   Raw hourly R² = 0.6145 (diurnal/seasonal noise). Bin-mean R² = 0.7129.
-# LABEL: measured — NPCC hourly demand + REWDP weather, PK-specific.
+# LABEL: measured - NPCC hourly demand + REWDP weather, PK-specific.
 #   Replaces Bangladesh proxy (was 435 MW/°C at BD scale, R²=0.906, labelled
-#   "Bangladesh proxy — not measured Pakistani temperature response").
+#   "Bangladesh proxy - not measured Pakistani temperature response").
 #   Slope is in PK MW/°C directly; no scaling needed.
 TEMP_SENSITIVITY: dict = {
     "slope_pk_mwpc":   377.3,    # MW/°C at Pakistan scale (26-40°C range, bin means)
@@ -252,19 +252,19 @@ TEMP_SENSITIVITY: dict = {
 
 # Reference temperature per scenario: the demand-weighted REWDP temperature that
 # the scenario's measured demand anchor corresponds to (same scale as the slope fit).
-# peak = 33°C — DERIVED, not measured at the anchor: the FY25 anchor hour
+# peak = 33°C - DERIVED, not measured at the anchor: the FY25 anchor hour
 #   (20-Jun-2025 23:00) lies outside the REWDP window (ends Nov-2024), so we use
 #   the measured 33.2°C at the analogous 22-Jul-2024 23:00 peak (28,837 MW, same
 #   slot) and the top-30 summer 22–23h peak-hour distribution (mean 32.0,
 #   p10–p90 30.6–33.2°C). The old 40.0 was mis-anchored even for daytime: the
-#   2023-08-22 14:00 anchor hour measured 36.0°C demand-weighted — 40 described
+#   2023-08-22 14:00 anchor hour measured 36.0°C demand-weighted - 40 described
 #   Punjab afternoon air temperature, not the demand-weighted scale the slope uses.
-# night_peak is excluded — winter evening temperature-demand slope is not reliably
+# night_peak is excluded - winter evening temperature-demand slope is not reliably
 # estimated from the 17-month overlap (mostly warm-season data); Pakistan heating
 # demand is negligible anyway.
 SCENARIO_REF_TEMP: dict[str, float] = {
-    "peak":    33.0,   # derived — evening-peak analogue (see comment above)
-    "average": 25.0,   # annual mean — measured 12,557 MW
+    "peak":    33.0,   # derived - evening-peak analogue (see comment above)
+    "average": 25.0,   # annual mean - measured 12,557 MW
 }
 
 # PK bin-average demand at each reference temperature (cross-check only; not used in calculation)
@@ -340,7 +340,7 @@ class RegionalState:
     dem_share_source:   str            # provenance label for demand shares
     # night_peak reconciliation lives in DEMAND_SCENARIOS: the KE-exclusive
     # TSEP total is made KE-inclusive by ADDING a derived KE winter-evening
-    # component (KE_NIGHT_PEAK_MW — derived estimate, cited anchors), so the
+    # component (KE_NIGHT_PEAK_MW - derived estimate, cited anchors), so the
     # KE-inclusive PTGM shares apply to every scenario uniformly.
 
 
@@ -445,7 +445,7 @@ def compute_regional_balance(
     nat_mw   = nat_mw_override if nat_mw_override is not None \
                else DEMAND_SCENARIOS[scenario]["mw"]
     # All scenario totals are KE-inclusive (night_peak carries a derived KE
-    # component — see DEMAND_SCENARIOS), matching the KE-inclusive shares.
+    # component - see DEMAND_SCENARIOS), matching the KE-inclusive shares.
     dem_share = dem_share_override if dem_share_override is not None \
                 else state.province_dem_share
 
@@ -528,7 +528,7 @@ def compute_regional_balance(
     # inter-provincial transmission (no line capacity limits, no T&D losses).
     # Surplus provinces contribute proportionally to a pool; deficit provinces
     # draw from that pool proportionally to their deficit share.
-    # This is NOT power-flow — it shows what COULD be delivered if the national
+    # This is NOT power-flow - it shows what COULD be delivered if the national
     # grid were uncongested. Actual delivery depends on specific line ratings.
     prov_only = df.loc[PROVINCES].copy()
     surplus_mask = prov_only["balance_mw"] > 0
@@ -566,7 +566,7 @@ def temp_demand_delta(scenario: str, temp_c: float) -> tuple[float, str]:
     delta_mw > 0 → hotter than reference → more demand
     delta_mw = 0 if scenario not in SCENARIO_REF_TEMP (night_peak)
 
-    LABEL: measured — NPCC Computed Demand + REWDP weather, PK-specific.
+    LABEL: measured - NPCC Computed Demand + REWDP weather, PK-specific.
     """
     if scenario not in SCENARIO_REF_TEMP:
         return 0.0, (
@@ -576,7 +576,7 @@ def temp_demand_delta(scenario: str, temp_c: float) -> tuple[float, str]:
             "Heating demand is negligible in Pakistan."
         )
     T_ref    = SCENARIO_REF_TEMP[scenario]
-    slope_pk = TEMP_SENSITIVITY["slope_pk_mwpc"]   # direct PK slope — no scaling needed
+    slope_pk = TEMP_SENSITIVITY["slope_pk_mwpc"]   # direct PK slope - no scaling needed
     delta    = slope_pk * (temp_c - T_ref)
     label = (
         f"measured PK: slope {slope_pk:.0f} MW/°C (NPCC Computed Demand + REWDP 6-city "
@@ -592,7 +592,7 @@ def temp_demand_delta(scenario: str, temp_c: float) -> tuple[float, str]:
 # ══════════════════════════════════════════════════════════════════════════
 
 # ══════════════════════════════════════════════════════════════════════════
-# SCENARIOS — one or many changes, applied to ONE working state
+# SCENARIOS - one or many changes, applied to ONE working state
 # ══════════════════════════════════════════════════════════════════════════
 #
 # Changes are applied CUMULATIVELY to a single copy of the grid, which is
@@ -605,7 +605,7 @@ def temp_demand_delta(scenario: str, temp_c: float) -> tuple[float, str]:
 MAX_STACKED_ACTIONS = 10
 
 # Rows the scenario itself appended. RETIRE_PLANT ignores them, so "add a
-# wind farm, then retire 'wind'" cannot retire the farm just added — which
+# wind farm, then retire 'wind'" cannot retire the farm just added - which
 # it could when the retire matched against the working copy.
 SCENARIO_ROW_COL = "_scenario_added"
 
@@ -622,7 +622,7 @@ class _Working:
 
 
 def _fleet(w: _Working) -> pd.DataFrame:
-    """The original fleet only — scenario-added rows excluded."""
+    """The original fleet only - scenario-added rows excluded."""
     if SCENARIO_ROW_COL not in w.plants.columns:
         return w.plants
     return w.plants[w.plants[SCENARIO_ROW_COL] != True]  # noqa: E712
@@ -636,7 +636,7 @@ def _append_plant(w: _Working, row: dict) -> None:
 
 # ── one change ────────────────────────────────────────────────────────────
 # Each returns a `facts` dict. Every branch variable is local to its own
-# function, so stacked changes cannot read each other's leftovers — the bug
+# function, so stacked changes cannot read each other's leftovers - the bug
 # that made the old single-branch narrative builder unsafe to loop.
 
 def _do_add_plant(action: dict, w: _Working) -> dict:
@@ -999,7 +999,7 @@ def print_result(res: ScenarioResult) -> None:
     w = 70
     print(f"\n{'═' * w}")
     print(f"ACTION : {res.action_desc}")
-    print(f"CONTEXT: {res.scenario.upper()} — {DEMAND_SCENARIOS[res.scenario]['time']}")
+    print(f"CONTEXT: {res.scenario.upper()} - {DEMAND_SCENARIOS[res.scenario]['time']}")
     print(f"{'═' * w}")
     if res.warnings:
         for warn in res.warnings:
@@ -1014,7 +1014,7 @@ def print_result(res: ScenarioResult) -> None:
     hdr = (f"  {'Province':<14}  {'Avail(MW)':>10}  {'Demand(MW)':>10}  "
            f"{'Bal(MW)':>10}  │  {'Avail(MW)':>10}  {'Bal(MW)':>10}  {'Δ Bal':>9}  "
            f"{'Status':<8}")
-    print(f"  {'— BEFORE —':^45}  │  {'— AFTER —':^30}  ")
+    print(f"  {'- BEFORE -':^45}  │  {'- AFTER -':^30}  ")
     print(hdr)
     print("  " + "─" * (len(hdr) - 2))
     for prov in list(PROVINCES) + ["SYSTEM"]:
@@ -1034,14 +1034,14 @@ def print_result(res: ScenarioResult) -> None:
               f"  │  {a_av:>10,.0f}  {a_bl:>+10,.0f}  {delta:>+8,.0f} {flag} {status}")
 
     print(f"\n  SUMMARY: {res.narrative}")
-    print(f"\n  Labels — generation: measured (OpenGridPK nameplate MW)")
+    print(f"\n  Labels - generation: measured (OpenGridPK nameplate MW)")
     print(f"           avail factors: assumption (NEPRA SOIR-2024 / IGCEP-2024 refs)")
     print(f"           demand share: estimated (PTGM 2015 population proxy)")
     print(f"           SYSTEM view: assumes full national interconnection (not power-flow)")
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# MAIN — 3 DEMO SCENARIOS
+# MAIN - 3 DEMO SCENARIOS
 # ══════════════════════════════════════════════════════════════════════════
 
 def main():
@@ -1057,7 +1057,7 @@ def main():
     print(f"  Source: {state.dem_share_source}")
     ke_share = KE_PEAK_FY2425_MW / nat_mw * 100
     sindh_sh  = state.province_dem_share.get("Sindh", 0) * 100
-    print(f"\n  Cross-check — KE (Karachi only, Sindh): {ke_share:.1f}% measured vs "
+    print(f"\n  Cross-check - KE (Karachi only, Sindh): {ke_share:.1f}% measured vs "
           f"Sindh PTGM total {sindh_sh:.1f}%. Difference = non-Karachi Sindh demand "
           f"(HESCO/SEPCO) plus PTGM population-demand ratio effect.")
 
@@ -1077,7 +1077,7 @@ def main():
         "lat": 30.19, "lon": 71.47, "name": "Proposed Multan Solar Park (500 MW)",
     }
     print(f"\n{'━'*70}")
-    print("SCENARIO A — Add 500 MW solar near Multan")
+    print("SCENARIO A - Add 500 MW solar near Multan")
     print("━"*70)
 
     r_day   = apply_regional_scenario(state, solar_action, scenario="peak")
@@ -1088,9 +1088,9 @@ def main():
     nb_sys  = night_base.loc["SYSTEM", "balance_mw"]
     na_sys  = r_night.after_sys
     print(f"\n  NIGHT-PEAK CONTRAST ({DEMAND_SCENARIOS['night_peak']['mw']:,} MW, Jan ~20:00):")
-    print(f"    Solar availability at night_peak = 0% — ZERO contribution.")
+    print(f"    Solar availability at night_peak = 0% - ZERO contribution.")
     print(f"    System balance: {nb_sys:+,.0f} MW → {na_sys:+,.0f} MW (unchanged)")
-    print(f"    FY25's summer peak also falls ~23:00 — solar adds ZERO at peak too;")
+    print(f"    FY25's summer peak also falls ~23:00 - solar adds ZERO at peak too;")
     print(f"    its effect shows only in the average scenario. To cover evening")
     print(f"    deficits, pair with battery storage or flexible thermal.")
 
@@ -1100,7 +1100,7 @@ def main():
     retire_action = {"type": "RETIRE_PLANT", "plant_ref": "Bin Qasim"}
 
     print(f"\n{'━'*70}")
-    print("SCENARIO B — Retire Bin Qasim Power Plant (gas, 2,355 MW, Karachi/Sindh)")
+    print("SCENARIO B - Retire Bin Qasim Power Plant (gas, 2,355 MW, Karachi/Sindh)")
     print("━"*70)
     hit = state.plants_df[
         state.plants_df["name"].str.contains("Bin Qasim", case=False, na=False)
@@ -1121,7 +1121,7 @@ def main():
         "lat": 24.93, "lon": 67.73, "name": "Jhimpir Wind Extension (1,000 MW)",
     }
     print(f"\n{'━'*70}")
-    print("SCENARIO C — Add 1,000 MW wind near Jhimpir corridor (Sindh)")
+    print("SCENARIO C - Add 1,000 MW wind near Jhimpir corridor (Sindh)")
     print("━"*70)
     print("  Jhimpir (lat 24.93, lon 67.73): Pakistan's primary wind corridor.")
     print(f"  Existing Gharo/Jhimpir capacity ~600 MW. Province: Sindh.")
@@ -1143,7 +1143,7 @@ def main():
     # ═════════════════════════════════════════════════════════════════════
     base_sys = base_df.loc["SYSTEM", "balance_mw"]
     print(f"\n{'═'*70}")
-    print("COMPARISON TABLE — system balance, all scenarios (peak unless noted)")
+    print("COMPARISON TABLE - system balance, all scenarios (peak unless noted)")
     print(f"{'═'*70}")
     print(f"  {'Scenario':<46} {'Sys balance':>12}  {'Δ vs baseline':>14}")
     print(f"  {'-'*74}")
@@ -1157,11 +1157,11 @@ def main():
     ]
     for label, bal, delta in rows_tbl:
         note = "← baseline" if "Baseline" in label else (
-               "(unchanged — solar=0 at night)" if "night" in label else "")
+               "(unchanged - solar=0 at night)" if "night" in label else "")
         print(f"  {label:<46} {bal:>+12,.0f}  {delta:>+13,.0f}  {note}")
 
     print(f"\n  All figures: zonal energy balance (MW available vs MW demanded by province).")
-    print(f"  SYSTEM row assumes full national interconnection — Pakistan is one sync grid.")
+    print(f"  SYSTEM row assumes full national interconnection - Pakistan is one sync grid.")
     print(f"  Does NOT show: within-province line congestion, inter-provincial transfer")
     print(f"  limits, T&D losses (~18% PER-2025), or merit-order dispatch. (Step 10: power-flow.)")
     print(f"\nStep 9b complete.")

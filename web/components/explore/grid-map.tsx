@@ -7,10 +7,9 @@ import maplibregl from "maplibre-gl";
 import { addDisputedDepiction } from "./disputed-layer";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, AlertTriangle, Search, X } from "lucide-react";
-import { useLocale } from "@/lib/i18n/locale-context";
-import { featureName, isNameFallback } from "@/lib/i18n/feature-names";
+import { featureName, searchTerms } from "@/lib/i18n/feature-names";
 
-/* Free CARTO light basemap — no API token required */
+/* Free CARTO light basemap - no API token required */
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 
 export type Selection =
@@ -28,7 +27,7 @@ export type Selection =
       name?: string;
       status?: string;
       source: string;
-      /* PSS/E attachment (Stage 2) — present only on matched routes */
+      /* PSS/E attachment (Stage 2) - present only on matched routes */
       elecStatus?: string;
       fromName?: string;
       toName?: string;
@@ -46,7 +45,7 @@ export type Selection =
       status: string;
       lon: number;
       lat: number;
-      /* PSS/E attachment (Stage 2) — present only on matched stations */
+      /* PSS/E attachment (Stage 2) - present only on matched stations */
       elecStatus?: string;
       matchConfidence?: string;
       psseBus?: number;
@@ -86,7 +85,7 @@ export type Selection =
     }
   | null;
 
-/** Per-corridor stress numbers (zonal estimate — see corridor_model label). */
+/** Per-corridor stress numbers (zonal estimate - see corridor_model label). */
 export interface CorridorStress {
   corridor: string;
   kind: string;
@@ -115,7 +114,7 @@ interface Props {
 /* Fuel → colour. Tuned to sit in Wattlas's warm "paper" register: renewables
    keep the brand amber/teal, fossil fuels are muted and earthy so nothing
    fights the basemap.
-   Typed loosely — MapLibre's expression types are very strict and these are
+   Typed loosely - MapLibre's expression types are very strict and these are
    valid runtime expressions. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const FUEL_COLOR: any = [
@@ -148,7 +147,7 @@ const lineWidth = (w: number): any => [
   "interpolate", ["linear"], ["zoom"], 4, w * 0.6, 8, w * 1.9,
 ];
 
-/* Luminous gold "current" that runs along the backbone — directly the brand
+/* Luminous gold "current" that runs along the backbone - directly the brand
    amber-light, so the map's motion reads as Wattlas energy. The 220 kV tier
    gets a warmer, dimmer current so the two arteries read as a hierarchy. */
 const FLOW_COLOR = "#FFE3A8";
@@ -166,7 +165,7 @@ const LINE_DEFS: LineDef[] = [
   { id: "line-500", voltage: "500 kV", color: "#B23A2E", width: 2.2 },
 ];
 
-/* NTDC GIS (permissioned) — the PRIMARY transmission layers. Real geolocated
+/* NTDC GIS (permissioned) - the PRIMARY transmission layers. Real geolocated
    grid: existing routes solid, ongoing/future dashed; 765 kV is planned-only. */
 const NTDC_SOURCE_LABEL = "NTDC GIS (permissioned)";
 const NTDC_500 = "#B23A2E";
@@ -182,7 +181,7 @@ const NTDC_VOLT_COLOR: any = [
 const SUB_COLOR = "#46586A";
 
 /* Corridor stress buckets: required transfer vs rated capacity.
-   <60% headroom, 60–90% tight, >=90% at/over. Zonal estimate — the layer
+   <60% headroom, 60–90% tight, >=90% at/over. Zonal estimate - the layer
    caption carries the full honesty label. */
 const CORRIDOR_GREEN = "#2E9E8B";
 const CORRIDOR_AMBER = "#E8A13C";
@@ -196,7 +195,7 @@ function corridorColor(util: number): string {
 }
 
 /* Province shading: deficit provinces on a red ramp scaled by the DELIVERED
-   deficit (after transfers — what actually goes unserved); provinces with no
+   deficit (after transfers - what actually goes unserved); provinces with no
    residual deficit on a light green ramp scaled by their pre-transfer
    surplus (the pool drains exporters to delivered = 0 by construction).
    2,500 MW saturates the ramp. Fill alpha is baked in so the basemap and
@@ -225,7 +224,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
   zonesPropRef.current = zones;
   const mvLoadedRef = useRef(false);
   const mvLoadingRef = useRef(false);
-  // N-1 contingency results (corridor_n1.json) — read by the corridor
+  // N-1 contingency results (corridor_n1.json) - read by the corridor
   // click handler; loaded once with the other static payloads.
   const n1Ref = useRef<any>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -245,11 +244,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [activeHit, setActiveHit] = useState(0);
-  const locale = useLocale();
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
 
-  /** Fly to a search result and open its panel — same payload a click makes. */
+  /** Fly to a search result and open its panel - same payload a click makes. */
   function gotoHit(h: SearchHit) {
     const map = mapRef.current;
     if (map) map.flyTo({ center: [h.lon, h.lat], zoom: 10.5, speed: 1.4 });
@@ -300,14 +296,18 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     }
     const scored = searchIndexRef.current
       .map((h) => {
-        const name = featureName(h.name, localeRef.current).toLowerCase();
-        const raw = h.name.toLowerCase();
-        // prefix beats contains, so typing "kot" puts Kot Addu above a plant
-        // that merely contains the letters mid-word
-        const i = name.indexOf(needle);
-        const j = raw.indexOf(needle);
-        const best = i === -1 ? j : j === -1 ? i : Math.min(i, j);
-        return best === -1 ? null : { h, score: best };
+        // every spelling this feature answers to, including the corrected
+        // one: the plant is "Terbela" in the data and "Tarbela" everywhere
+        // else, and typing the real spelling has to find it
+        const positions = searchTerms(h.name)
+          .map((t) => t.indexOf(needle))
+          .filter((i) => i !== -1);
+        if (positions.length === 0) return null;
+        // a match at the start beats one buried mid-word, and a power plant
+        // beats a grid station of the same name (searching "Tarbela" means
+        // the power station far more often than the substation next to it)
+        const score = Math.min(...positions) + (h.kind === "plant" ? 0 : 0.5);
+        return { h, score };
       })
       .filter((x): x is { h: SearchHit; score: number } => x !== null)
       .sort((a, b) => a.score - b.score || a.h.name.localeCompare(b.h.name))
@@ -386,7 +386,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
   }, [corridorsDep]);
 
   /** Reshade provinces from the latest engine zone balances (live scenario
-      result or static baseline) — same data path as the corridor layer. */
+      result or static baseline) - same data path as the corridor layer. */
   function applyZonePaint() {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
@@ -395,7 +395,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     if (!map.getLayer("province-fill")) return;
     // When the demand heat field is on, the province fill steps back to a
     // neutral slate base so the red/green balance shading can't collide
-    // with the heat ramp — the popup/inspector still carry the numbers.
+    // with the heat ramp - the popup/inspector still carry the numbers.
     if (layersRef.current.demand) {
       // Muted but DIFFERENTIATED neutral tints per province, so the
       // country still reads as regions under the demand field.
@@ -467,8 +467,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     }, 10000);
 
     map.on("load", async () => {
-      // basemap place labels follow the reader's language
-      applyLabelLanguage(map, localeRef.current);
+      // basemap place labels stay in English at every zoom
+      applyLabelLanguage(map);
       clearTimeout(failTimer);
       map.resize(); // guard against a 0-size container at init
       requestAnimationFrame(() => map.resize());
@@ -519,7 +519,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         ...(ntdcSubs.features ?? []).map((f: any) => ({
           kind: "substation" as const,
           name: String(f.properties?.name ?? ""),
-          sub: f.properties?.voltage_kv ? `${f.properties.voltage_kv} kV station` : "station",
+          sub: f.properties?.voltage_kv ? `${f.properties.voltage_kv} kV` : "NTDC",
           lon: f.geometry.coordinates[0],
           lat: f.geometry.coordinates[1],
           raw: f.properties ?? {},
@@ -533,7 +533,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
 
       // ── Province balance shading ──────────────────────────────────────
       // Added FIRST so every network layer draws above the fill. Colour is
-      // driven per zone from the `zones` prop (engine delivered balances —
+      // driven per zone from the `zones` prop (engine delivered balances -
       // live API result or static baseline); alpha is baked into the fill
       // so the basemap stays readable. Boundaries: Natural Earth,
       // cartographic context only.
@@ -565,7 +565,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         fillOpacity: 0.55,
       });
 
-      // OSM-derived lines (legacy / secondary — drawn beneath the NTDC layers)
+      // OSM-derived lines (legacy / secondary - drawn beneath the NTDC layers)
       for (const d of LINE_DEFS) {
         map.addLayer({
           id: d.id,
@@ -581,7 +581,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         });
       }
 
-      // NTDC GIS — PRIMARY transmission layers (real geolocated routes).
+      // NTDC GIS - PRIMARY transmission layers (real geolocated routes).
       // Existing network, solid, by voltage tier:
       map.addLayer({
         id: "ntdc-220",
@@ -611,7 +611,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "line-width": lineWidth(2.2),
         },
       });
-      // Ongoing + future projects (incl. 765 kV) — dashed, colour by voltage
+      // Ongoing + future projects (incl. 765 kV) - dashed, colour by voltage
       map.addLayer({
         id: "ntdc-planned",
         type: "line",
@@ -626,7 +626,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         },
       });
 
-      // luminous "current" running along the NTDC 500 kV backbone — the dash
+      // luminous "current" running along the NTDC 500 kV backbone - the dash
       // is marched along the line in the animation loop to read as energy flow.
       map.addLayer({
         id: "ntdc-500-flow",
@@ -665,11 +665,11 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       // ── Corridor stress overlay ───────────────────────────────────────
       // Inter-provincial cut-set member routes, coloured by utilisation =
       // required transfer (zonal balance model) / rated capacity (PSS/E).
-      // Zonal estimate, NOT power-flow-solved line flows — the caption in
+      // Zonal estimate, NOT power-flow-solved line flows - the caption in
       // the console carries the full label. Colour is driven per corridor
       // from the `corridors` prop (live API result or static baseline).
       // Red halo under corridors whose N-1 loss strands demand (zonal
-      // energy-balance adequacy — not stability/power flow). Drawn below
+      // energy-balance adequacy - not stability/power flow). Drawn below
       // the utilisation colouring so the base styling stays unchanged.
       const criticalIds = corridorN1
         ? Object.entries(corridorN1.corridors ?? {})
@@ -771,7 +771,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
 
       // ── Demand stations (MTLF spatial layer) ──────────────────────────
       // 1,658 grid stations with demand: sized by peak MW, steel blue with
-      // a white stroke so they read as load points — smaller and cooler
+      // a white stroke so they read as load points - smaller and cooler
       // than plants, lighter than the NTDC substations. Zoom-gated: only
       // the largest carry national zoom; the long tail reveals on zoom-in.
       map.addSource("demand-stations", {
@@ -809,7 +809,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       // single point handler further down, so that overlapping dots resolve
       // to the nearest one rather than to whichever layer fires last.
 
-      // NTDC grid stations — named, clickable. Diamond-feel: dark core with a
+      // NTDC grid stations - named, clickable. Diamond-feel: dark core with a
       // white ring so they read as infrastructure, distinct from plant dots.
       map.addLayer({
         id: "ntdc-subs-ring",
@@ -846,7 +846,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           "circle-opacity": 0.22,
         },
       });
-      // expanding "ping" ring — radius grows and fades out on a loop (animation
+      // expanding "ping" ring - radius grows and fades out on a loop (animation
       // loop drives it). Transparent fill, coloured stroke = a clean ripple.
       map.addLayer({
         id: "plants-pulse",
@@ -916,8 +916,17 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
        * to the click: at national zoom a dozen dots sit inside the box and the
        * one the user aimed at is the closest one, not the one drawn last.
        */
-      function pickPoint(pt: { x: number; y: number }) {
-        const ids = Object.keys(HIT_KIND).filter((l) => !!map.getLayer(l));
+      // Layers that lead somewhere when clicked. Demand stations do not:
+      // everything the MTLF layer holds for them is already in the hover
+      // card, so they answer hover only and never intercept a click.
+      const CLICKABLE_HIT = ["plants-hit", "subs-hit"];
+
+      function pickPoint(
+        pt: { x: number; y: number },
+        opts: { clickableOnly?: boolean } = {},
+      ) {
+        const pool = opts.clickableOnly ? CLICKABLE_HIT : Object.keys(HIT_KIND);
+        const ids = pool.filter((l) => !!map.getLayer(l));
         if (!ids.length) return null;
         const box: [maplibregl.PointLike, maplibregl.PointLike] = [
           [pt.x - HIT_RADIUS, pt.y - HIT_RADIUS],
@@ -941,7 +950,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         return { feature: best, kind: HIT_KIND[best.layer.id] };
       }
 
-      // Province hover/click — engine numbers with source labels. Suppressed
+      // Province hover/click - engine numbers with source labels. Suppressed
       // when the cursor is over a more specific interactive layer above: the
       // point hit targets included, so a dot always wins over the fill under it.
       const OVERLAYS = [
@@ -952,7 +961,11 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         map.queryRenderedFeatures(pt, {
           layers: OVERLAYS.filter((l) => !!map.getLayer(l)),
         }).length > 0;
-      const pointAt = (pt: { x: number; y: number }) => pickPoint(pt) !== null;
+      // Only a point that actually opens something outranks a line or the
+      // province fill; a demand station near the cursor must not make the
+      // 500 kV line under it unclickable.
+      const pointAt = (pt: { x: number; y: number }) =>
+        pickPoint(pt, { clickableOnly: true }) !== null;
 
       const provincePopup = new maplibregl.Popup({
         closeButton: false,
@@ -1022,14 +1035,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
 
       /** Popup markup for a hovered point, in the reader's language. */
       function pointHTML(kind: string, props: any): string {
-        const loc = localeRef.current;
-        const shown = featureName(props.name, loc);
-        const fallback = isNameFallback(props.name, loc);
-        const nameHTML =
-          `<strong>${shown || "Unnamed"}</strong>` +
-          (fallback
-            ? ` <em>(${loc === "en" ? "Urdu" : "English"}: only name on record)</em>`
-            : "");
+        const nameHTML = `<strong>${featureName(props.name) || "Unnamed"}</strong>`;
         if (kind === "plant") {
           const cap =
             props.capacity_mw == null
@@ -1075,7 +1081,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       map.on("mouseout", () => pointPopup.remove());
 
       map.on("click", (e) => {
-        const p = pickPoint(e.point);
+        const p = pickPoint(e.point, { clickableOnly: true });
         if (!p) return;
         const f = p.feature;
         const coords = (f.geometry as any).coordinates as [number, number];
@@ -1115,8 +1121,6 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
             genSource: str(props.gen_mw_source),
           });
         }
-        // demand stations carry no inspector panel of their own; the hover
-        // card already shows everything the MTLF layer holds for them
       });
 
       const ntdcLineIds = ["ntdc-500", "ntdc-220", "ntdc-planned"];
@@ -1190,7 +1194,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           const t = (now - start) / 1000;
           const breath = 0.5 + 0.5 * Math.sin(t * 1.6); // 0..1
 
-          // halo breathes in opacity + size — the "alive" pulse
+          // halo breathes in opacity + size - the "alive" pulse
           if (map.getLayer("plants-glow")) {
             map.setPaintProperty("plants-glow", "circle-opacity", 0.26 + 0.22 * breath);
             map.setPaintProperty("plants-glow", "circle-radius", ["*", GLOW_RADIUS, 0.92 + 0.16 * breath] as any);
@@ -1209,14 +1213,14 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
             map.setPaintProperty("ntdc-500-flow", "line-dasharray", DASH_SEQ[step]);
             dashStep = step;
           }
-          // 220 kV current — slower march so it reads as a distinct artery
+          // 220 kV current - slower march so it reads as a distinct artery
           const step220 = Math.floor(now / 85) % DASH_SEQ.length;
           if (step220 !== dashStep220 && map.getLayer("ntdc-220-flow")) {
             map.setPaintProperty("ntdc-220-flow", "line-dasharray", DASH_SEQ[step220]);
             dashStep220 = step220;
           }
 
-          // the dense 132/66 kV networks just shimmer in opacity — a gentle
+          // the dense 132/66 kV networks just shimmer in opacity - a gentle
           // sign of life, no marching dashes (which would crowd the map).
           if (map.getLayer("line-132")) {
             map.setPaintProperty("line-132", "line-opacity", 0.7 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.05)));
@@ -1345,10 +1349,12 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
                     }`}
                   >
                     <span className="block truncate text-fg">
-                      {featureName(h.name, locale)}
+                      {featureName(h.name)}
                     </span>
                     <span className="block truncate text-[10px] text-muted">
-                      {h.kind === "plant" ? h.sub : `${h.sub} · NTDC`}
+                      {h.kind === "plant"
+                        ? `Power plant · ${h.sub}`
+                        : `Grid station · ${h.sub}`}
                     </span>
                   </button>
                 </li>

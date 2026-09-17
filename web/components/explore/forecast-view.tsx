@@ -2,7 +2,6 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import { applyLabelLanguage } from "./basemap-labels";
-import { useLocale } from "@/lib/i18n/locale-context";
 import maplibregl from "maplibre-gl";
 
 import { addDisputedDepiction } from "./disputed-layer";
@@ -10,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Pause, Play, X } from "lucide-react";
 import { useIsNarrow } from "./use-narrow";
 
-/* Forecast view — two tabs:
+/* Forecast view - two tabs:
 
    1. "Peak-day simulator" (primary): the measured FY25 national hourly
       shape (midday trough, 23:00 peak) scaled by the lag-free model's
@@ -164,9 +163,6 @@ function DaySimPanel() {
   const [sheet, setSheet] = useState<"districts" | "legend" | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const locale = useLocale();
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const hourRef = useRef(hour);
@@ -312,7 +308,7 @@ function DaySimPanel() {
       .filter((d) => d.short[hour] > 0.5);
   }, [day, hour]);
 
-  // map init — the container is ALWAYS mounted (the earlier version
+  // map init - the container is ALWAYS mounted (the earlier version
   // returned a loading stub without the map div, so the map never
   // initialized and the pane stayed blank)
   useEffect(() => {
@@ -331,8 +327,8 @@ function DaySimPanel() {
       "bottom-left"
     );
     map.on("load", async () => {
-      // basemap place labels follow the reader's language
-      applyLabelLanguage(map, localeRef.current);
+      // basemap place labels stay in English at every zoom
+      applyLabelLanguage(map);
       map.resize(); // guard against a hidden/0-size container at init
       requestAnimationFrame(() => map.resize());
       const [geo, provinces, mask, kashmir] = await Promise.all([

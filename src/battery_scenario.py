@@ -1,27 +1,27 @@
 """
-Evening-window battery analysis — DERIVED companion to ADD_BATTERY.
+Evening-window battery analysis - DERIVED companion to ADD_BATTERY.
 
 The engine snapshot (apply_regional_scenario) prices the battery at the
 23:00 binding hour. This module adds the parts a snapshot cannot show:
 
   * the evening shortfall CURVE (21:00-02:00) before and after, so the
-    power-vs-energy distinction is visible — a 4-hour battery covers the
+    power-vs-energy distinction is visible - a 4-hour battery covers the
     peak hours but may not cover the whole window;
   * energy-limited dispatch: the battery discharges at up to power_mw
     per hour against the LARGEST shortfall hours first (simple
-    peak-shaving rule — derived, not an optimiser);
+    peak-shaving rule - derived, not an optimiser);
   * a charging feasibility check against the engine's own daytime
-    ("average" scenario) surplus — flagged if insufficient, never forced;
+    ("average" scenario) surplus - flagged if insufficient, never forced;
   * the solar contrast: the same MW of solar at the 23:00 peak
     contributes 0 (measured: grid-solar output is 0 at the FY25 binding
-    hours) — the tool's thesis in one number.
+    hours) - the tool's thesis in one number.
 
 Hourly demand curve: measured MTLF DISCO peaks x the derived per-DISCO
 24h shapes (data/interim/disco_hourly_shape.csv), scaled to the NPCC
-anchor — the same demand basis as src/disco_balance.py. Delivered
+anchor - the same demand basis as src/disco_balance.py. Delivered
 capability per hour is held at the 23:00 engine value (assumption:
-solar is 0 for the whole 21:00-02:00 window — measured for the FY25
-binding hours — and thermal/hydro dispatch is treated as flat across
+solar is 0 for the whole 21:00-02:00 window - measured for the FY25
+binding hours - and thermal/hydro dispatch is treated as flat across
 the window). Zonal energy balance, NOT power flow. Everything derived.
 """
 from __future__ import annotations

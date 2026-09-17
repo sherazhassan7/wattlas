@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { featureName } from "@/lib/i18n/feature-names";
 import { Loader2, AlertTriangle } from "lucide-react";
 import {
   CITIES,
@@ -271,7 +272,7 @@ function RetirePlantForm({
               index, so this is the key it should always have had. */}
           {plants.map((p, i) => (
             <option key={i} value={i}>
-              {p.name} ({p.capacity_mw?.toLocaleString("en-PK") ?? "?"} MW)
+              {featureName(p.name)} ({p.capacity_mw?.toLocaleString("en-PK") ?? "?"} MW)
             </option>
           ))}
         </select>
@@ -433,7 +434,7 @@ function AddBatteryForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     onSubmit({
-      // Batteries are evaluated at the evening peak — the hour where firm
+      // Batteries are evaluated at the evening peak - the hour where firm
       // capacity is the only thing that moves the shortfall.
       action: {
         type: "ADD_BATTERY",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { featureName } from "@/lib/i18n/feature-names";
 import dynamic from "next/dynamic";
 import {
   Sun,
@@ -60,7 +61,7 @@ const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
 
 /* ── config ──────────────────────────────────────────────────────────────── */
 
-// Map layers — plain names up front; the technical bit (voltage · source) rides
+// Map layers - plain names up front; the technical bit (voltage · source) rides
 // in `tip`. `group` buckets them; `advanced` rows hide behind a "More lines"
 // disclosure. IDs are unchanged (the map keys off them).
 /* The engine solves at most this many changes in one run (it enforces the
@@ -102,7 +103,7 @@ const LAYERS = [
   { id: "mv",          group: "Estimated",   label: "Estimated local wiring",    tip: "Rough guess of small local lines from satellite + population data (gridfinder). Visual only, never used in any calculation.", swatch: "#A082D2", count: 78086, estimated: true,  advanced: false },
 ];
 
-// Tools wired to the engine. line stays disabled — the engine cannot model
+// Tools wired to the engine. line stays disabled - the engine cannot model
 // line additions (no AC power-flow).
 /* THE COLOUR IS THE MAP'S, NOT A DECORATION.
    Each tool is tinted with the colour that thing already has on the map: solar
@@ -157,7 +158,7 @@ const SCENARIO_TOOLS = [
 
 /* Each figure carries its own basis line, so the two kinds of claim stay
    distinguishable without needing a special layout to say so. The first three
-   are counts of what is in the model — either right or wrong. The fourth is a
+   are counts of what is in the model - either right or wrong. The fourth is a
    result: how the forecaster did on months it never saw. "2.85%" means nothing
    without that, which is why the basis sits under it rather than in a tooltip. */
 const STATS = [
@@ -260,7 +261,7 @@ export function ExploreConsole() {
     corridorStatic?.entries?.[corridorScenario]?.baseline?.corridors ?? null;
   const corridorData = liveCorridors ?? staticCorridors;
 
-  // Province shading follows the same live-vs-baseline switch as corridors —
+  // Province shading follows the same live-vs-baseline switch as corridors -
   // both come from the same engine result / static entry.
   const liveZones: ZoneBalance[] | null =
     (corridorUseLive && result?.zones_after) || null;
@@ -340,7 +341,7 @@ export function ExploreConsole() {
     setShownRunId(null);
   }
 
-  /** Reset — back to baseline: no scenario result, no active tool; the
+  /** Reset - back to baseline: no scenario result, no active tool; the
       province shading and corridor colors fall back to the static baseline. */
   function resetToBaseline() {
     clearResults();
@@ -396,7 +397,7 @@ export function ExploreConsole() {
     <div className="accent-neutral mx-auto w-full max-w-[1760px] overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
       {/* ── Page heading ────────────────────────────────────────────────
           Deliberately NOT a card. This was a bg-ink slab with a border, a
-          contour texture and an orange radial glow on it — which in light mode
+          contour texture and an orange radial glow on it - which in light mode
           read as a banner and in dark mode as a barely-visible rectangle with a
           glow, since bg-ink is fixed in both themes. Plain content on the page
           background has nothing to look bolted-on.
@@ -418,11 +419,11 @@ export function ExploreConsole() {
         {/* The colour here is the MAP's fuel palette, not a UI accent: the three
             words that name a thing you can see on the map are painted the same
             colour that thing is drawn in. That is the only kind of colour this
-            page can afford — see the accent-neutral note above. */}
+            page can afford - see the accent-neutral note above. */}
         {/* NOT `sm:text-base`. There is a `base` COLOUR token as well as the
             font-size utility of the same name, and a responsive variant is
             emitted after the plain utilities, so `sm:text-base` wins the
-            cascade and silently paints the text `--base` — invisible against
+            cascade and silently paints the text `--base` - invisible against
             the page. Explicit size instead. */}
         <p className="mt-2 max-w-md text-sm leading-relaxed text-muted sm:text-[0.9375rem]">
           Pakistan&apos;s power grid on one map. Add{" "}
@@ -442,7 +443,7 @@ export function ExploreConsole() {
             through, not from per-cell borders. Borders were the bug: the rules
             between the first three ran only as tall as their row while the one
             before the fourth ran the full height, so some figures looked fully
-            divided and others half. A gap cannot do that — every cell is the
+            divided and others half. A gap cannot do that - every cell is the
             same box, and it stays uniform when the grid rewraps. */}
         <div className="overflow-hidden rounded-md border border-line bg-line lg:min-w-0 lg:flex-1">
           <dl className="grid h-full grid-cols-2 gap-px lg:grid-cols-4">
@@ -464,7 +465,7 @@ export function ExploreConsole() {
       </header>
 
       <div className="grid gap-5 lg:grid-cols-[300px_1fr] lg:gap-6 xl:grid-cols-[320px_1fr]">
-        {/* ── Left: scenario toolkit (flagship — keep above the fold), then
+        {/* ── Left: scenario toolkit (flagship - keep above the fold), then
                layers + corridor panel ─────────────────────────────────── */}
         <aside className="flex flex-col gap-5">
           {/* Try a change (what-if tools) */}
@@ -492,7 +493,7 @@ export function ExploreConsole() {
                 wall of grey text for something you read one line of. These sit
                 on one or two lines, carry the tool's map colour, and the
                 explainer underneath belongs to whichever chip you are pointing
-                at — so you get the same information, one line at a time. */}
+                at - so you get the same information, one line at a time. */}
             <div className="mt-3 flex flex-wrap gap-1.5">
               {SCENARIO_TOOLS.map((t) => {
                 const isActive = activeTool === t.id;
@@ -536,7 +537,7 @@ export function ExploreConsole() {
               })()}
             </p>
 
-            {/* Inline form — appears when a tool is active */}
+            {/* Inline form - appears when a tool is active */}
             {activeTool && (
               <ScenarioForm
                 tool={activeTool}
@@ -753,7 +754,7 @@ export function ExploreConsole() {
             }}
           />
 
-          {/* Map key — collapsed by default (layer toggles above already show
+          {/* Map key - collapsed by default (layer toggles above already show
               swatches; expand for the province-shading legend) */}
           <section className="panel p-5">
             <details className="group/key">
@@ -869,7 +870,7 @@ export function ExploreConsole() {
                 </button>
               ))}
             </div>
-            {/* Clean hairline edge on the map — no tinted vignette. */}
+            {/* Clean hairline edge on the map - no tinted vignette. */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[6] rounded-md ring-1 ring-inset ring-line"
@@ -878,7 +879,7 @@ export function ExploreConsole() {
                 the grid view now puts a plant/station search in this corner,
                 which is worth more than scenery. */}
 
-            {/* Floating asset inspector — on demand only: appears when an
+            {/* Floating asset inspector - on demand only: appears when an
                 asset is clicked, ✕ or Esc closes it. Slim card over the map
                 (the old permanent right column is gone; map keeps the space). */}
             {selected && (
@@ -900,7 +901,7 @@ export function ExploreConsole() {
             )}
           </div>
 
-          {/* Scenario results — appears below KPI bar after a run */}
+          {/* Scenario results - appears below KPI bar after a run */}
           {(result || scenarioError) && (
             <div className="panel p-5">
               <ScenarioResults
@@ -924,7 +925,7 @@ export function ExploreConsole() {
   );
 }
 
-/** Inspector content for a selected map asset — all fields + the
+/** Inspector content for a selected map asset - all fields + the
     "Data & sources" expander, unchanged; now hosted in the on-demand
     floating card instead of a permanent column. */
 function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
@@ -933,7 +934,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
             {selected.kind === "plant" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
-                  {selected.name}
+                  {featureName(selected.name)}
                 </p>
                 <span className="pill mt-2 capitalize">{selected.fuel}</span>
                 <dl className="mt-4 space-y-2 text-sm">
@@ -952,7 +953,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
             {selected.kind === "line" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
-                  {selected.name || "Power line"}
+                  {featureName(selected.name) || "Power line"}
                 </p>
                 {selected.status && selected.status !== "existing" && (
                   <span className="pill mt-2 capitalize">{selected.status}</span>
@@ -1106,7 +1107,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                 </dl>
 
                 {/* N-1: what happens if this corridor is lost. Zonal
-                    energy-balance adequacy — not stability / power flow. */}
+                    energy-balance adequacy - not stability / power flow. */}
                 {selected.n1Status && (
                   <div className="mt-4 rounded-md border border-line bg-panel/60 px-3 py-2.5">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
@@ -1172,7 +1173,7 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
             {selected.kind === "substation" && (
               <div className="mt-4">
                 <p className="font-display text-lg font-semibold leading-tight text-fg">
-                  {selected.name}
+                  {featureName(selected.name)}
                 </p>
                 <span className="pill mt-2 capitalize">{selected.status}</span>
                 {selected.elecStatus?.startsWith("geographic only") && (
@@ -1245,7 +1246,7 @@ function Row({
   );
 }
 
-/** Collapsible "Data & sources" — keeps the technical provenance available but
+/** Collapsible "Data & sources" - keeps the technical provenance available but
     out of the way for a first-time reader. */
 function Sources({ children }: { children: ReactNode }) {
   return (

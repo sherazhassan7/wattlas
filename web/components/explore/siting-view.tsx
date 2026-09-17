@@ -2,7 +2,6 @@
 
 import Link from "@/components/i18n/link";
 import { applyLabelLanguage } from "./basemap-labels";
-import { useLocale } from "@/lib/i18n/locale-context";
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
 
@@ -21,7 +20,7 @@ import {
 import { API_BASE } from "@/lib/api";
 import { useIsNarrow } from "./use-narrow";
 
-/* "Where to build" — click anywhere, get the siting engine's verdict for that
+/* "Where to build" - click anywhere, get the siting engine's verdict for that
    10 km cell. Scores are precomputed by analysis/siting_engine.py from open
    data (GSA solar, GWA wind, WDPA protected areas, IRENA 2024 costs) and
    served by /site-score; this view only renders them. */
@@ -127,7 +126,7 @@ function plainTag(c: string): string | null {
   return c.length > 42 ? c.slice(0, 40) + "…" : c;
 }
 
-/* One plain phrase per option row (layer 2) — no term names, no decimals. */
+/* One plain phrase per option row (layer 2) - no term names, no decimals. */
 function optionPhrase(key: string, opt: SiteOption): string {
   if (opt.excluded) return "can't be built here";
   if (key === "solar") return "doesn't generate at 11pm";
@@ -152,7 +151,7 @@ function exclusionWords(options: Record<string, SiteOption>): string {
 function costExplainer(key: string, opt: SiteOption): string {
   const firmPct = Math.round((opt.firm_factor ?? 0) * 100);
   const cost =
-    opt.cost_per_firm_mw_usd != null ? money(opt.cost_per_firm_mw_usd) : "—";
+    opt.cost_per_firm_mw_usd != null ? money(opt.cost_per_firm_mw_usd) : "-";
   const tech = (TECH_LABEL[key] ?? key).toLowerCase();
   return (
     "Pakistan's grid runs short at 11pm, when solar is off. This number is " +
@@ -221,9 +220,6 @@ function helpsHurtsSentence(score: SiteScore, winner: SiteOption): string {
 
 export function SitingView() {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const locale = useLocale();
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const narrow = useIsNarrow();
@@ -321,8 +317,8 @@ export function SitingView() {
       "top-right"
     );
     map.on("load", async () => {
-      // basemap place labels follow the reader's language
-      applyLabelLanguage(map, localeRef.current);
+      // basemap place labels stay in English at every zoom
+      applyLabelLanguage(map);
       try {
         const [provinces, mask, kashmir] = await Promise.all([
           fetch("/data/provinces.geojson").then((r) => r.json()),
@@ -388,7 +384,7 @@ export function SitingView() {
     : [];
   const excludedVerdict = score?.verdict === "excluded";
   const winner = score && !excludedVerdict ? score.options[score.verdict] : null;
-  /* A weighted-product composite under ~0.15 means every term is weak — the
+  /* A weighted-product composite under ~0.15 means every term is weak - the
      "winner" is just the least-bad option, and the header should say so
      instead of announcing a recommendation. */
   const winnerGrade = winner ? gradeOf(winner.percentile) : "Weak";
@@ -396,7 +392,7 @@ export function SitingView() {
     !excludedVerdict &&
     ((score?.winning_score != null && score.winning_score < 0.15) ||
       winnerGrade === "Weak");
-  // constraints shared by ALL options say nothing option-specific — they move
+  // constraints shared by ALL options say nothing option-specific - they move
   // to the header sentence (protected area) or are dropped from the rows
   const sharedConstraints = score
     ? Object.values(score.options)
@@ -488,7 +484,7 @@ export function SitingView() {
                       }`}
                 </div>
                 <div className="text-[11px] text-muted">
-                  {score.cell.district ?? "—"} ({score.cell.province}) ·{" "}
+                  {score.cell.district ?? "-"} ({score.cell.province}) ·{" "}
                   {score.cell.lat.toFixed(2)}°N {score.cell.lon.toFixed(2)}°E
                 </div>
               </div>
@@ -647,7 +643,7 @@ export function SitingView() {
                     <span className="num text-muted">
                       composite{" "}
                       {opt.excluded || opt.composite_score == null
-                        ? "—"
+                        ? "-"
                         : opt.composite_score.toFixed(3)}
                     </span>
                   </div>
@@ -665,7 +661,7 @@ export function SitingView() {
                       <span className="text-muted">Resource</span>
                       <span className="num text-fg">
                         {opt.resource_score == null
-                          ? "—"
+                          ? "-"
                           : opt.resource_score.toFixed(2)}
                         <span className="ml-1 text-[9px] uppercase tracking-wide text-faint">
                           derived
@@ -675,7 +671,7 @@ export function SitingView() {
                     <div className="flex items-baseline justify-between">
                       <span className="text-muted">Grid access</span>
                       <span className="num text-fg">
-                        {opt.grid_score == null ? "—" : opt.grid_score.toFixed(2)}
+                        {opt.grid_score == null ? "-" : opt.grid_score.toFixed(2)}
                         <span className="ml-1 text-[9px] uppercase tracking-wide text-faint">
                           derived
                         </span>

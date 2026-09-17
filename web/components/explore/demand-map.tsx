@@ -2,7 +2,6 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import { applyLabelLanguage } from "./basemap-labels";
-import { useLocale } from "@/lib/i18n/locale-context";
 import maplibregl from "maplibre-gl";
 
 import { DISPUTED_FILL, addDisputedDepiction } from "./disputed-layer";
@@ -10,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { useIsNarrow } from "./use-narrow";
 
-/* Demand view — district choropleth of MTLF station peak MW across the
+/* Demand view - district choropleth of MTLF station peak MW across the
    full forecast horizon (FY2024-25 .. FY2034-35). Year slider drives the
    fill through smooth paint transitions; the colour scale is FIXED
    (quantile classes anchored to FY2034-35) so growth reads as darkening,
@@ -28,14 +27,14 @@ const PK_BOUNDS: [[number, number], [number, number]] = [
 
 /* Single-hue ember ramp, 8 steps (class 0 = lightest, never white). */
 const RAMP = [
-  "#FAF0E1", // 0 — no recorded demand
+  "#FAF0E1", // 0 - no recorded demand
   "#F8E4C5",
   "#F5D3A3",
   "#F1BD7C",
   "#EBA056",
   "#E27E36",
   "#D25920",
-  "#B23A2E", // 7 — top concentrations (Lahore, Karachi, ...)
+  "#B23A2E", // 7 - top concentrations (Lahore, Karachi, ...)
 ];
 
 interface DistrictSeries {
@@ -144,9 +143,6 @@ function fillExpr(demand: DistrictDemand, yearIdx: number): any[] {
 
 export function DemandMap() {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const locale = useLocale();
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
   const mapRef = useRef<maplibregl.Map | null>(null);
   const yearRef = useRef(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
@@ -200,8 +196,8 @@ export function DemandMap() {
     );
 
     map.on("load", async () => {
-      // basemap place labels follow the reader's language
-      applyLabelLanguage(map, localeRef.current);
+      // basemap place labels stay in English at every zoom
+      applyLabelLanguage(map);
       try {
         const [districts, dem, provinces, mask, corridors, bal, sw, kashmir] =
           await Promise.all([
@@ -252,7 +248,7 @@ export function DemandMap() {
           "fill-color-transition" as any,
           { duration: 450, delay: 0 }
         );
-        // soft dim outside the country — surround stays readable context
+        // soft dim outside the country - surround stays readable context
         map.addLayer({
           id: "pk-mask",
           type: "fill",
@@ -265,7 +261,7 @@ export function DemandMap() {
           fillColor: RAMP[0],
           fillOpacity: 0.72,
         });
-        // soft district seams — light, slightly blurred, so the surface
+        // soft district seams - light, slightly blurred, so the surface
         // reads as a flowing field instead of hard admin blocks
         map.addLayer({
           id: "district-bounds",
@@ -288,7 +284,7 @@ export function DemandMap() {
             "line-width": 1.1,
           },
         });
-        // light backbone corridor overlay — the only other signal
+        // light backbone corridor overlay - the only other signal
         map.addLayer({
           id: "corridor-light",
           type: "line",
@@ -883,7 +879,7 @@ export function DemandMap() {
         </div>
       )}
 
-      {/* legend — shortfall variant. Corner of the map on desktop; behind the
+      {/* legend - shortfall variant. Corner of the map on desktop; behind the
           "Legend" chip on a phone, where the corner is taken by the slider. */}
       {mode === "shortfall" && (!narrow || sheet === "legend") && (
         <div

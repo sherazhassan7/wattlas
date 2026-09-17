@@ -10,7 +10,7 @@ export interface HistoryEntry {
   response: ScenarioResponse;
 }
 
-/* Compact per-run summary lines — computed from the stored response so the
+/* Compact per-run summary lines - computed from the stored response so the
    card stands on its own after the live result is cleared. */
 function systemLine(r: ScenarioResponse) {
   const d = r.system_delta_mw;

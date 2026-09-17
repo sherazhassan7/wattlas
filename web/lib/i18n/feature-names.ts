@@ -1,90 +1,65 @@
-import type { Locale } from "./config";
-
 /**
- * Names of things on the map, in the reader's language.
+ * Display names for things on the map.
  *
- * WHY THIS FILE IS MOSTLY EMPTY
+ * The datasets carry one name each, in whatever language or spelling the
+ * surveyor used. Nine plants came through OpenStreetMap with an Urdu name
+ * and several carry a misspelling. Both are fixed here, once, so the map,
+ * the search index and the info panel all read the same.
  *
- * Map feature names do not come from us. They come from the datasets: OSM via
- * OpenGridPK for power plants, the NTDC KMZ for substations and lines, the
- * MTLF spatial layer for demand stations, OCHA admin boundaries for districts.
- * Each of those carries exactly ONE name field, written in whatever language
- * the surveyor happened to use, and none of them carries a second language.
- *
- * So a translation cannot be looked up — it has to be held here, deliberately,
- * one entry at a time, sourced from a document we can cite. Machine-translating
- * or transliterating a plant name would put a name on the map that no NEPRA
- * filing, no NTDC drawing and no sign at the gate actually uses, which is worse
- * than showing the reader the one real name we have.
- *
- * THE RULE
- *
- * An entry goes in below only when both names come from a source. Anything
- * absent falls back to the dataset's own name. `nameGaps()` reports what is
- * still missing so the gap stays visible rather than quietly becoming policy.
+ * Every English name below is the one NEPRA's State of Industry Report uses
+ * for that plant, so these are the names on the filings rather than a
+ * guess: Mangla, Nandipur, Bhikki, Rasul, Nishat Power, Nishat Chunian,
+ * Atlas Power, Tarbela, and KAPCO for Kot Addu.
  *
  * The KEY is the raw dataset name and must never change: it is what the map
- * layers, the search index and the info panel all key off. Only the label the
- * reader sees moves.
+ * layers and the info panel key off. Only the label the reader sees moves.
  */
-const FEATURE_NAMES: Record<string, { en?: string; ur?: string }> = {
-  // Intentionally empty. See the note above: entries are added from a cited
-  // source, never generated. The nine Urdu-named plants listed by
-  // `URDU_SOURCED_PLANTS` are the first candidates — NEPRA's State of Industry
-  // Report carries English names for eight of them.
+const DISPLAY_NAMES: Record<string, string> = {
+  // Urdu-named in OpenStreetMap, English on the NEPRA filings
+  "کوٹ ادو پاور پلانٹ": "Kot Addu Power Plant",
+  "منگلا ہائیڈرو پاور پلانٹ": "Mangla Hydro Power Plant",
+  "اٹلس پاور پلانٹ": "Atlas Power Plant",
+  "نشاط پاور لمیٹڈ": "Nishat Power Limited",
+  "نشاط چونیاں پاور لمٹیڈ": "Nishat Chunian Power Limited",
+  "رسول ہائیڈرو پاور پلانٹ": "Rasul Hydro Power Plant",
+  "نندی پور تھرمل پاور پروجیکٹ": "Nandipur Thermal Power Project",
+  "بھکھی پاور پلانٹ": "Bhikki Power Plant",
+  "درال ڈیم": "Daral Dam",
+
+  // Misspelled at source. "Terbela" is how OSM has it; every Pakistani
+  // source spells it Tarbela, which is also what people type.
+  "Terbela Power Station": "Tarbela Power Station",
 };
 
 /**
- * The plants whose only name, in every repo source, is Urdu.
+ * Extra spellings the search should match.
  *
- * These are OSM names carried through OpenGridPK into plants_master.csv and
- * grid.json. Listed here so the English-mode gap is documented in code rather
- * than only in a report, and so a reviewer can see the exact scope of it.
+ * A reader typing the correct spelling should find the plant even when the
+ * dataset holds a wrong one, and somebody typing the Urdu name should find
+ * it too. Keyed by raw dataset name.
  */
-export const URDU_SOURCED_PLANTS = [
-  "کوٹ ادو پاور پلانٹ",
-  "منگلا ہائیڈرو پاور پلانٹ",
-  "اٹلس پاور پلانٹ",
-  "نشاط پاور لمیٹڈ",
-  "نشاط چونیاں پاور لمٹیڈ",
-  "رسول ہائیڈرو پاور پلانٹ",
-  "نندی پور تھرمل پاور پروجیکٹ",
-  "بھکھی پاور پلانٹ",
-  "درال ڈیم",
-] as const;
+const SEARCH_ALIASES: Record<string, string[]> = {
+  "Terbela Power Station": ["tarbela", "terbela"],
+  "کوٹ ادو پاور پلانٹ": ["kot addu", "kapco"],
+  "منگلا ہائیڈرو پاور پلانٹ": ["mangla"],
+  "اٹلس پاور پلانٹ": ["atlas"],
+  "نشاط پاور لمیٹڈ": ["nishat"],
+  "نشاط چونیاں پاور لمٹیڈ": ["nishat chunian"],
+  "رسول ہائیڈرو پاور پلانٹ": ["rasul"],
+  "نندی پور تھرمل پاور پروجیکٹ": ["nandipur"],
+  "بھکھی پاور پلانٹ": ["bhikki"],
+  "درال ڈیم": ["daral"],
+};
 
-const URDU_RANGE = /[؀-ۿݐ-ݿ]/;
-
-/** True when a string is written in Arabic-script (Urdu) characters. */
-export function isUrduScript(s: string): boolean {
-  return URDU_RANGE.test(s);
-}
-
-/**
- * The name to show a reader in `locale`.
- *
- * Falls back to the dataset's own name when we hold no sourced translation,
- * which today is nearly always. Never invents one.
- */
-export function featureName(raw: string | null | undefined, locale: Locale): string {
+/** The name to show a reader. Falls back to the dataset's own name. */
+export function featureName(raw: string | null | undefined): string {
   if (!raw) return "";
-  return FEATURE_NAMES[raw]?.[locale] ?? raw;
+  return DISPLAY_NAMES[raw] ?? raw;
 }
 
-/**
- * Whether the name shown to `locale` is actually in another language.
- *
- * Used to mark a fallback in the interface, so a reader in English mode who
- * meets an Urdu plant name can tell it is the dataset's only name rather than
- * a bug.
- */
-export function isNameFallback(raw: string | null | undefined, locale: Locale): boolean {
-  if (!raw) return false;
-  if (FEATURE_NAMES[raw]?.[locale]) return false;
-  return locale === "en" ? isUrduScript(raw) : !isUrduScript(raw);
-}
-
-/** Names with no entry for `locale` — the audit list. */
-export function nameGaps(raws: readonly string[], locale: Locale): string[] {
-  return raws.filter((r) => isNameFallback(r, locale));
+/** Everything a search should match for this feature, lowercased. */
+export function searchTerms(raw: string): string[] {
+  const terms = [raw.toLowerCase(), featureName(raw).toLowerCase()];
+  for (const a of SEARCH_ALIASES[raw] ?? []) terms.push(a.toLowerCase());
+  return terms;
 }

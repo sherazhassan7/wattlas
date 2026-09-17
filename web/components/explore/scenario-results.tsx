@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { featureName } from "@/lib/i18n/feature-names";
 import { X, AlertTriangle, ChevronRight } from "lucide-react";
 import type { BatteryBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
 
 // ── Number formatting ─────────────────────────────────────────────────────────
 
 function fmt(n: number | null | undefined, opts?: { sign?: boolean; decimals?: number }): string {
-  if (n == null) return "—";
+  if (n == null) return "-";
   const d = opts?.decimals ?? 0;
   const abs = Math.abs(n).toLocaleString("en-US", {
     minimumFractionDigits: d,
@@ -19,7 +20,7 @@ function fmt(n: number | null | undefined, opts?: { sign?: boolean; decimals?: n
 
 /* ── Colour rule for this whole panel ────────────────────────────────────
    Red/amber marks a shortfall that still exists. Green marks an improvement
-   and nothing else — never a remaining amount. A surplus is not an
+   and nothing else - never a remaining amount. A surplus is not an
    improvement, so it reads neutral rather than green; otherwise a province
    that is merely fine looks like a province that just got better. */
 
@@ -115,7 +116,7 @@ function ProvinceTable({
                   {fmt(dLocal, { sign: true })}
                 </td>
                 <td className={TD + " text-right text-muted"}>
-                  {isSystem ? "—" : fmt(a.transfer_mw, { sign: true })}
+                  {isSystem ? "-" : fmt(a.transfer_mw, { sign: true })}
                 </td>
                 <td className={TD + " text-right " + balClass(b?.delivered_balance_mw)}>
                   {fmt(b?.delivered_balance_mw, { sign: true })}
@@ -165,7 +166,8 @@ function SimpleProvinceTable({
             <th className={TH}>Province</th>
             <th className={TH + " text-right"}>Power available</th>
             <th className={TH + " text-right"}>Demand</th>
-            <th className={TH + " text-right"}>Balance</th>
+            <th className={TH + " text-right"}>Spare or short</th>
+            <th className={TH + " text-right"}>After sharing</th>
             <th className={TH + " text-right"}>Change</th>
             <th className={TH}>Status</th>
           </tr>
@@ -186,6 +188,15 @@ function SimpleProvinceTable({
                 </td>
                 <td className={TD + " text-right text-muted"}>{fmt(a.avail_mw)}</td>
                 <td className={TD + " text-right text-muted"}>{fmt(a.demand_mw)}</td>
+                {/* what the province makes minus what it uses: available
+                    less demand, which is what the two columns to the left
+                    actually say */}
+                <td className={TD + " text-right " + balClass(a.balance_mw)}>
+                  {fmt(a.balance_mw, { sign: true })}
+                </td>
+                {/* after the transfer pool. A province with spare power
+                    lands on 0 here because its surplus has been sent to the
+                    provinces that are short. */}
                 <td className={TD + " text-right " + balClass(a.delivered_balance_mw)}>
                   {fmt(a.delivered_balance_mw, { sign: true })}
                 </td>
@@ -215,7 +226,7 @@ function SimpleProvinceTable({
 /* ── The action, in a sentence ────────────────────────────────────────────
    The engine's action_desc is a machine string ("ADD_PLANT: ... | fuel=wind
    | nameplate=500 MW | lat=25.02, lon=68.065 → province=Sindh"). It is the
-   authoritative record of what ran, so it is kept — but in the Assumptions
+   authoritative record of what ran, so it is kept - but in the Assumptions
    expander, where somebody who wants coordinates can find them. The panel
    itself opens with what a reader would say out loud. */
 
@@ -266,7 +277,7 @@ export function describeAction(desc: string): {
     if (mw) rows.push(["Nameplate removed", `${mw} MW`]);
     if (prov) rows.push(["Province", prov]);
     return {
-      sentence: `You closed ${ref ?? "a power plant"}${mw ? ` — ${mw} MW` : ""}${prov ? `, in ${prov}` : ""}.`,
+      sentence: `You closed ${ref ? featureName(ref) : "a power plant"}${mw ? `, ${mw} MW` : ""}${prov ? `, in ${prov}` : ""}.`,
       rows,
     };
   }
@@ -391,7 +402,7 @@ export function ScenarioResults({
           <DiscoBreakdown res={result} />
           <DistrictImpact res={result} />
 
-          {/* Battery evening-window analysis — ADD_BATTERY only */}
+          {/* Battery evening-window analysis - ADD_BATTERY only */}
           {(result.batteries?.length
             ? result.batteries
             : result.battery
@@ -401,7 +412,7 @@ export function ScenarioResults({
             <BatteryPanel key={i} b={b} />
           ))}
 
-          {/* Temperature label — verbatim, only if present */}
+          {/* Temperature label - verbatim, only if present */}
           {result.temp_label && (
             <div className="rounded-md border border-warn/25 bg-warn/5 px-4 py-3">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-warn">
@@ -413,13 +424,19 @@ export function ScenarioResults({
             </div>
           )}
 
-          {/* Province table — plain by default, full breakdown on demand */}
+          {/* Province table - plain by default, full breakdown on demand */}
           <div>
             <p className="mb-2 text-xs font-semibold text-fg">Province by province</p>
             <SimpleProvinceTable
               before={result.provinces_before}
               after={result.provinces_after}
             />
+            <p className="mt-1.5 text-[11px] leading-snug text-faint">
+              Spare or short is what a province makes minus what it uses.
+              After sharing is what is left once surplus provinces have sent
+              power to the ones that are short, so a province with spare
+              power reads 0 there: all of it went somewhere it was needed.
+            </p>
             <details className="group/full mt-2">
               <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-amber hover:underline">
                 <ChevronRight className="h-3 w-3 transition-transform group-open/full:rotate-90" />
@@ -434,7 +451,7 @@ export function ScenarioResults({
             </details>
           </div>
 
-          {/* Assumptions — the exact inputs, for anyone who wants them */}
+          {/* Assumptions - the exact inputs, for anyone who wants them */}
           <details className="group/how">
             <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-muted transition-colors hover:text-fg">
               <ChevronRight className="h-3 w-3 transition-transform group-open/how:rotate-90" />
@@ -483,7 +500,7 @@ function BatteryPanel({ b }: { b: BatteryBlock }) {
           scenario models one in operation.
         </p>
       </div>
-      {/* solar contrast — the thesis in one row */}
+      {/* solar contrast - the thesis in one row */}
       <div className="rounded-md border border-amber/30 bg-amber/5 px-4 py-3">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-amber">
           Same MW, same hour: battery vs solar
@@ -674,9 +691,8 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
   const cap = capMatch ? Number(capMatch[1].replace(/,/g, "")) : null;
   const batteryWouldCut = cap != null ? Math.min(cap, uB) : null;
 
-  /* One sentence a non-engineer reads once. The hour is named rather than
-     left as "the peak scenario": the whole point of the number is that it is
-     the hour the country actually runs short. */
+  /* The hour is named rather than left as "the peak scenario": the whole
+     point of the number is that it is the hour the country runs short. */
   const when = res.scenario === "peak" ? "the 11pm peak" : res.scenario_label;
   const cut = Math.abs(delta);
   const sentence =
@@ -686,11 +702,35 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
       ? `At ${when}, this leaves the shortfall unchanged at ${fmt(uB)} MW.`
       : delta < 0
       ? `At ${when}, this cuts the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW. ${fmt(cut)} MW less load-shedding, about ${Math.abs(pct).toFixed(0)}% of the gap.`
-      : `At ${when}, this raises the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW — ${fmt(cut)} MW more load-shedding, about ${Math.abs(pct).toFixed(0)}% worse.`;
+      : `At ${when}, this raises the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW. ${fmt(cut)} MW more load-shedding, about ${Math.abs(pct).toFixed(0)}% worse.`;
 
   return (
     <div className="rounded-md border border-line bg-panel p-4">
-      <p className="text-sm font-semibold leading-relaxed text-fg">{sentence}</p>
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+        Shortfall at {when}
+      </p>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-display text-2xl font-extrabold tabular-nums text-fg">
+          <span className="text-muted">{fmt(uB)}</span>
+          <span className="px-1.5 text-base font-normal text-faint"> to </span>
+          <span className={uA > 0.5 ? "text-danger" : "text-fg"}>{fmt(uA)}</span>
+        </span>
+        <span className="text-sm font-semibold text-muted">MW</span>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+            delta < -0.5
+              ? "bg-ok/10 text-ok"
+              : delta > 0.5
+              ? "bg-danger/10 text-danger"
+              : "bg-elevated text-faint"
+          }`}
+        >
+          {Math.abs(delta) < 0.5
+            ? "no change"
+            : `${delta < 0 ? "\u2212" : "+"}${fmt(cut)} MW (${Math.abs(pct).toFixed(0)}%)`}
+        </span>
+      </div>
+      <p className="mt-2 text-sm leading-relaxed text-fg">{sentence}</p>
 
       {/* One bar, not two: the full height is the shortfall before the change,
           the red part is what is still unserved after it, the green part is

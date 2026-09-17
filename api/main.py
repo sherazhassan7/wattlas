@@ -1,5 +1,5 @@
 """
-Wattlas FastAPI backend — thin wrapper over src/regional_balance.py.
+Wattlas FastAPI backend - thin wrapper over src/regional_balance.py.
 
 All energy-balance logic lives in the engine. This module only:
   - loads engine state once at startup
@@ -99,7 +99,7 @@ app = FastAPI(
     title="Wattlas engine API",
     description=(
         "Energy-balance engine for Pakistan's electricity grid. "
-        "NOT a power-flow model — no line impedances, no AC load flow. "
+        "NOT a power-flow model - no line impedances, no AC load flow. "
         "All estimates carry source labels."
     ),
     version="1.0.0",
@@ -140,7 +140,7 @@ app.state.limiter = limiter
 
 
 def _rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
-    # JSON the frontend can display — not slowapi's default HTML/text page.
+    # JSON the frontend can display - not slowapi's default HTML/text page.
     return JSONResponse(
         status_code=429,
         content={
@@ -328,13 +328,13 @@ def baseline(
 
 
 @app.post("/scenario")
-@limiter.limit("30/minute")  # runs the engine — most expensive endpoint
+@limiter.limit("30/minute")  # runs the engine - most expensive endpoint
 def scenario(request: Request, req: ScenarioRequest):
     """
     Apply one action to the engine and return before/after province tables.
 
     action.type  ADD_PLANT | RETIRE_PLANT | ADD_DEMAND
-    temperature_c  optional — shifts the baseline demand before the action runs.
+    temperature_c  optional - shifts the baseline demand before the action runs.
     """
     _validate_scenario(req.scenario)
 
@@ -357,7 +357,7 @@ def scenario(request: Request, req: ScenarioRequest):
         raise HTTPException(status_code=422, detail=str(exc))
 
     # ADD_BATTERY extras: evening-window curve + energy-limited dispatch +
-    # charge check (src/battery_scenario.py) and the solar contrast — the
+    # charge check (src/battery_scenario.py) and the solar contrast - the
     # same MW of solar run through the engine at the same hour. Derived.
     batteries = []
     for act in action_dicts:

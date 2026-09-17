@@ -28,14 +28,14 @@ export const SCENARIO_LABELS: Record<Scenario, string> = {
 
 /** Reference temperature for each scenario (°C). night_peak excluded.
     peak = 33°C: demand-weighted REWDP temp at the analogous 22-Jul-2024 23:00
-    peak hour (derived — the Jun-2025 anchor lies outside the REWDP window). */
+    peak hour (derived - the Jun-2025 anchor lies outside the REWDP window). */
 export const SCENARIO_REF_TEMP: Partial<Record<Scenario, number>> = {
   peak:    33,
   average: 25,
 };
 
 /** Slider min/max for each scenario that supports a temp override.
-    peak capped at 38°C — evening peaks observed at 30–34°C; above ~34 is
+    peak capped at 38°C - evening peaks observed at 30–34°C; above ~34 is
     extrapolation within the regression's 26–40°C fit band. */
 export const TEMP_RANGES: Partial<Record<Scenario, [number, number]>> = {
   peak:    [26, 38],
@@ -80,7 +80,7 @@ export interface ProvinceRow {
   delivered_balance_mw: number;
 }
 
-/** Corridor stress row — required transfer (zonal balance model) vs measured
+/** Corridor stress row - required transfer (zonal balance model) vs measured
     cut-set capacity (PSS/E). Zonal estimate, NOT solved line flow; the API's
     corridor_model string carries the full label. */
 export interface CorridorRow {
@@ -93,7 +93,7 @@ export interface CorridorRow {
   utilization:  number;
 }
 
-/** Zone balance for the map's province shading — the engine's province rows
+/** Zone balance for the map's province shading - the engine's province rows
     aggregated to the 5 corridor-model zones (ICT folded into Punjab).
     delivered_balance_mw = balance after the proportional transfer pool. */
 export interface ZoneBalance {
