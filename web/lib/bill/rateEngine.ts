@@ -340,6 +340,8 @@ export interface TouSplitResult {
   readonly maxShiftValuePkr: number;
   readonly provenance: Provenance;
   readonly caveats: readonly string[];
+  /** The same caveats in Urdu, entry for entry. */
+  readonly caveatsUr: readonly string[];
 }
 
 /**
@@ -394,6 +396,13 @@ export function touSplit(input: ComputeInput): TouSplitResult {
       'Peak is a four-hour evening window that moves with the season, and it is published: ' +
         'ask for your own window and it can be given to you along with where it comes from. ' +
         'The tariff line on your bill is the final word for your connection.',
+    ],
+    caveatsUr: [
+      'مہنگے اوقات سے نکالا گیا ہر یونٹ آپ کو دونوں ریٹ کا فرق بچاتا ہے۔ آپ کے لیے یہ اصل بچت ہے، ' +
+        'عام میٹر والے گھر کے برعکس۔',
+      'مہنگے اوقات شام کی چار گھنٹے کی ایک کھڑکی ہوتی ہے جو موسم کے ساتھ سرکتی ہے، اور یہ شائع ہوتی ہے: ' +
+        'اپنی کھڑکی پوچھ لیں، وہ آپ کو اس کے ماخذ سمیت بتا دی جائے گی۔ آپ کے کنکشن کے لیے آخری بات آپ ' +
+        'کے بل پر لکھی ٹیرف کی سطر ہے۔',
     ],
   };
 }

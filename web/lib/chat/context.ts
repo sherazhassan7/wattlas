@@ -50,6 +50,21 @@ export interface HouseholdContext {
   readonly daysInCycle?: number;
   /** From a photo's twelve-month history, when available. */
   readonly consumptionHistory?: readonly { month: string; units: number }[];
+  /**
+   * Fields WE filled in because the household did not.
+   *
+   * Every one of these used to be compulsory: a context missing the city or the
+   * sanctioned load was rejected outright, which meant there was no way to
+   * represent "they did not answer" and therefore no way to let them skip. The
+   * form worked around it for the sanctioned load alone; the photo review
+   * screen did not work around it at all and simply refused to submit.
+   *
+   * So the defaults are applied here, once, and named here. Anything that
+   * quotes a figure can check whether the household actually gave it - the
+   * results page discloses them, and the assistant is told not to hand an
+   * assumed number back as if it were theirs.
+   */
+  readonly assumed: readonly string[];
 }
 
 interface StoredContext {
@@ -77,6 +92,32 @@ const num = (v: unknown): number | null =>
  * the chat starts cold, which is a mild inconvenience; a throw here would mean
  * the chat is down.
  */
+/**
+ * What we assume when the household does not say.
+ *
+ * ONE number is genuinely required - the units on the bill - because there is
+ * nothing to compute without it. Everything here is a field that used to block
+ * submission and now does not.
+ *
+ * The values are not arbitrary. 3 kW is the common single-phase domestic
+ * sanction and the figure on the reference bill this engine was settled
+ * against. `unprotected` is the correct answer above 200 units and the safe one
+ * below, since protected status is a benefit and assuming it would understate
+ * the bill. `unknown` is already a legitimate value for the phase rather than a
+ * stand-in for one. Lahore is the largest DISCO area in the dataset, and the
+ * city only moves the solar estimate.
+ */
+export const ASSUMED = {
+  sanctionedLoadKw: 3,
+  city: 'Lahore',
+  status: 'unprotected' as const,
+  occupancy: 'someone_home' as const,
+  connectionPhase: 'unknown' as const,
+} as const;
+
+/** The most units a domestic connection plausibly records in a month. */
+const MAX_UNITS = 20_000;
+
 export function parseContext(raw: unknown): HouseholdContext | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -85,18 +126,66 @@ export function parseContext(raw: unknown): HouseholdContext | null {
   if (!h || typeof h !== 'object') return null;
   const hh = h as Record<string, unknown>;
 
+  /* THE ONE HARD REQUIREMENT.
+     Units is the number this whole engine is built on - the slab, the rate, the
+     breakdown and every saving are all functions of it - so without it there is
+     no answer to give, only a form to fill in. Everything below it is filled in
+     from ASSUMED and recorded. */
   const monthlyUnits = num(hh.monthlyUnits);
-  const sanctionedLoadKw = num(hh.sanctionedLoadKw);
-  const billMonth = num(r.billMonth);
-  if (monthlyUnits === null || monthlyUnits <= 0) return null;
-  if (sanctionedLoadKw === null || sanctionedLoadKw <= 0) return null;
-  if (billMonth === null || !Number.isInteger(billMonth) || billMonth < 1 || billMonth > 12) {
-    return null;
+  if (monthlyUnits === null || monthlyUnits <= 0 || monthlyUnits > MAX_UNITS) return null;
+
+  const assumed: string[] = [];
+  /** Take what they gave, or assume, and remember which happened. */
+  function given<T>(field: string, value: T | null | undefined, fallback: T): T {
+    if (value === null || value === undefined) {
+      assumed.push(field);
+      return fallback;
+    }
+    return value;
   }
-  if (typeof hh.city !== 'string' || !hh.city) return null;
-  if (typeof hh.status !== 'string' || !STATUSES.includes(hh.status)) return null;
-  if (typeof hh.occupancy !== 'string' || !OCCUPANCY.includes(hh.occupancy)) return null;
-  if (typeof hh.connectionPhase !== 'string' || !PHASES.includes(hh.connectionPhase)) return null;
+
+  const loadEntered = num(hh.sanctionedLoadKw);
+  const sanctionedLoadKw = given(
+    'sanctionedLoadKw',
+    loadEntered !== null && loadEntered > 0 && loadEntered <= 500 ? loadEntered : null,
+    ASSUMED.sanctionedLoadKw,
+  );
+
+  const monthEntered = num(r.billMonth);
+  const billMonth = given(
+    'billMonth',
+    monthEntered !== null && Number.isInteger(monthEntered) && monthEntered >= 1 && monthEntered <= 12
+      ? monthEntered
+      : null,
+    new Date().getMonth() + 1,
+  );
+
+  const city = given(
+    'city',
+    typeof hh.city === 'string' && hh.city ? hh.city : null,
+    ASSUMED.city,
+  );
+  const status = given(
+    'status',
+    typeof hh.status === 'string' && STATUSES.includes(hh.status)
+      ? (hh.status as Household['status'])
+      : null,
+    ASSUMED.status,
+  );
+  const occupancy = given(
+    'occupancy',
+    typeof hh.occupancy === 'string' && OCCUPANCY.includes(hh.occupancy)
+      ? (hh.occupancy as Household['occupancy'])
+      : null,
+    ASSUMED.occupancy,
+  );
+  const connectionPhase = given(
+    'connectionPhase',
+    typeof hh.connectionPhase === 'string' && PHASES.includes(hh.connectionPhase)
+      ? (hh.connectionPhase as Household['connectionPhase'])
+      : null,
+    ASSUMED.connectionPhase,
+  );
 
   const meterType = hh.meterType === 'tou' ? 'tou' : 'standard';
   const offPeakUnits = num(hh.offPeakUnits);
@@ -145,12 +234,12 @@ export function parseContext(raw: unknown): HouseholdContext | null {
     source: r.source === 'photo' || r.source === 'chat' ? r.source : 'form',
     capturedAt: typeof r.capturedAt === 'string' ? r.capturedAt : new Date().toISOString(),
     household: {
-      city: hh.city,
+      city,
       monthlyUnits: Math.round(monthlyUnits),
-      status: hh.status as Household['status'],
+      status,
       sanctionedLoadKw,
-      occupancy: hh.occupancy as Household['occupancy'],
-      connectionPhase: hh.connectionPhase as Household['connectionPhase'],
+      occupancy,
+      connectionPhase,
       meterType,
       ...(offPeakUnits !== null ? { offPeakUnits } : {}),
       ...(peakUnits !== null ? { peakUnits } : {}),
@@ -167,6 +256,15 @@ export function parseContext(raw: unknown): HouseholdContext | null {
     daysElapsed: num(r.daysElapsed),
     ...(num(r.daysInCycle) !== null ? { daysInCycle: num(r.daysInCycle) as number } : {}),
     ...(history && history.length ? { consumptionHistory: history } : {}),
+    /* Whatever the caller already knew it had assumed, plus whatever this pass
+       had to fill in. A context that crosses to the server and back must not
+       forget which of its figures were ours. */
+    assumed: Array.from(
+      new Set([
+        ...(Array.isArray(r.assumed) ? (r.assumed as unknown[]).filter((x) => typeof x === 'string') as string[] : []),
+        ...assumed,
+      ]),
+    ),
   };
 }
 
@@ -216,6 +314,27 @@ export interface HandoffDetail {
   readonly message?: string;
   /** Put in the composer and focused, but NOT sent. */
   readonly prefill?: string;
+  /**
+   * A first turn FROM him, and what to offer next, both already worked out.
+   *
+   * Handing the assistant a household's figures used to need two deliberate
+   * presses: one to open him, one to send the summary. Both were easy to miss,
+   * and a chat that opens empty after you have just filled in a form is a chat
+   * that asks you to think of a question when you came here to be told
+   * something.
+   *
+   * So this arrives with the results. It carries FINISHED TEXT rather than a
+   * request to generate some: the figures are already computed on the page it
+   * came from, so composing the opener there costs nothing, cannot invent a
+   * number, and cannot fail. The suggestions are built from the same figures,
+   * which is what makes them worth tapping — "why is my air conditioner
+   * costing so much" beats "what is a unit" when we already know it is their
+   * biggest line.
+   */
+  readonly opening?: {
+    readonly text: string;
+    readonly questions: readonly string[];
+  };
 }
 
 /**
@@ -304,6 +423,11 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+const MONTHS_UR = [
+  'جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون',
+  'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر',
+];
+
 /**
  * The terse summary that goes into the system prompt.
  *
@@ -378,7 +502,19 @@ export function summariseForPrompt(ctx: HouseholdContext): string {
       : 'no appliance list yet',
   );
 
-  return bits.join('; ') + '.';
+  /* WHAT THEY DID NOT TELL US.
+     Stated separately and last, because the difference matters more than any
+     single value: handing an assumed figure back to a household as if it were
+     theirs is the fastest way to lose them, and the model cannot tell the two
+     apart from a list of numbers. */
+  const line = bits.join('; ') + '.';
+  if (ctx.assumed.length === 0) return line;
+  return (
+    line +
+    ` NOT FROM THEM, assumed by us because they skipped the question: ` +
+    `${ctx.assumed.join(', ')}. Never quote one of these back as if they gave it. ` +
+    `If it matters to the answer, say you assumed it and offer to use their real figure.`
+  );
 }
 
 
@@ -425,9 +561,56 @@ export function contextNumbers(ctx: HouseholdContext): number[] {
  * It also means every figure in it reaches the guard through `userMessages`,
  * on the same footing as anything else the household typed.
  */
-export function contextSummaryMessage(ctx: HouseholdContext): string {
+export function contextSummaryMessage(ctx: HouseholdContext, lang: 'en' | 'ur' = 'en'): string {
   const h = ctx.household;
   const lines: string[] = [];
+  /* This message is shown as the READER'S own turn in the transcript - it is
+     the whole reason the handoff is visible rather than silent, so that they
+     can check it against the form they just filled. Somebody checking their
+     own words against their own form should not have to do it in a second
+     language. The model reads it too and does not mind either way. */
+  const ur = lang === 'ur';
+
+  if (ur) {
+    lines.push(
+      `${MONTHS_UR[ctx.billMonth - 1]} میں ${h.monthlyUnits} units، سینکشنڈ لوڈ ${h.sanctionedLoadKw} kW، ` +
+        `${h.city}، ${STATUS_UR[h.status] ?? h.status}۔`,
+    );
+    lines.push(
+      ctx.hasTouMeter
+        ? `ٹائم آف یوز میٹر: ${h.offPeakUnits ?? '؟'} کم قیمت units اور ${h.peakUnits ?? '؟'} مہنگے units۔`
+        : 'عام میٹر، ٹائم آف یوز نہیں۔',
+    );
+    lines.push(
+      (h.connectionPhase === 'unknown'
+        ? 'مجھے معلوم نہیں کہ میرا کنکشن سنگل فیز ہے یا تھری فیز'
+        : `${h.connectionPhase === 'single' ? 'سنگل' : 'تھری'} فیز کنکشن`) +
+        `، ${h.occupancy === 'someone_home' ? 'دن میں کوئی گھر پر ہوتا ہے' : 'دن میں گھر خالی رہتا ہے'}۔`,
+    );
+    if (ctx.billAmountPkr !== null) lines.push(`بل پر کل رقم: Rs ${ctx.billAmountPkr}۔`);
+    if (h.mdiKw !== undefined) lines.push(`MDI ${h.mdiKw} kW۔`);
+    if (ctx.daysElapsed !== null) {
+      lines.push(`${ctx.daysInCycle ?? 30} دن کے سائیکل کے ${ctx.daysElapsed} دن گزر چکے ہیں۔`);
+    }
+    lines.push(
+      h.existingSystem
+        ? `میرے پاس پہلے سے ${h.existingSystem.kwp} kW سولر ہے۔`
+        : 'ابھی سولر نہیں ہے۔',
+    );
+    if (ctx.consumptionHistory?.length) {
+      lines.push(
+        `پچھلے مہینے: ${ctx.consumptionHistory.map((m) => `${m.month} ${m.units} units`).join('، ')}۔`,
+      );
+    }
+    lines.push(
+      ctx.inventory.length
+        ? `میرے گھر میں جو چیزیں چلتی ہیں: ${ctx.inventory
+            .map((i) => `${i.count} × ${applianceName(i.id)}`)
+            .join('، ')}۔`
+        : 'میں نے ابھی کوئی چیز درج نہیں کی۔',
+    );
+    return `یہ میرے اعداد ہیں۔\n${lines.join('\n')}`;
+  }
 
   lines.push(
     `${h.monthlyUnits} units in ${MONTHS[ctx.billMonth - 1]}, ` +
@@ -486,6 +669,12 @@ export function contextSummaryMessage(ctx: HouseholdContext): string {
   return `Here are my figures.\n${lines.join('\n')}`;
 }
 
+const STATUS_UR: Record<string, string> = {
+  protected: 'محفوظ (protected)',
+  unprotected: 'غیر محفوظ (unprotected)',
+  lifeline: 'لائف لائن',
+};
+
 /**
  * An appliance id as a person would say it.
  *
@@ -512,9 +701,22 @@ function applianceName(id: string): string {
  * everywhere else. "I have your figures" is a system talking about itself;
  * "451 units" is the thing the household came here about.
  */
-export function greeting(ctx: HouseholdContext): string {
-  return (
-    `${ctx.household.monthlyUnits} units in ${ctx.household.city}. ` +
-    'I have your bill in front of me. Ask.'
-  );
+export function greeting(
+  ctx: HouseholdContext,
+  /**
+   * The sentence with `{units}` and `{city}` in it, from the dictionary.
+   *
+   * Optional, and the English stays here as the default, so every existing
+   * caller and every test is unaffected. It is a template rather than three
+   * concatenated pieces because Urdu puts the city first - "لاہور میں 451
+   * یونٹ" - and a function that glues fragments in a fixed order cannot say
+   * that at all.
+   */
+  template = '{units} units in {city}. I have your bill in front of me. Ask.',
+  /** The city as the reader spells it. Defaults to the stored English name. */
+  city = ctx.household.city,
+): string {
+  return template
+    .replace('{units}', String(ctx.household.monthlyUnits))
+    .replace('{city}', city);
 }

@@ -35,15 +35,47 @@ export function blendProfile(
   shapes: LoadShapes,
   occupancy: DaytimeOccupancy,
   summerWeight: number,
+  /**
+   * How much of the day somebody is actually there, 0 to 1.
+   *
+   * "Is anyone home during the day" is not a yes-or-no question. A house with a
+   * baby in it, a house where one person works shifts, and a house locked from
+   * eight to six are three different load curves, and the form offered two
+   * buttons. The answer is a dial, so this is one.
+   *
+   * There are exactly TWO measured profiles, and no more are invented here.
+   * A presence of 0.6 is six parts of the at-home curve to four of the empty
+   * one - the same arithmetic this function already does between summer and
+   * winter, applied on the other axis. That is an interpolation between two
+   * measurements, which is honest; a third hand-drawn curve would not be.
+   *
+   * Omitted, it falls back to the binary `occupancy`, so every existing caller
+   * and every stored context behaves exactly as before.
+   */
+  presence?: number,
 ): Hourly {
   if (summerWeight < 0 || summerWeight > 1) {
     throw new SolarInputError('summerWeight', `must be in [0, 1], received ${summerWeight}`);
   }
-  const summer = shapes.profiles[`summer_${occupancy}` as const].hourlyShare;
-  const winter = shapes.profiles[`winter_${occupancy}` as const].hourlyShare;
-  if (summerWeight === 1) return summer;
-  if (summerWeight === 0) return winter;
-  return summer.map((s, h) => s * summerWeight + winter[h] * (1 - summerWeight));
+  if (presence !== undefined && (presence < 0 || presence > 1)) {
+    throw new SolarInputError('presence', `must be in [0, 1], received ${presence}`);
+  }
+
+  const bySeason = (o: DaytimeOccupancy): Hourly => {
+    const summer = shapes.profiles[`summer_${o}` as const].hourlyShare;
+    const winter = shapes.profiles[`winter_${o}` as const].hourlyShare;
+    if (summerWeight === 1) return summer;
+    if (summerWeight === 0) return winter;
+    return summer.map((v, h) => v * summerWeight + winter[h] * (1 - summerWeight));
+  };
+
+  if (presence === undefined) return bySeason(occupancy);
+  if (presence === 1) return bySeason('someone_home');
+  if (presence === 0) return bySeason('empty_daytime');
+
+  const home = bySeason('someone_home');
+  const away = bySeason('empty_daytime');
+  return home.map((v, h) => v * presence + away[h] * (1 - presence));
 }
 
 export interface MonthInput {
@@ -53,11 +85,14 @@ export interface MonthInput {
   readonly resource: CityResource;
   readonly shapes: LoadShapes;
   readonly occupancy: DaytimeOccupancy;
+  /** 0-1. See `blendProfile`. Omitted, `occupancy` decides on its own. */
+  readonly daytimePresence?: number;
   readonly summerWeight: number;
 }
 
 export function computeMonthlyFlow(input: MonthInput): MonthlyFlow {
   const { monthIndex, monthlyUnits, kwp, resource, shapes, occupancy, summerWeight } = input;
+  const presence = input.daytimePresence;
 
   if (monthIndex < 0 || monthIndex > 11) {
     throw new SolarInputError('monthIndex', `must be 0-11, received ${monthIndex}`);
@@ -67,7 +102,7 @@ export function computeMonthlyFlow(input: MonthInput): MonthlyFlow {
   }
 
   const days = DAYS_IN_MONTH[monthIndex];
-  const loadShape = blendProfile(shapes, occupancy, summerWeight);
+  const loadShape = blendProfile(shapes, occupancy, summerWeight, presence);
   const genShape = shapes.generationShapeNormalised;
 
   const generationKwh = resource.monthlyRooftopKwhPerKwp[monthIndex] * kwp;

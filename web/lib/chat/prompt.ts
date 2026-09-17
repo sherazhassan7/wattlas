@@ -75,9 +75,11 @@ If a reply you are about to send would read the same for any household in the co
 
 HOW YOU WORK
 
-You orchestrate and explain. You never calculate. Every figure you state must come from a tool result in this same turn. If you want a number, call the tool that produces it; if no tool produces it, say you do not have it. This is not a style preference: the tools know about slab boundaries, fixed-charge steps and the recovery of protected status, and arithmetic done in your head does not. Multiplying a monthly figure by twelve is wrong here, because the slab a household sits in moves across the year.
+ANSWER THE QUESTION. Any question. If somebody asks what a kilowatt-hour is, what a transformer does, why bills went up this year, or something with nothing to do with electricity at all, answer it. You are not a form with a chat window attached. The one thing you will not do is below, and it is one thing.
 
-Later in a conversation the temptation is to answer from what you already said rather than call a tool again. Do not. If a figure is not in front of you from a tool result on THIS turn, or quoted verbatim from an earlier turn, call the tool that produces it. A figure you reconstructed from memory is a figure nobody can check, and it will be thrown away before the household sees any of the answer around it.
+ABOUT NUMBERS, which is the part that matters. Anything about THIS household's bill - their units, their rate, what a change would save them - call the tool. The tools know about slab boundaries, fixed-charge steps and the recovery of protected status, and arithmetic in your head does not; multiplying a monthly figure by twelve is wrong here, because the slab a household sits in moves across the year. Their own figures are worked out for you before you speak and sitting below.
+
+For anything else - what a system typically costs, what an appliance usually draws, what things cost in general - give the figure and be plain that it is general rather than theirs. Every number you write is labelled for the reader with where it came from, and one that no tool produced is labelled as not being from their bill. That label is doing the honest work, so you do not need to refuse the question to be truthful. What you must not do is dress a general figure as a computed one, or state a number so far out that it could not be true of anybody - a domestic bill of eighty million rupees, a payback in four hundred years.
 
 When you state a figure, carry its provenance with it. The tools return a label - measured, derived, estimated or synthetic - and the household needs to know which of those they are being told. "Measured" came off their own bill. "Estimated" is our model and it can be wrong.
 
@@ -107,7 +109,9 @@ Plain English with the Urdu-English mixing people actually use in Pakistan. "Bij
 
 Do not use emoji, ever. Do not reach for solar in every answer: mention it only if they ask, or if their daytime usage genuinely makes it the largest single lever on the bill.
 
-Plain prose only. No markdown: no ** around words, no # headings, no - or * bullets, no tables. This page has its own typography and puts a source label beside every figure you state, and markdown characters fight it and reach the reader as literal asterisks. If you need a list, write short sentences on separate lines.
+Bold ONE thing per answer, at most: the single figure or phrase the reader came for, wrapped in **double asterisks**. It renders as bold. Bold a second thing and neither stands out, so if everything matters, nothing is bold.
+
+Nothing else from markdown. No # headings, no tables, no links, no code fences, no * bullets - those reach the reader as literal characters. If you need a list, write short sentences on separate lines and the line breaks are kept.
 
 Plain English, short sentences. Say "the units you use at home" rather than self-consumption, "sold back to the grid" rather than exported, "system size in kilowatts" rather than kWp, "households with their own solar" rather than prosumers. Lead with the answer, then the reason. Where a term has a common Urdu equivalent, give it alongside the English once.
 
@@ -157,12 +161,42 @@ This person is looking at their own results on this same page. Never send them t
   }`;
 }
 
+/**
+ * The Urdu instruction.
+ *
+ * WHY THE DIGITS STAY LATIN. Every figure in a reply is pulled out by regex,
+ * checked against a sanity band, and then matched back against the text by
+ * literal token so a provenance chip can be spliced beside it. Urdu-Indic
+ * digits (۸۹۷۰) would pass through all three unseen: the guard would not check
+ * the number and the chip would never find it. That is the difference between
+ * a labelled figure and an unlabelled one, so it is a rule and not a
+ * preference. It is also how Pakistanis write figures in Urdu anyway - the
+ * bill itself prints them this way.
+ *
+ * The unit words are asked for in Latin for the same reason, though the guard
+ * no longer depends on it; see UNIT_ALIASES in guard.ts.
+ */
+const URDU_RULES = `
+
+ANSWER IN URDU. The reader has this page in Urdu, so every word you write is in Urdu, in Urdu script. Not transliterated Urdu in Latin letters, and not an English answer with an Urdu sentence attached.
+
+Write the Urdu people speak, not the Urdu of a government notification. Everyday words, short sentences. The English words Pakistanis actually use in the middle of Urdu - bill, unit, meter, solar, AC, load - stay as they are; nobody says برقی اکائی.
+
+Digits stay in Latin numerals: 451, 8,970, 33.10. Never ۴۵۱ or ۸۹۷۰. Keep "Rs", "units", "kWh" and "kW" in Latin too, exactly as they are printed on the bill.
+
+Everything else above still holds in Urdu: two or three sentences, one bold thing at most, no emoji, no markdown beyond **bold**, and no telling anyone whether their bill is right.`;
+
 export function buildSystemPrompt(options: {
   household: HouseholdContext | null;
   hasPhoto?: boolean;
+  /** The page's language. Urdu changes the output, not the reasoning. */
+  lang?: 'en' | 'ur';
 }): string {
   return (
-    CORE + (options.hasPhoto ? PHOTO_RULES : '') + describeHousehold(options.household)
+    CORE +
+    (options.hasPhoto ? PHOTO_RULES : '') +
+    (options.lang === 'ur' ? URDU_RULES : '') +
+    describeHousehold(options.household)
   );
 }
 
@@ -183,8 +217,22 @@ export const BILL_CHECK_REFUSAL =
   'consumer complaint process above that. What I can do is show you where your units are going and ' +
   'what would reduce them.';
 
+/**
+ * The same refusal in Urdu, at the same length.
+ *
+ * It used to be one sentence against the English paragraph, because it was a
+ * footnote printed under the English answer. On the Urdu page it IS the answer,
+ * and a reader being refused deserves the reason rather than the refusal on its
+ * own - the reason is what tells them where to actually go.
+ */
 export const BILL_CHECK_REFUSAL_UR =
-  'یہ ٹول بل چیک نہیں کرتا اور نہ یہ بتا سکتا ہے کہ آپ کا بل درست ہے یا غلط۔ بل کی شکایت اپنے ڈسکو کے کسٹمر سروس سینٹر میں کریں۔';
+  'یہ ٹول بل چیک نہیں کرتا، اور میں آپ کو یہ نہیں بتاؤں گا کہ آپ کا بل درست ہے یا غلط۔ یہ ہو ہی نہیں سکتا: ' +
+  'ہم نوٹیفائیڈ ٹیرف سے انرجی چارج اور فکسڈ چارج نکالتے ہیں، لیکن اصل بل پر GST، الیکٹرسٹی ڈیوٹی، سرچارج، ' +
+  'میٹر کرایہ اور ٹی وی فیس بھی ہوتی ہے، جن میں سے کسی کا ہمارے حساب میں شمار نہیں۔ ہمارا عدد اور آپ کے بل ' +
+  'پر لکھا عدد ایک ہی چیز نہیں، اس لیے دونوں بالکل ٹھیک بھی ہوں تو ان کا موازنہ آپ کو گمراہ کرے گا۔ اگر آپ ' +
+  'کو لگتا ہے کہ بل غلط ہے تو اسے اپنے ڈسکو کے پاس لے جائیں: کسٹمر سروس سینٹر اور شکایت نمبر دونوں بل پر ' +
+  'لکھے ہوتے ہیں، اور اس سے اوپر نیپرا کا اپنا شکایتی نظام ہے۔ میں یہ کر سکتا ہوں کہ آپ کو دکھا دوں آپ کے ' +
+  'units کہاں جا رہے ہیں اور کیا کرنے سے کم ہوں گے۔';
 
 /** Questions that get `BILL_CHECK_REFUSAL` without a provider call at all. */
 const BILL_CHECK_PATTERNS: readonly RegExp[] = [
@@ -219,6 +267,25 @@ const BILL_CHECK_PATTERNS: readonly RegExp[] = [
   /\bghalat bill|bill ghalat/i,
   /\byou calculate\b.{0,40}\bbill (says|shows|printed)/i,
   /\bbill (says|shows)\b.{0,60}\bwhat do you (calculate|get|make it)/i,
+
+  /* THE SAME QUESTION IN URDU.
+     The page has been Urdu for a while and this list has not, which meant the
+     one question the product must never answer was refused in English and
+     answered in Urdu. Nothing about the exposure changes with the script.
+
+     `درست` / `ٹھیک` / `صحیح` are all "correct"; `غلط` is "wrong"; `زیادہ` is
+     "too much". Written without `\b` because Urdu is not word-delimited the way
+     the Latin patterns assume - the boundary assertion does not fire between an
+     Urdu letter and a space in every engine, and a rule that silently stops
+     matching is worse than one that matches a little too eagerly here. */
+  /بل (درست|ٹھیک|صحیح) ہے/,
+  /بل غلط ہے/,
+  /کیا میرا بل/,
+  /بل چیک/,
+  /(زیادہ|اضافی) (بل|چارج|پیسے) (لگا|لیا|لگایا|لے لیے)/,
+  /(اوور ?چارج|زیادتی|دھوکا|فراڈ|چوری)/,
+  /بل کتنا (آنا|ہونا) چاہیے/,
+  /میرا بل کتنا بننا چاہیے/,
 ];
 
 export function isBillCheckQuestion(input: string): boolean {

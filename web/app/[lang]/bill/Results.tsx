@@ -1,30 +1,94 @@
 'use client';
 
-import { useEffect } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 
 import { contextSummaryMessage, requestHandoff, writeContext } from '@/lib/chat/context';
 import type { HandoffDetail } from '@/lib/chat/context';
 
 import { contextFromRequest } from './toContext';
+import { cityLabel } from './cities';
+import { useLocale } from '@/lib/i18n/locale-context';
 import tariffJson from '@/data/2026-CY.json';
-import type { AdviceResult } from './actions';
+import type { AdviceRequest, AdviceResult } from './actions';
 import type { Provenance } from '@/lib/bill/types';
 import type { GrandfatheringLoss, SizeAssessment, StorageOption } from '@/lib/solar/types';
+import type { Bill } from '@/lib/i18n/dictionaries/en/bill';
+
+type T = Bill['results'];
+
+/**
+ * The page's own words, reachable from anywhere inside it.
+ *
+ * A context rather than a prop on every component. `<Prov>` alone appears at
+ * fourteen call sites and needs nothing from the page except the four tooltip
+ * strings; threading a dictionary through fourteen call sites to deliver four
+ * strings would make every one of them harder to read to no purpose.
+ *
+ * The default is English, so a component rendered outside the provider renders
+ * rather than throwing - a results page that crashes because a translation was
+ * missing would be worse than one that reads oddly in one corner.
+ */
+const Copy = createContext<T | null>(null);
+
+function fill(template: string, values: Record<string, string | number>): string {
+  let out = template;
+  for (const key in values) out = out.split(`{${key}}`).join(String(values[key]));
+  return out;
+}
+
+/**
+ * The same fill, but the slots can be elements.
+ *
+ * Several sentences on this page put a figure in bold or in the cliff colour
+ * inside an otherwise plain clause. Written as JSX those sentences become three
+ * or four fragments in a fixed order, which is exactly the shape a translator
+ * cannot reorder - and Urdu does reorder them. So the sentence stays one string
+ * with named slots, and this splits it at render time.
+ *
+ * A slot with no value is left as its literal `{name}`, which is visible and
+ * therefore fixable, rather than silently dropped.
+ */
+function Slotted({
+  template,
+  values,
+}: {
+  template: string;
+  values: Record<string, React.ReactNode>;
+}) {
+  const parts = template.split(/(\{[a-zA-Z]+\})/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const m = /^\{([a-zA-Z]+)\}$/.exec(part);
+        if (m && m[1]! in values) return <span key={i}>{values[m[1]!]}</span>;
+        return <span key={i}>{part}</span>;
+      })}
+    </>
+  );
+}
 
 const rs = (n: number) =>
   `Rs ${Math.round(n).toLocaleString('en-US')}`;
 
-const Prov = ({ p }: { p: Provenance }) => (
-  <span className={`wb-prov wb-prov--${p}`} title={PROV_MEANING[p]}>
-    {p}
-  </span>
-);
-
-const PROV_MEANING: Record<Provenance, string> = {
-  measured: 'Read off your own bill',
-  derived: 'Calculated from the notified tariff',
-  estimated: 'Calculated from typical figures, not your own',
-  synthetic: 'Calculated from a constructed profile, not measured data',
+const Prov = ({ p }: { p: Provenance }) => {
+  const t = useContext(Copy);
+  const meaning = t
+    ? {
+        measured: t.provMeasured,
+        derived: t.provDerived,
+        estimated: t.provEstimated,
+        synthetic: t.provSynthetic,
+      }[p]
+    : undefined;
+  /* The chip's own text stays the English word at every width and in both
+     languages. It is a one-word machine label with a full sentence on hover,
+     it has to fit in a gap beside a figure, and translating it would leave the
+     Urdu page with five different chip widths where the English has four. */
+  return (
+    <span className={`wb-prov wb-prov--${p}`} title={meaning}>
+      {p}
+    </span>
+  );
 };
 
 /* ---------------------------------------------------------------------------
@@ -56,6 +120,7 @@ function SlabLadder({
   unitsToBoundary,
   costOfCrossing,
   isCliff,
+  t,
 }: {
   units: number;
   statusApplied: 'lifeline' | 'protected' | 'unprotected';
@@ -63,6 +128,7 @@ function SlabLadder({
   unitsToBoundary: number | null;
   costOfCrossing: number | null;
   isCliff: boolean;
+  t: T;
 }) {
   const bands = bandsFor(statusApplied);
   const hereIndex = bands.findIndex((b) => b.max === null || units <= b.max);
@@ -77,8 +143,10 @@ function SlabLadder({
           <div key={i}>
             <div className={cls}>
               <span className="wb-rung__range">
-                {b.max === null ? `${b.min} units and above` : `${b.min} to ${b.max} units`}
-                {here ? ' \u00b7 you are here' : ''}
+                {b.max === null
+                  ? fill(t.rungAbove, { min: b.min })
+                  : fill(t.rungRange, { min: b.min, max: b.max })}
+                {here ? ` \u00b7 ${t.rungHere}` : ''}
               </span>
               <span className="wb-rung__rate">Rs {b.rate.toFixed(2)}</span>
             </div>
@@ -86,15 +154,29 @@ function SlabLadder({
             {cliffAfterThis && (
               <div className="wb-cliff">
                 <p className="wb-cliff__head">
-                  <span>The {nextBoundary}-unit cliff</span>
-                  <span className="ur">دو سو یونٹ کی حد</span>
+                  <span>{fill(t.cliffHead, { units: nextBoundary ?? '' })}</span>
+                  {t.cliffHeadUr && <span className="ur">{t.cliffHeadUr}</span>}
                 </p>
+                {/* Three pieces, because two of them are styled. Splitting on
+                    the slots keeps the sentence one dictionary key, so Urdu can
+                    put the room and the cost wherever the clause needs them. */}
                 <p className="wb-cliff__body">
-                  You have <strong>{unitsToBoundary} units</strong> of room left this month. Going one
-                  unit past {nextBoundary} does not cost one unit. It moves your whole month onto the
-                  higher table, which costs about{' '}
-                  <span className="wb-cliff__cost">{costOfCrossing !== null ? rs(costOfCrossing) : '-'}</span>{' '}
-                  more.
+                  <Slotted
+                    template={t.cliffBody}
+                    values={{
+                      room: (
+                        <strong key="room">
+                          {fill(t.cliffRoomUnits, { n: unitsToBoundary ?? 0 })}
+                        </strong>
+                      ),
+                      boundary: String(nextBoundary),
+                      cost: (
+                        <span className="wb-cliff__cost" key="cost">
+                          {costOfCrossing !== null ? rs(costOfCrossing) : '-'}
+                        </span>
+                      ),
+                    }}
+                  />
                 </p>
               </div>
             )}
@@ -112,29 +194,29 @@ function SlabLadder({
    rate" does not tell anyone whether to care; a number does.
    ------------------------------------------------------------------------- */
 
-function Grandfathering({ g }: { g: GrandfatheringLoss }) {
+function Grandfathering({ g, t }: { g: GrandfatheringLoss; t: T }) {
   return (
     <div className="wb-forfeit">
       <p className="wb-forfeit__head">
-        <span>What you would give up</span>
-        <span className="ur">آپ کیا کھو دیں گے</span>
+        <span>{t.forfeitHead}</span>
+        {t.forfeitHeadUr && <span className="ur">{t.forfeitHeadUr}</span>}
       </p>
       <p className="wb-figure wb-figure--cliff" style={{ margin: '0.25rem 0 0' }}>
         {rs(g.annualLossPkr)}
-        <span className="wb-forfeit__unit">a year</span>
+        <span className="wb-forfeit__unit">{t.perYear}</span>
         <Prov p={g.provenance} />
       </p>
       <dl className="wb-spec">
-        <dt>Your rate now</dt>
-        <dd>Rs {g.oldRatePkrPerUnit} a unit sold back</dd>
-        <dt>Rate if you change anything</dt>
-        <dd>Rs {g.newRatePkrPerUnit} a unit</dd>
-        <dt>You sell back</dt>
-        <dd>about {Math.round(g.monthlyExportKwh)} units a month</dd>
+        <dt>{t.rateNow}</dt>
+        <dd>{fill(t.rateNowValue, { rate: g.oldRatePkrPerUnit })}</dd>
+        <dt>{t.rateAfter}</dt>
+        <dd>{fill(t.rateAfterValue, { rate: g.newRatePkrPerUnit })}</dd>
+        <dt>{t.youSellBack}</dt>
+        <dd>{fill(t.youSellBackValue, { units: Math.round(g.monthlyExportKwh) })}</dd>
         {g.annualGainFromExpansionPkr !== null && (
           <>
-            <dt>More panels would earn</dt>
-            <dd>{rs(g.annualGainFromExpansionPkr)} a year</dd>
+            <dt>{t.morePanelsEarn}</dt>
+            <dd>{fill(t.perYearValue, { amount: rs(g.annualGainFromExpansionPkr) })}</dd>
           </>
         )}
       </dl>
@@ -149,18 +231,20 @@ function PathCard({
   note,
   size,
   chosen,
+  t,
 }: {
   title: string;
   titleUr: string;
   note: string;
   size: SizeAssessment | null;
   chosen: boolean;
+  t: T;
 }) {
   return (
     <div className={`wb-path${chosen ? ' wb-path--chosen' : ''}`}>
       <p className="wb-path__head">
         <span>{title}</span>
-        <span className="ur">{titleUr}</span>
+        {titleUr && <span className="ur">{titleUr}</span>}
       </p>
       {size ? (
         <>
@@ -170,13 +254,16 @@ function PathCard({
             {size.paybackYears[1] !== null && (
               <>
                 {' · '}
-                pays back in {size.paybackYears[0]} to {size.paybackYears[1]} years
+                {fill(t.pathPayback, {
+                  from: size.paybackYears[0] ?? '',
+                  to: size.paybackYears[1],
+                })}
               </>
             )}
           </p>
         </>
       ) : (
-        <p className="wb-path__meta">Not available to you.</p>
+        <p className="wb-path__meta">{t.pathNone}</p>
       )}
       <p className="wb-path__note">{note}</p>
     </div>
@@ -196,17 +283,20 @@ function Battery({
   option,
   batteryFree,
   reliabilityOnly,
+  t,
 }: {
   option: StorageOption;
   batteryFree: StorageOption | null;
   reliabilityOnly: boolean;
+  t: T;
 }) {
+  const ur = useLocale() === 'ur';
   const b = option.battery!;
   return (
     <section className="wb-section">
-      <h2>A battery, if you want one</h2>
+      <h2>{t.batteryHead}</h2>
 
-      {b.misconceptions.map((m, i) => (
+      {(ur ? b.misconceptionsUr : b.misconceptions).map((m, i) => (
         <p className="wb-correction" key={i}>
           {m}
         </p>
@@ -214,56 +304,57 @@ function Battery({
 
       {reliabilityOnly ? (
         <p className="wb-verdict__body">
-          <strong>This does not pay back on savings.</strong> At your usage a {b.capacityKwh} kWh
-          battery earns about {rs(b.annualValuePkr)} a year, which will not cover
-          {' '}{rs(b.upfrontCostPkr[0])} to {rs(b.upfrontCostPkr[1])} inside its life. If you buy
-          one, you are buying power during load shedding, not savings. That may still be worth it to
-          you. This page does not try to price it.
+          <strong>{t.batteryNoPayback}</strong>{' '}
+          {fill(t.batteryNoPaybackBody, {
+            kwh: b.capacityKwh,
+            value: rs(b.annualValuePkr),
+            low: rs(b.upfrontCostPkr[0]),
+            high: rs(b.upfrontCostPkr[1]),
+          })}
         </p>
       ) : (
         <p className="wb-verdict__body">
-          A {b.capacityKwh} kWh battery is worth adding.
+          {fill(t.batteryWorth, { kwh: b.capacityKwh })}
           {batteryFree && option.kwp > batteryFree.kwp && (
             <>
               {' '}
-              It also makes a bigger array worth buying, {batteryFree.kwp} kW without it against{' '}
-              {option.kwp} kW with it, because power that would have been wasted now has somewhere
-              to go.
+              {fill(t.batteryBiggerArray, { without: batteryFree.kwp, with: option.kwp })}
             </>
           )}
         </p>
       )}
 
       <dl className="wb-spec">
-        <dt>Costs</dt>
+        <dt>{t.costs}</dt>
         <dd>
-          {rs(b.upfrontCostPkr[0])} to {rs(b.upfrontCostPkr[1])}
+          {fill(t.rangeTo, { from: rs(b.upfrontCostPkr[0]), to: rs(b.upfrontCostPkr[1]) })}
           <Prov p="estimated" />
         </dd>
-        <dt>Saves</dt>
-        <dd>{rs(b.annualValuePkr)} a year</dd>
-        <dt>Worth per unit stored</dt>
+        <dt>{t.saves}</dt>
+        <dd>{fill(t.perYearValue, { amount: rs(b.annualValuePkr) })}</dd>
+        <dt>{t.worthPerUnit}</dt>
         <dd>Rs {b.valuePerKwhCycledPkr.toFixed(1)}</dd>
-        <dt>Expected life</dt>
+        <dt>{t.expectedLife}</dt>
         <dd>
-          {Math.round(b.lifeYears[0])} to {Math.round(b.lifeYears[1])} years
-          {b.lifeLimitedBy === 'cycles' && ', limited by how hard you cycle it'}
+          {fill(t.yearsRange, {
+            from: Math.round(b.lifeYears[0]),
+            to: Math.round(b.lifeYears[1]),
+          })}
+          {b.lifeLimitedBy === 'cycles' && t.limitedByCycles}
         </dd>
         {b.paybackYears[1] !== null && (
           <>
-            <dt>Pays back in</dt>
-            <dd>
-              {b.paybackYears[0]} to {b.paybackYears[1]} years
-            </dd>
+            <dt>{t.paysBackIn}</dt>
+            <dd>{fill(t.yearsRange, { from: b.paybackYears[0] ?? '', to: b.paybackYears[1] })}</dd>
           </>
         )}
       </dl>
 
       <ul className="wb-assumptions">
-        {b.reasonsToBuy.map((r, i) => (
+        {(ur ? b.reasonsToBuyUr : b.reasonsToBuy).map((r, i) => (
           <li key={`r${i}`}>{r}</li>
         ))}
-        {b.caveats.map((cv, i) => (
+        {(ur ? b.caveatsUr : b.caveats).map((cv, i) => (
           <li key={`c${i}`}>{cv}</li>
         ))}
       </ul>
@@ -286,11 +377,18 @@ function Battery({
  *
  * The headline is the gap between the rates, because that is the lever.
  */
-function TouSplit({ tou }: { tou: NonNullable<Extract<AdviceResult, { ok: true }>['tou']> }) {
+function TouSplit({
+  tou,
+  t,
+}: {
+  tou: NonNullable<Extract<AdviceResult, { ok: true }>['tou']>;
+  t: T;
+}) {
+  const ur = useLocale() === 'ur';
   const pct = (v: number) => Math.round(v * 100);
   return (
     <div className="wb-tou">
-      <div className="wb-tou__bar" role="img" aria-label={`${pct(tou.offPeakShare)} percent off-peak`}>
+      <div className="wb-tou__bar" role="img" aria-label={fill(t.touAria, { pct: pct(tou.offPeakShare) })}>
         <span className="wb-tou__seg wb-tou__seg--off" style={{ width: `${pct(tou.offPeakShare)}%` }} />
         <span className="wb-tou__seg wb-tou__seg--peak" style={{ width: `${pct(tou.peakShare)}%` }} />
       </div>
@@ -298,20 +396,20 @@ function TouSplit({ tou }: { tou: NonNullable<Extract<AdviceResult, { ok: true }
       <dl className="wb-tou__rows">
         <div className="wb-tou__row">
           <dt>
-            Off-peak <span className="ur">کم قیمت اوقات</span>
+            {t.offPeak} {t.offPeakUr && <span className="ur">{t.offPeakUr}</span>}
           </dt>
           <dd>
-            {tou.offPeakUnits} units
+            {fill(t.touUnits, { n: tou.offPeakUnits })}
             <span className="wb-tou__amount">Rs {Math.round(tou.offPeakChargePkr).toLocaleString('en-PK')}</span>
             <Prov p="derived" />
           </dd>
         </div>
         <div className="wb-tou__row wb-tou__row--peak">
           <dt>
-            Peak <span className="ur">مہنگے اوقات</span>
+            {t.peak} {t.peakUr && <span className="ur">{t.peakUr}</span>}
           </dt>
           <dd>
-            {tou.peakUnits} units
+            {fill(t.touUnits, { n: tou.peakUnits })}
             <span className="wb-tou__amount">Rs {Math.round(tou.peakChargePkr).toLocaleString('en-PK')}</span>
             <Prov p="derived" />
           </dd>
@@ -319,16 +417,19 @@ function TouSplit({ tou }: { tou: NonNullable<Extract<AdviceResult, { ok: true }
       </dl>
 
       <p className="wb-tou__lever">
-        Every unit you move out of peak saves{' '}
-        <strong>Rs {tou.shiftValuePkrPerUnit.toFixed(2)}</strong>.
+        <Slotted
+          template={t.touLever}
+          values={{
+            amount: <strong key="a">Rs {tou.shiftValuePkrPerUnit.toFixed(2)}</strong>,
+          }}
+        />
         <Prov p="derived" />
       </p>
       <p className="wb-hint">
-        You are paying about Rs {tou.blendedRatePkrPerUnit.toFixed(2)} a unit overall, worked out from your
-        own two meter rows rather than from an average.
+        {fill(t.touBlended, { rate: tou.blendedRatePkrPerUnit.toFixed(2) })}
         <Prov p="derived" />
       </p>
-      {tou.caveats.map((c, i) => (
+      {(ur ? tou.caveatsUr : tou.caveats).map((c, i) => (
         <p className="wb-hint" key={i}>
           {c}
         </p>
@@ -358,19 +459,134 @@ function handoff(detail: HandoffDetail): void {
  * composer and presses Ask themselves - one click is not consent to spend money
  * on their behalf, and a question they can edit first is a better question.
  */
-function AskAbout({ question, label = 'Ask about this' }: { question: string; label?: string }) {
+function AskAbout({ question, label }: { question: string; label?: string }) {
+  const t = useContext(Copy);
   return (
     <button
       type="button"
       className="wb-askabout"
       onClick={() => handoff({ prefill: question })}
     >
-      {label}
+      {label ?? t?.askAbout ?? 'Ask about this'}
     </button>
   );
 }
 
-export default function Results({ result }: { result: Extract<AdviceResult, { ok: true }> }) {
+/**
+ * What we filled in ourselves, said once at the top of the answer.
+ *
+ * Every other number on this page carries a chip saying what it is built from.
+ * These are the ones built from an assumption the household made by skipping a
+ * question, and without this they would be the only unlabelled figures on the
+ * screen. It replaces a single sanctioned-load banner: every field on the form
+ * is skippable now, so there can be several.
+ */
+function Assumed({
+  assumed,
+  request,
+  t,
+  lang,
+}: {
+  assumed: readonly string[];
+  request: AdviceRequest;
+  t: T;
+  lang: string;
+}) {
+  const said: Record<string, string> = {
+    sanctionedLoadKw: fill(t.assumedLoad, { kw: request.sanctionedLoadKw }),
+    city: fill(t.assumedCity, { city: cityLabel(request.city, lang) }),
+    status: t.assumedStatus,
+    occupancy: t.assumedOccupancy,
+    billMonth: t.assumedMonth,
+    connectionPhase: t.assumedPhase,
+  };
+  const lines = assumed.map((k) => said[k]).filter(Boolean);
+  if (lines.length === 0) return null;
+  /* Joined with a semicolon in both languages. Urdu has its own list comma
+     (،) but these clauses each contain their own commas already, and a list
+     separator that also appears inside the items is not a separator. */
+  return <p className="wb-assumed">{fill(t.assumedLede, { list: lines.join('; ') })}</p>;
+}
+
+/**
+ * What he says first, and what he offers to be asked.
+ *
+ * Every figure here already exists on this page — this only arranges them into
+ * sentences. That matters: an opener generated by the model would cost a call
+ * before the household had asked anything, and could put a number in front of
+ * them that no calculation produced.
+ *
+ * The questions are the point. Three generic openers ("what is a unit") are
+ * worth less than three built from their own bill, because the answer to a
+ * generic one is on the page already.
+ */
+function openingFor(
+  result: Extract<AdviceResult, { ok: true }>,
+  t: T,
+  lang: string,
+): {
+  text: string;
+  questions: string[];
+} {
+  const { request, breakdown, headroom, actions, effective, tou } = result;
+  const rs = (n: number) => `Rs ${Math.round(n).toLocaleString('en-PK')}`;
+  const biggest = breakdown?.items.find((i) => i.monthlyKwh > 0) ?? null;
+  const top = actions[0] ?? null;
+
+  /* The appliance name comes from the engine, which carries an Urdu twin for
+     every family it knows. Lower-casing is an English habit that does nothing
+     in Urdu script, so it only applies to the English label. */
+  const applianceName = (item: { label: string; labelUr?: string }): string => {
+    if (lang === 'ur' && item.labelUr) return item.labelUr.split('،')[0]!.trim();
+    return item.label.split(',')[0]!.toLowerCase();
+  };
+
+  const lines: string[] = [
+    fill(t.openUnits, { units: request.monthlyUnits, city: cityLabel(request.city, lang) }),
+  ];
+
+  if (biggest) {
+    lines.push(
+      fill(t.openBiggest, {
+        appliance: applianceName(biggest),
+        kwh: Math.round(biggest.monthlyKwh),
+      }),
+    );
+  }
+  if (effective) {
+    lines.push(fill(t.openRate, { rate: rs(effective.effectiveRatePkrPerUnit) }));
+  }
+  if (top) {
+    lines.push(fill(t.openBest, { amount: rs(top.monthlySavingPkr) }));
+  }
+  lines.push(t.openAsk);
+
+  const questions: string[] = [];
+  if (biggest) {
+    questions.push(fill(t.qWhyAppliance, { appliance: applianceName(biggest) }));
+  }
+  if (tou) {
+    questions.push(t.qPeakHours);
+  } else if (headroom?.unitsToBoundary && headroom.unitsToBoundary > 0) {
+    questions.push(fill(t.qPastBoundary, { units: headroom.nextBoundaryUnits ?? '' }));
+  }
+  if (request.billAmountPkr && request.billAmountPkr > 0) {
+    const target = Math.round((request.billAmountPkr * 0.7) / 500) * 500;
+    if (target > 0) questions.push(fill(t.qGetDownTo, { amount: rs(target) }));
+  }
+  if (questions.length < 3) questions.push(t.qSolarWorth);
+
+  return { text: lines.join(' '), questions: questions.slice(0, 3) };
+}
+
+export default function Results({
+  result,
+  t,
+}: {
+  result: Extract<AdviceResult, { ok: true }>;
+  t: T;
+}) {
+  const lang = useLocale();
 
   /* Written as soon as there are results, not only when the handoff button is
      pressed. At the wide breakpoint that button is hidden - the chat is already
@@ -380,7 +596,22 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
   useEffect(() => {
     writeContext(contextFromRequest(result.request));
   }, [result]);
-  const { request, effective, headroom, tou, breakdown, actions, solar, storage, loadAssumed } =
+
+  /* AND HE OPENS HIMSELF, once, with their figures already in hand.
+     This used to take two presses nobody made: one to open him, one to send the
+     summary across. A chat that opens empty right after somebody has filled in
+     a form asks them to think of a question when they came to be told
+     something. The opener is composed HERE, from figures this component has
+     already computed, so it costs no model call and cannot invent a number.
+     Guarded by a ref rather than the effect deps: "Change my answers" and back
+     must not make him say hello twice. */
+  const greeted = useRef<unknown>(null);
+  useEffect(() => {
+    if (greeted.current === result) return;
+    greeted.current = result;
+    requestHandoff({ opening: openingFor(result, t, lang) });
+  }, [result, t, lang]);
+  const { request, effective, headroom, tou, breakdown, actions, solar, storage, assumed } =
     result;
   const c = solar.comparison;
 
@@ -389,7 +620,11 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
   // verdict just did for them.
   const chosen = c.recommendedPath === 'independent' ? solar.independent : solar.gridTied;
   const rec = c.recommendedPath ? chosen.recommended : null;
-  const assumptions = chosen.assumptions;
+  /* The engine writes each of these twice, in English and in Urdu, at the
+     point the figures decide what they say. Choosing between them is the only
+     thing this component has to do about it. */
+  const ur = lang === 'ur';
+  const assumptions = ur ? chosen.assumptionsUr : chosen.assumptions;
   const flags = chosen.eligibility.filter((f) => f.severity !== 'check_with_disco');
   const verdictIsNo = c.recommendedPath === null;
 
@@ -402,26 +637,22 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
   const batteryOption = storage?.best?.battery ? storage.best : (storage?.reliabilityOnly ?? null);
 
   return (
+    <Copy.Provider value={t}>
     <div>
       {/* Said once, at the top, when a figure underneath rests on a guess.
           Every other number on this page carries a chip saying what it is built
           from; the fixed charge is the one that can be built from an assumption
           the household made by skipping a question, and it would otherwise be
           the only unlabelled assumption on the screen. */}
-      {loadAssumed && (
-        <p className="wb-assumed">
-          Your sanctioned load was not given, so the fixed charge here assumes{' '}
-          <strong>{request.sanctionedLoadKw} kW</strong>, the usual figure for a home. It is
-          printed on your bill as SAN LOAD, and it changes the fixed charge only - not where your
-          units go.
-        </p>
+      {assumed.length > 0 && (
+        <Assumed assumed={assumed} request={request} t={t} lang={lang} />
       )}
 
       {/* --- where you stand --------------------------------------------- */}
       <section className="wb-section">
         <div className="wb-sechead">
-          <h2>Where you stand this month</h2>
-          <AskAbout question="Where do I stand on the slabs this month, and what happens if I go up one?" />
+          <h2>{t.standHead}</h2>
+          <AskAbout question={t.askSlabs} />
         </div>
 
         {/* Above 34rem the ladder sits beside the figure rather than under it.
@@ -430,8 +661,8 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
         <div className="wb-standing">
         <div className="wb-card" style={{ marginBottom: '0.75rem' }}>
           <p className="wb-label">
-            <span>Units on your bill</span>
-            <span className="ur">یونٹ</span>
+            <span>{t.unitsLabel}</span>
+            {t.unitsLabelUr && <span className="ur">{t.unitsLabelUr}</span>}
           </p>
           <p className="wb-figure wb-figure--hero" style={{ margin: '0.25rem 0 0' }}>
             {request.monthlyUnits}
@@ -439,16 +670,25 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
           </p>
           {effective && (
             <p className="wb-hint" style={{ marginTop: '0.5rem' }}>
-              You are paying about <strong>Rs {effective.effectiveRatePkrPerUnit.toFixed(2)} per unit</strong>{' '}
-              all in, including taxes. That is your bill divided by your units, so it is the one figure
-              on this page taken straight from your own paper.
+              <Slotted
+                template={t.effectiveLede}
+                values={{
+                  rate: (
+                    <strong key="r">
+                      {fill(t.effectiveRate, {
+                        rate: effective.effectiveRatePkrPerUnit.toFixed(2),
+                      })}
+                    </strong>
+                  ),
+                }}
+              />
               <Prov p="measured" />
             </p>
           )}
         </div>
 
         {tou ? (
-          <TouSplit tou={tou} />
+          <TouSplit tou={tou} t={t} />
         ) : (
           headroom && (
             <SlabLadder
@@ -458,6 +698,7 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
               unitsToBoundary={headroom.unitsToBoundary}
               costOfCrossing={headroom.costOfCrossingPkr}
               isCliff={headroom.isProtectedCliff || headroom.nextBoundaryUnits !== null}
+              t={t}
             />
           )
         )}
@@ -465,13 +706,32 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
 
         {headroom && headroom.dailyBudgetToStayUnder !== null && (
           <p className="wb-hint" style={{ marginTop: '0.625rem' }}>
-            With {headroom.daysRemaining} days left in this cycle, staying under the next boundary
-            means about <strong>{headroom.dailyBudgetToStayUnder.toFixed(1)} units a day</strong>.
+            <Slotted
+              template={t.dailyBudget}
+              values={{
+                days: headroom.daysRemaining,
+                perDay: (
+                  <strong key="d">
+                    {fill(t.dailyBudgetUnits, { n: headroom.dailyBudgetToStayUnder.toFixed(1) })}
+                  </strong>
+                ),
+              }}
+            />
             {headroom.projectedCycleUnits !== null && (
               <>
                 {' '}
-                At your current pace you will finish around{' '}
-                <strong>{Math.round(headroom.projectedCycleUnits)} units</strong>.
+                <Slotted
+                  template={t.projected}
+                  values={{
+                    units: (
+                      <strong key="p">
+                        {fill(t.projectedUnits, {
+                          n: Math.round(headroom.projectedCycleUnits),
+                        })}
+                      </strong>
+                    ),
+                  }}
+                />
               </>
             )}
             <Prov p="derived" />
@@ -483,8 +743,8 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
       {breakdown && breakdown.items.length > 0 && (
         <section className="wb-section">
           <div className="wb-sechead">
-            <h2>Where your units go</h2>
-            <AskAbout question="Which of my appliances is costing me the most, and why?" />
+            <h2>{t.breakdownHead}</h2>
+            <AskAbout question={t.askAppliances} />
           </div>
           <ul className="wb-bars">
             {breakdown.items.map((i) => (
@@ -494,16 +754,20 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
               >
                 <div className="wb-bar__row">
                   <span>
-                    {i.label}
+                    {/* The engine carries an Urdu twin for every appliance
+                        family it knows; see ApplianceSpec.labelUr. */}
+                    {lang === 'ur' && i.labelUr ? i.labelUr : i.label}
                     {i.count > 1 && ` \u00d7 ${i.count}`}
                     {/* Greyed rather than hidden, so the user can see it was
                         considered and excluded instead of wondering whether
                         the form lost it. */}
                     {i.seasonFactor === 0 && (
-                      <span className="wb-bar__season">not in this month</span>
+                      <span className="wb-bar__season">{t.notInMonth}</span>
                     )}
                   </span>
-                  <span className="wb-bar__kwh">{Math.round(i.monthlyKwh)} units</span>
+                  <span className="wb-bar__kwh">
+                    {fill(t.barUnits, { n: Math.round(i.monthlyKwh) })}
+                  </span>
                 </div>
                 <div className="wb-bar__track">
                   <div
@@ -515,11 +779,13 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
             ))}
           </ul>
           <p className="wb-hint" style={{ marginTop: '0.625rem' }}>
-            Adds up to about {Math.round(breakdown.estimatedMonthlyKwh)} units against the{' '}
-            {request.monthlyUnits} on your bill.
+            {fill(t.breakdownTotal, {
+              estimate: Math.round(breakdown.estimatedMonthlyKwh),
+              actual: request.monthlyUnits,
+            })}
             <Prov p="estimated" />
           </p>
-          {breakdown.caveats.map((c, i) => (
+          {(ur ? breakdown.caveatsUr : breakdown.caveats).map((c, i) => (
             <p className="wb-hint" key={i}>
               {c}
             </p>
@@ -531,8 +797,8 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
       {actions.length > 0 && (
         <section className="wb-section">
           <div className="wb-sechead">
-            <h2>What is worth doing</h2>
-            <AskAbout question="Of these changes, which one should I do first and what would it save me?" />
+            <h2>{t.actionsHead}</h2>
+            <AskAbout question={t.askActions} />
           </div>
           <ul className="wb-actions">
             {actions.map((a) => (
@@ -541,23 +807,30 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
                 className={`wb-action${a.crossesBoundaryDownward ? ' wb-action--crosses' : ''}`}
               >
                 <div className="wb-action__top">
-                  <span className="wb-action__label">{a.label}</span>
-                  <span className="wb-action__save">{rs(a.monthlySavingPkr)}/mo</span>
+                  <span className="wb-action__label">
+                    {lang === 'ur' && a.labelUr ? a.labelUr : a.label}
+                  </span>
+                  <span className="wb-action__save">
+                    {fill(t.perMonth, { amount: rs(a.monthlySavingPkr) })}
+                  </span>
                 </div>
                 <p className="wb-action__meta">
-                  <span className="wb-kind">{a.kind}</span>
-                  about {Math.round(a.unitsSavedPerMonth)} units a month
-                  {a.costPkr && ` \u00b7 costs ${rs(a.costPkr[0])} to ${rs(a.costPkr[1])}`}
+                  <span className="wb-kind">
+                    {a.kind === 'free' ? t.kindFree : a.kind === 'cheap' ? t.kindCheap : t.kindInvestment}
+                  </span>
+                  {fill(t.actionUnits, { n: Math.round(a.unitsSavedPerMonth) })}
+                  {a.costPkr &&
+                    fill(t.actionCost, { low: rs(a.costPkr[0]), high: rs(a.costPkr[1]) })}
                   {a.paybackMonths &&
-                    ` \u00b7 pays back in ${Math.round(a.paybackMonths[0])} to ${Math.round(
-                      a.paybackMonths[1],
-                    )} months`}
+                    fill(t.actionPayback, {
+                      from: Math.round(a.paybackMonths[0]),
+                      to: Math.round(a.paybackMonths[1]),
+                    })}
                   <Prov p="estimated" />
                 </p>
                 {a.crossesBoundaryDownward && (
                   <p className="wb-action__meta" style={{ color: 'var(--cliff)', fontWeight: 600 }}>
-                    This one alone drops you into a cheaper band, which is why it is worth more than
-                    the units suggest.
+                    {t.actionCrosses}
                   </p>
                 )}
               </li>
@@ -569,23 +842,26 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
       {/* --- solar -------------------------------------------------------- */}
       <section className="wb-section">
         <div className="wb-sechead">
-          <h2>Solar, honestly</h2>
-          <AskAbout question="Explain this solar verdict for my house. Why that size, and how long until it pays for itself?" />
+          <h2>{t.solarHead}</h2>
+          <AskAbout question={t.askSolar} />
         </div>
 
         {/* The verdict comes before any number. A reader who has never bought
             solar wants to be told whether to do this, not handed a table. */}
         <div className={`wb-verdict${verdictIsNo ? ' wb-verdict--no' : ''}`}>
-          <p className="wb-verdict__lede">{c.headline}</p>
-          <p className="wb-verdict__ur ur">{c.headlineUr}</p>
-          {c.body.map((line, i) => (
+          {/* The verdict is the engine's own sentence and it carries both
+              languages. In Urdu the twin IS the verdict, so it is promoted out
+              of the echo line and the echo is dropped. */}
+          <p className="wb-verdict__lede">{lang === 'ur' ? c.headlineUr : c.headline}</p>
+          {lang !== 'ur' && <p className="wb-verdict__ur ur">{c.headlineUr}</p>}
+          {(ur ? c.bodyUr : c.body).map((line, i) => (
             <p className="wb-verdict__body" key={i}>
               {line}
             </p>
           ))}
         </div>
 
-        {c.grandfathering && <Grandfathering g={c.grandfathering} />}
+        {c.grandfathering && <Grandfathering g={c.grandfathering} t={t} />}
 
         {rec && (
           <>
@@ -594,18 +870,28 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
               <Prov p="estimated" />
             </p>
             <dl className="wb-spec">
-              <dt>Pays back in</dt>
+              <dt>{t.paysBackIn}</dt>
               <dd>
-                {rec.paybackYears[0]} to {rec.paybackYears[1]} years
+                {fill(t.yearsRange, {
+                  from: rec.paybackYears[0] ?? '',
+                  to: rec.paybackYears[1] ?? '',
+                })}
               </dd>
-              <dt>Costs</dt>
+              <dt>{t.costs}</dt>
               <dd>
-                {rs(rec.upfrontCostPkr[0])} to {rs(rec.upfrontCostPkr[1])}
+                {fill(t.rangeTo, {
+                  from: rs(rec.upfrontCostPkr[0]),
+                  to: rs(rec.upfrontCostPkr[1]),
+                })}
               </dd>
-              <dt>Saves</dt>
-              <dd>{rs(rec.annualNetBenefitPkr)} a year</dd>
-              <dt>Your house uses</dt>
-              <dd>{Math.round(rec.annualSelfConsumptionRatio * 100)}% of what it makes</dd>
+              <dt>{t.saves}</dt>
+              <dd>{fill(t.perYearValue, { amount: rs(rec.annualNetBenefitPkr) })}</dd>
+              <dt>{t.yourHouseUses}</dt>
+              <dd>
+                {fill(t.yourHouseUsesValue, {
+                  pct: Math.round(rec.annualSelfConsumptionRatio * 100),
+                })}
+              </dd>
             </dl>
           </>
         )}
@@ -616,18 +902,20 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
         {both && (
           <div className="wb-paths">
             <PathCard
-              title="Sells power back"
-              titleUr="گرڈ سے منسلک"
-              note="Needs a three-phase connection and an application to your electricity company."
+              title={t.pathSellsBack}
+              titleUr={t.pathSellsBackUr}
+              note={t.pathSellsBackNote}
               size={solar.gridTied.recommended}
               chosen={c.recommendedPath === 'grid_tied'}
+              t={t}
             />
             <PathCard
-              title="Just runs your house"
-              titleUr="صرف گھر کے لیے"
-              note="No application, no waiting. Anything the house is not using at that moment is wasted."
+              title={t.pathHouseOnly}
+              titleUr={t.pathHouseOnlyUr}
+              note={t.pathHouseOnlyNote}
               size={solar.independent.recommended}
               chosen={c.recommendedPath === 'independent'}
+              t={t}
             />
           </div>
         )}
@@ -637,9 +925,9 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
             {flags.map((f) => (
               <li key={f.code} className={`wb-flag wb-flag--${f.severity}`}>
                 <span className="wb-flag__code">
-                  {f.severity === 'blocking' ? 'Stop' : 'Before you commit'}
+                  {f.severity === 'blocking' ? t.flagStop : t.flagCheck}
                 </span>
-                {f.message}
+                {ur ? f.messageUr : f.message}
               </li>
             ))}
           </ul>
@@ -652,6 +940,7 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
           option={batteryOption}
           batteryFree={storage!.batteryFree}
           reliabilityOnly={batteryOption === storage!.reliabilityOnly}
+          t={t}
         />
       )}
 
@@ -664,7 +953,7 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
           opens in one press, and it is still in the document for anyone who
           prints or searches the page. */}
       <details className="wb-fold wb-fold--inline">
-        <summary>What this answer assumes ({assumptions.length})</summary>
+        <summary>{fill(t.assumptionsSummary, { n: assumptions.length })}</summary>
         <div className="wb-fold__body">
           <ul className="wb-assumptions">
             {assumptions.map((a, i) => (
@@ -693,16 +982,12 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
           className="wb-submit"
           onClick={() => {
             const ctx = contextFromRequest(result.request);
-            handoff({ message: contextSummaryMessage(ctx) });
+            handoff({ message: contextSummaryMessage(ctx, lang) });
           }}
         >
-          Ask about these figures
+          {t.handoffButton}
         </button>
-        <p className="wb-hint">
-          Opens the assistant with everything above already in it: your units, your load, your
-          appliances. You never type them twice, and it stays in this browser tab until you close
-          it.
-        </p>
+        <p className="wb-hint">{t.handoffHint}</p>
       </div>
 
       {/* Shortened, not softened. The full paragraph now sits in the fold at
@@ -711,10 +996,9 @@ export default function Results({ result }: { result: Extract<AdviceResult, { ok
           first sentence. Cutting it entirely because it appears elsewhere would
           be the one edit on this page that is not allowed. */}
       <p className="wb-disclaimer">
-        <strong>These are estimates, not a check of your bill.</strong> Built from the notified
-        tariff and typical equipment ratings, never from a reading of your meter. If you think your
-        bill is wrong, that is a matter for your DISCO.
+        <strong>{t.disclaimerHead}</strong> {t.disclaimerBody}
       </p>
     </div>
+    </Copy.Provider>
   );
 }

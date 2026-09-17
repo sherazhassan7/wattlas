@@ -1,7 +1,4 @@
 import type { Metadata } from 'next';
-import { FileUp, MessageCircle } from 'lucide-react';
-import Link from '@/components/i18n/link';
-
 import BillForm from './BillForm';
 import BillShell from './BillShell';
 import './bill.css';
@@ -68,16 +65,6 @@ export default function BillPage({ params }: { params: { lang: Locale } }) {
             </div>
           </details>
 
-          <div className="wb-alts">
-            <Link href="/bill/photo" className="wb-alt">
-              <FileUp size={15} strokeWidth={1.9} aria-hidden="true" />
-              {d.bill.page.altPhoto}
-            </Link>
-            <Link href="/bill/chat" className="wb-alt">
-              <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
-              {d.bill.page.altChat}
-            </Link>
-          </div>
         </div>
       </BillShell>
     </main>

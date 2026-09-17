@@ -5,6 +5,11 @@ import { useFormState, useFormStatus } from 'react-dom';
 import { ArrowLeft, ArrowRight, Check, HelpCircle, Pencil, ReceiptText } from 'lucide-react';
 import { getAdvice, type AdviceResult } from './actions';
 import ApplianceStep from './ApplianceStep';
+import BabaRail, { type RailStage } from './BabaRail';
+import BillConfirm from './BillConfirm';
+import BillIntake from './BillIntake';
+import { OccupancyField, SolarField } from './BillFields';
+import type { DocumentResult } from './readDocument';
 import { CITIES } from './cities';
 import Results from './Results';
 import { SHOW_WELCOME } from './Welcome';
@@ -77,6 +82,32 @@ const LAST = STEPS.length - 1;
  * line has to follow it.
  */
 const PROTECTED_THRESHOLD_UNITS = 200;
+
+
+/**
+ * The first step a bill reading cannot answer.
+ *
+ * Occupancy and solar are never printed on a bill, so in practice this lands on
+ * "is anyone home during the day" — which is the right first question to be
+ * asked by something that has just read your meter reading off a photograph.
+ * It walks rather than hardcoding an index so that reordering STEPS above
+ * cannot silently strand somebody on a question they have already answered.
+ */
+function firstUnanswered(doc: DocumentResult): number {
+  const x = doc.reading.extraction;
+  const known: Record<string, boolean> = {
+    units: doc.reading.totalUnits !== null,
+    where: x.billMonth !== null && doc.reading.defaultCity !== null,
+    occupancy: false,
+    solar: false,
+    load: x.sanctionedLoadKw !== null,
+    amount: x.totalPayablePkr !== null,
+    house: false,
+    detail: false,
+  };
+  const i = STEPS.findIndex((s) => !known[s.id]);
+  return i === -1 ? 0 : i;
+}
 
 interface Answer {
   step: number;
@@ -242,6 +273,24 @@ function StepNav({
   );
 }
 
+/**
+ * The one button on the confirm screen.
+ *
+ * Its own component for the same reason StepNav is: `useFormStatus` reports on
+ * the nearest form ABOVE it in the tree, so a caller that renders the form
+ * cannot read it.
+ */
+function ConfirmSubmit({ label, working }: { label: string; working: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <div className="wb-confirm__go">
+      <button type="submit" className="wb-submit wb-confirm__submit" disabled={pending}>
+        {pending ? working : label}
+      </button>
+    </div>
+  );
+}
+
 /** One question. Hidden steps stay in the DOM so their fields still submit. */
 /**
  * One question.
@@ -278,6 +327,14 @@ export default function BillForm({ t }: { t: Bill }) {
   // React 18 / Next 14: useFormState returns no pending flag, so anything that
   // needs it reads useFormStatus from inside the form (see StepNav).
   const [state, formAction] = useFormState(getAdvice, initial);
+
+  /* THE DOCUMENT COMES FIRST.
+     `intake` is where everyone lands. It ends either with a reading of their
+     bill or with them choosing to type instead, and only then does the form
+     mount - which is what lets the fields below take their defaults from the
+     reading without any imperative prefilling. */
+  const [phase, setPhase] = useState<'intake' | 'form'>('intake');
+  const [doc, setDoc] = useState<DocumentResult | null>(null);
   const [hasExisting, setHasExisting] = useState(false);
   const [meterType, setMeterType] = useState<'standard' | 'tou'>('standard');
   /* Two answers the later steps have to react to, so these two fields are
@@ -296,6 +353,10 @@ export default function BillForm({ t }: { t: Bill }) {
      or it tells a solar household their own answers are twice too big. */
   const [city, setCity] = useState('Lahore');
   const [occupancy, setOccupancy] = useState<'someone_home' | 'empty_daytime'>('someone_home');
+  const [presence, setPresence] = useState(1);
+  /* Whether they have a green meter, which gates the two questions that only
+     exist because of one. */
+  const [greenMeter, setGreenMeter] = useState(true);
   const [existingKwp, setExistingKwp] = useState<number>(0);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -361,9 +422,81 @@ export default function BillForm({ t }: { t: Bill }) {
     });
   }, [showingResults, state]);
 
+  /* WHAT THE DOCUMENT ANSWERED.
+     The fields below take these as their defaults, which works because the form
+     subtree does not mount until the intake phase is over. The answers strip
+     then shows them back with its existing pencil buttons, so "check what I
+     read" needs no screen of its own - it is the same affordance someone uses
+     to change an answer they typed. */
+  const x = doc?.reading.extraction;
+  const pre = {
+    units: doc?.reading.totalUnits ?? null,
+    load: x?.sanctionedLoadKw ?? null,
+    month: x?.billMonth ?? null,
+    city: doc?.reading.defaultCity ?? null,
+    amount: x?.totalPayablePkr ?? null,
+    offPeak: doc?.reading.offPeakUnits ?? null,
+    peak: doc?.reading.peakUnits ?? null,
+    meter: doc?.reading.meterType ?? null,
+    phase: doc?.reading.connectionPhase ?? null,
+  };
+
+  /* TWO WAYS THROUGH THIS PAGE, shaped differently on purpose.
+     Somebody who uploaded a document is checking work that is already done, and
+     wants to see it all at once so they can fix the one figure that came out
+     wrong. Somebody typing from scratch wants one thing at a time and no wall.
+     Walking the first person through eight questions, five of which we answered
+     from their own bill, is the opposite of what reading it was for. */
+  const confirming = doc !== null && !showingResults;
+
+  const stage: RailStage = showingResults
+    ? 'results'
+    : phase === 'intake'
+      ? 'intake'
+      : confirming
+        ? 'confirm'
+        : 'form';
+
+  const rail = <BabaRail stage={stage} step={step} steps={STEPS.length} t={t.rail} />;
+
+  if (phase === 'intake') {
+    return (
+      <div className="wb-layout">
+        {rail}
+        <div className="wb-layout__main">
+          <BillIntake
+        t={t.intake}
+        errors={t.upload}
+        privacy={[
+          t.upload.before1, t.upload.before2, t.upload.before3, t.upload.before4,
+          t.upload.before5, t.upload.before6, t.upload.before7,
+        ]}
+        onRead={(result) => {
+          setDoc(result);
+          if (result.reading.totalUnits) setMonthlyUnits(result.reading.totalUnits);
+          if (result.reading.extraction.billMonth) {
+            setBillMonth(result.reading.extraction.billMonth);
+          }
+          if (result.reading.defaultCity) setCity(result.reading.defaultCity);
+          if (result.reading.meterType) setMeterType(result.reading.meterType);
+          /* Straight to the first thing the bill could not tell us. Walking
+             someone back through four questions we have just answered for them
+             is the opposite of what reading the document was for. */
+          setStep(firstUnanswered(result));
+          setPhase('form');
+        }}
+            onManual={() => setPhase('form')}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <>
-      {!showingResults && (
+    <div className="wb-layout">
+      {rail}
+      <div className="wb-layout__main">
+      {!showingResults && !confirming && (
         <div className="wb-progress">
           <p className="wb-progress__count">
             {t.nav.question
@@ -428,7 +561,7 @@ export default function BillForm({ t }: { t: Bill }) {
           </aside>
         )}
 
-        {answers.length > 0 && !showingResults && (
+        {answers.length > 0 && !showingResults && !confirming && (
           <ul className="wb-answers">
             {answers.map((a) => (
               <li key={a.label} className="wb-answers__row">
@@ -444,6 +577,40 @@ export default function BillForm({ t }: { t: Bill }) {
           </ul>
         )}
 
+        {confirming && doc && (
+          <>
+            <BillConfirm
+              doc={doc}
+              t={t}
+              billMonth={billMonth}
+              monthlyUnits={monthlyUnits}
+              city={city}
+              presence={presence}
+              hasExisting={hasExisting}
+              greenMeter={greenMeter}
+              existingKwp={existingKwp}
+              meterType={meterType}
+              onUnits={setMonthlyUnits}
+              onMonth={setBillMonth}
+              onCity={setCity}
+              onPresence={(v, occ) => {
+                setPresence(v);
+                setOccupancy(occ);
+              }}
+              onHasExisting={setHasExisting}
+              onGreenMeter={setGreenMeter}
+              onKwp={setExistingKwp}
+              onMeterType={setMeterType}
+              onReread={() => {
+                setDoc(null);
+                setPhase('intake');
+              }}
+            />
+            <ConfirmSubmit label={t.confirm.submit} working={t.nav.working} />
+          </>
+        )}
+
+        {!confirming && (
         <div className="wb-card-step" ref={cardRef} tabIndex={-1}>
           <Step
             n={0}
@@ -463,6 +630,7 @@ export default function BillForm({ t }: { t: Bill }) {
                 min={1}
                 max={20000}
                 required={on(0)}
+                defaultValue={pre.units ?? ''}
                 autoComplete="off"
                 placeholder="271"
                 onChange={(e) => {
@@ -489,8 +657,7 @@ export default function BillForm({ t }: { t: Bill }) {
               <select
                 className="wb-select"
                 name="billMonth"
-                defaultValue={String(new Date().getMonth() + 1)}
-                required={on(1)}
+                defaultValue={String(pre.month ?? new Date().getMonth() + 1)}
                 onChange={(e) => setBillMonth(Number(e.target.value) || 1)}
               >
                 {t.summary.months.map((m, i) => (
@@ -511,8 +678,7 @@ export default function BillForm({ t }: { t: Bill }) {
               <select
                 className="wb-select"
                 name="city"
-                defaultValue="Lahore"
-                required={on(1)}
+                defaultValue={pre.city ?? 'Lahore'}
                 onChange={(e) => setCity(e.target.value)}
               >
                 {CITIES.map((c) => (
@@ -531,31 +697,14 @@ export default function BillForm({ t }: { t: Bill }) {
             question={t.q.occupancy.question}
             lede={t.q.occupancy.lede}
           >
-            <fieldset className="wb-field" style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend className="wb-sr">Is anyone home during the day?</legend>
-              <div className="wb-choice">
-                <input
-                  type="radio"
-                  id="occ_home"
-                  name="occupancy"
-                  value="someone_home"
-                  defaultChecked
-                  onChange={() => setOccupancy('someone_home')}
-                />
-                <label htmlFor="occ_home">{t.q.occupancy.yes}</label>
-                <input
-                  type="radio"
-                  id="occ_empty"
-                  name="occupancy"
-                  value="empty_daytime"
-                  onChange={() => setOccupancy('empty_daytime')}
-                />
-                <label htmlFor="occ_empty">{t.q.occupancy.no}</label>
-              </div>
-              <span className="wb-hint">
-                {t.q.occupancy.hint}
-              </span>
-            </fieldset>
+            <OccupancyField
+              t={t.q.occupancy}
+              presence={presence}
+              onChange={(v, occ) => {
+                setPresence(v);
+                setOccupancy(occ);
+              }}
+            />
           </Step>
 
           <Step
@@ -563,102 +712,14 @@ export default function BillForm({ t }: { t: Bill }) {
             step={step}
             question={t.q.solar.question}
           >
-            <fieldset className="wb-field" style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend className="wb-sr">Do you already have solar panels?</legend>
-              <div className="wb-choice">
-                <input
-                  type="radio"
-                  id="ex_no"
-                  name="hasExistingSystem"
-                  value="no"
-                  defaultChecked
-                  onChange={() => setHasExisting(false)}
-                />
-                <label htmlFor="ex_no">{t.q.solar.no}</label>
-                <input
-                  type="radio"
-                  id="ex_yes"
-                  name="hasExistingSystem"
-                  value="yes"
-                  onChange={() => setHasExisting(true)}
-                />
-                <label htmlFor="ex_yes">{t.q.solar.yes}</label>
-              </div>
-
-              {hasExisting && (
-                <div className="wb-nested">
-                  <label className="wb-field" style={{ margin: '0 0 0.875rem' }}>
-                    <span className="wb-label">
-                      <span>{t.q.solar.sizeLabel}</span>
-                    </span>
-                    <input
-                      className="wb-input"
-                      name="existingKwp"
-                      type="number"
-                      inputMode="decimal"
-                      step="0.1"
-                      min={0.1}
-                      max={50}
-                      placeholder="5"
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        setExistingKwp(Number.isFinite(v) && v > 0 ? v : 0);
-                      }}
-                    />
-                    <span className="wb-hint">{t.q.solar.sizeHint}</span>
-                  </label>
-
-                  <div className="wb-field" style={{ margin: '0 0 0.875rem' }}>
-                    <span className="wb-label" style={{ marginBottom: '0.375rem' }}>
-                      <span>Is it connected for selling power back?</span>
-                    </span>
-                    <div className="wb-choice">
-                      <input
-                        type="radio"
-                        id="exp_grid"
-                        name="existingPath"
-                        value="grid_tied"
-                        defaultChecked
-                      />
-                      <label htmlFor="exp_grid">Yes, net metered</label>
-                      <input type="radio" id="exp_indep" name="existingPath" value="independent" />
-                      <label htmlFor="exp_indep">No, it just runs the house</label>
-                    </div>
-                  </div>
-
-                  <label className="wb-field" style={{ margin: '0 0 0.875rem' }}>
-                    <span className="wb-label">
-                      <span>When did you sign the agreement?</span>
-                    </span>
-                    <input className="wb-input" name="existingAgreementDate" type="date" />
-                    <span className="wb-hint">
-                      This one matters more than anything else on the form. If you signed before
-                      9 February 2026 you are still on the old buyback rate of Rs 25.9 a unit, and
-                      adding panels would move you onto Rs 11.
-                    </span>
-                  </label>
-
-                  <label className="wb-field" style={{ margin: 0 }}>
-                    <span className="wb-label">
-                      <span>Units you sell back each month</span>
-                    </span>
-                    <input
-                      className="wb-input"
-                      name="existingMonthlyExportKwh"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={5000}
-                      placeholder="200"
-                    />
-                    <span className="wb-hint">
-                      Optional. On your bill as UNITS EXPORTED. Without it we work the figure out
-                      from the size of your system, which is rougher.
-                    </span>
-                  </label>
-                </div>
-              )}
-            </fieldset>
+            <SolarField
+              t={t.q.solar}
+              hasExisting={hasExisting}
+              setHasExisting={setHasExisting}
+              greenMeter={greenMeter}
+              setGreenMeter={setGreenMeter}
+              onKwp={setExistingKwp}
+            />
           </Step>
 
           <Step
@@ -678,6 +739,7 @@ export default function BillForm({ t }: { t: Bill }) {
                 inputMode="decimal"
                 step="0.1"
                 min={0.5}
+                defaultValue={pre.load ?? ''}
                 autoComplete="off"
                 placeholder="3"
               />
@@ -703,6 +765,7 @@ export default function BillForm({ t }: { t: Bill }) {
                 type="number"
                 inputMode="numeric"
                 min={0}
+                defaultValue={pre.amount ?? ''}
                 autoComplete="off"
                 placeholder="13137"
               />
@@ -759,7 +822,7 @@ export default function BillForm({ t }: { t: Bill }) {
               }}
             >
               <legend className="wb-label" style={{ padding: 0, marginBottom: '0.375rem' }}>
-                <span>Tariff status</span>
+                <span>{t.q.extras.statusLabel}</span>
               </legend>
               <div className="wb-choice">
                 <input
@@ -769,43 +832,53 @@ export default function BillForm({ t }: { t: Bill }) {
                   value="unprotected"
                   defaultChecked
                 />
-                <label htmlFor="st_unprot">Unprotected</label>
+                <label htmlFor="st_unprot">{t.q.extras.statusUnprotected}</label>
                 <input type="radio" id="st_prot" name="status" value="protected" />
-                <label htmlFor="st_prot">Protected</label>
+                <label htmlFor="st_prot">{t.q.extras.statusProtected}</label>
                 <input type="radio" id="st_life" name="status" value="lifeline" />
-                <label htmlFor="st_life">Lifeline</label>
+                <label htmlFor="st_life">{t.q.extras.statusLifeline}</label>
               </div>
               <span className="wb-hint">
                 {/* This said "for the last six months". That is the lookback period the notified
                     documents do NOT settle - `protected.lookbackMonths` is null in the tariff file
                     and the Consumer Service Manual is silent - and the rest of the product refuses
                     to state it. The form was quietly asserting it as fact. */}
-                Protected means your consumption has stayed under the threshold. Your bill prints
-                your tariff category, and that is the one that counts. If you are not sure, leave it
-                as unprotected.
+                {t.q.extras.statusHint}
               </span>
             </fieldset>
 
             <fieldset className="wb-field" style={{ border: 0, padding: 0, margin: '0 0 1.25rem' }}>
               <legend className="wb-label" style={{ padding: 0, marginBottom: '0.375rem' }}>
-                <span>Connection</span>
+                <span>{t.q.extras.phaseLabel}</span>
               </legend>
               <div className="wb-choice">
-                <input type="radio" id="ph_single" name="connectionPhase" value="single" />
-                <label htmlFor="ph_single">Single phase</label>
-                <input type="radio" id="ph_three" name="connectionPhase" value="three" />
-                <label htmlFor="ph_three">Three phase</label>
+                <input
+                  type="radio"
+                  id="ph_single"
+                  name="connectionPhase"
+                  value="single"
+                  defaultChecked={pre.phase === 'single'}
+                />
+                <label htmlFor="ph_single">{t.q.extras.phaseSingle}</label>
+                <input
+                  type="radio"
+                  id="ph_three"
+                  name="connectionPhase"
+                  value="three"
+                  defaultChecked={pre.phase === 'three'}
+                />
+                <label htmlFor="ph_three">{t.q.extras.phaseThree}</label>
                 <input
                   type="radio"
                   id="ph_unknown"
                   name="connectionPhase"
                   value="unknown"
-                  defaultChecked
+                  defaultChecked={pre.phase === null || pre.phase === 'unknown'}
                 />
-                <label htmlFor="ph_unknown">Not sure</label>
+                <label htmlFor="ph_unknown">{t.q.extras.phaseUnknown}</label>
               </div>
               <span className="wb-hint">
-                Only three-phase connections can apply for grid-tied solar under the 2026 rules.
+                {t.q.extras.phaseHint}
               </span>
             </fieldset>
 
@@ -816,7 +889,7 @@ export default function BillForm({ t }: { t: Bill }) {
                 household has no slabs at all. */}
             <fieldset className="wb-field" style={{ border: 0, padding: 0, margin: '0 0 1.25rem' }}>
               <legend className="wb-label" style={{ padding: 0, marginBottom: '0.375rem' }}>
-                <span>How many meter rows does your bill show?</span>
+                <span>{t.q.extras.meterLabel}</span>
               </legend>
               <div className="wb-choice">
                 <input
@@ -824,24 +897,22 @@ export default function BillForm({ t }: { t: Bill }) {
                   id="mt_standard"
                   name="meterType"
                   value="standard"
-                  defaultChecked
+                  defaultChecked={pre.meter !== 'tou'}
                   onChange={() => setMeterType('standard')}
                 />
-                <label htmlFor="mt_standard">One row</label>
+                <label htmlFor="mt_standard">{t.q.extras.meterOne}</label>
                 <input
                   type="radio"
                   id="mt_tou"
                   name="meterType"
                   value="tou"
+                  defaultChecked={pre.meter === 'tou'}
                   onChange={() => setMeterType('tou')}
                 />
-                <label htmlFor="mt_tou">Two rows</label>
+                <label htmlFor="mt_tou">{t.q.extras.meterTwo}</label>
               </div>
               <span className="wb-hint">
-                Look at the METER INFO block. Two rows means a time-of-use meter, and your TARIFF
-                code will read A-1b with a T on the end. Two rows changes everything below: you have
-                no slabs and no threshold to stay under, and moving usage out of peak hours is worth
-                real money.
+                {t.q.extras.meterHint}
               </span>
             </fieldset>
 
@@ -849,7 +920,7 @@ export default function BillForm({ t }: { t: Bill }) {
               <div className="wb-nested">
                 <label className="wb-field">
                   <span className="wb-label">
-                    <span>Off-peak units (the first row)</span>
+                    <span>{t.q.extras.offPeakLabel}</span>
                   </span>
                   <input
                     className="wb-input"
@@ -857,16 +928,17 @@ export default function BillForm({ t }: { t: Bill }) {
                     type="number"
                     inputMode="numeric"
                     min={0}
+                    defaultValue={pre.offPeak ?? ''}
                     required={on(7)}
                   />
                   <span className="wb-hint">
-                    The top row of the meter block. On an older bill it is labelled O-PEAK.
+                    {t.q.extras.offPeakHint}
                   </span>
                 </label>
 
                 <label className="wb-field">
                   <span className="wb-label">
-                    <span>Peak units (the second row)</span>
+                    <span>{t.q.extras.peakLabel}</span>
                   </span>
                   <input
                     className="wb-input"
@@ -874,13 +946,14 @@ export default function BillForm({ t }: { t: Bill }) {
                     type="number"
                     inputMode="numeric"
                     min={0}
+                    defaultValue={pre.peak ?? ''}
                     required={on(7)}
                   />
                 </label>
 
                 <label className="wb-field" style={{ marginBottom: 0 }}>
                   <span className="wb-label">
-                    <span>MDI, in kW</span>
+                    <span>{t.q.extras.mdiLabel}</span>
                   </span>
                   <input
                     className="wb-input"
@@ -891,9 +964,7 @@ export default function BillForm({ t }: { t: Bill }) {
                     min={0}
                   />
                   <span className="wb-hint">
-                    Printed as MDI. It sets your fixed charge, which is billed on the greater of
-                    half your sanctioned load and this figure. Leave it blank and we will assume
-                    half your sanctioned load.
+                    {t.q.extras.mdiHint}
                   </span>
                 </label>
               </div>
@@ -901,7 +972,7 @@ export default function BillForm({ t }: { t: Bill }) {
 
             <label className="wb-field" style={{ marginBottom: 0 }}>
               <span className="wb-label">
-                <span>Days into this billing cycle</span>
+                <span>{t.q.extras.daysLabel}</span>
               </span>
               <input
                 className="wb-input"
@@ -913,13 +984,16 @@ export default function BillForm({ t }: { t: Bill }) {
                 placeholder="20"
               />
               <span className="wb-hint">
-                Lets us work out how many units a day you can still use without crossing a boundary.
+                {t.q.extras.daysHint}
               </span>
             </label>
           </Step>
         </div>
+        )}
 
-        <StepNav step={step} onBack={() => goTo(Math.max(0, step - 1))} onNext={goNext} t={t} />
+        {!confirming && (
+          <StepNav step={step} onBack={() => goTo(Math.max(0, step - 1))} onNext={goNext} t={t} />
+        )}
       </form>
 
       {!state.ok && state.error && (
@@ -943,7 +1017,7 @@ export default function BillForm({ t }: { t: Bill }) {
               {t.nav.change}
             </button>
           </div>
-          <Results result={state} />
+          <Results result={state} t={t.results} />
         </div>
       )}
 
@@ -955,6 +1029,7 @@ export default function BillForm({ t }: { t: Bill }) {
           </button>
         </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }

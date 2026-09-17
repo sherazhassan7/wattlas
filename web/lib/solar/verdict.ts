@@ -35,6 +35,12 @@ function paybackPhrase(years: readonly [number | null, number | null]): string {
   return best === worst ? `about ${best} years` : `${best} to ${worst} years`;
 }
 
+function paybackPhraseUr(years: readonly [number | null, number | null]): string {
+  const [best, worst] = years;
+  if (best === null || worst === null) return 'بہت لمبے عرصے';
+  return best === worst ? `تقریباً ${best} سال` : `${best} سے ${worst} سال`;
+}
+
 /**
  * Units sold back each month, from the household's own bill where they gave it
  * and modelled from the array size where they did not.
@@ -103,15 +109,31 @@ function installerCaveat(): string {
   );
 }
 
+function installerCaveatUr(): string {
+  return (
+    'انسٹالر شاید آپ کو اس سے بڑا سسٹم بتائے گا۔ فروری 2026 سے جو یونٹ آپ گھر میں استعمال کرتے ہیں وہ ' +
+    'واپس بیچے گئے یونٹ سے تین سے چار گنا زیادہ قیمتی ہے، اس لیے زائد پینل پہلے والوں کے مقابلے میں ' +
+    'بہت کم کماتے ہیں۔'
+  );
+}
+
 export function buildComparison(input: VerdictInput): PathComparison {
   const { household, gridTied, independent, expansion, grandfathering } = input;
   const hasExisting = (household.existingSystem?.kwp ?? 0) > 0;
 
-  const pick = (verdict: SolarVerdict, headline: string, headlineUr: string, body: string[], path: PathComparison['recommendedPath']): PathComparison => ({
+  const pick = (
+    verdict: SolarVerdict,
+    headline: string,
+    headlineUr: string,
+    body: string[],
+    bodyUr: string[],
+    path: PathComparison['recommendedPath'],
+  ): PathComparison => ({
     verdict,
     headline,
     headlineUr,
     body,
+    bodyUr,
     recommendedPath: path,
     grandfathering,
     expansion,
@@ -154,6 +176,31 @@ export function buildComparison(input: VerdictInput): PathComparison {
           'a lot sharper.'
         : 'That export figure came off your own bill.',
     ];
+    const bodyUr = [
+      `آپ نے ${grandfathering.agreementDate} کو معاہدہ کیا تھا، ${NET_BILLING_START} کو قواعد بدلنے سے پہلے۔ ` +
+        `اس کا مطلب ہے کہ آپ کو ہر واپس بیچے گئے یونٹ کے اب بھی Rs ${grandfathering.oldRatePkrPerUnit} ملتے ہیں۔ ` +
+        `آج جو بھی نیا معاہدہ کرے اسے Rs ${grandfathering.newRatePkrPerUnit} ملتے ہیں۔`,
+      `آپ مہینے میں تقریباً ${Math.round(grandfathering.monthlyExportKwh)} units واپس بیچتے ہیں۔ پرانے ریٹ پر ` +
+        `یہ نئے ریٹ کے مقابلے میں سالانہ تقریباً ${rs(grandfathering.annualLossPkr)} زیادہ بنتے ہیں۔ ` +
+        'ایک پینل بھی بڑھایا تو آپ نئے ریٹ پر چلے جائیں گے، اور یہ پیسہ ختم۔',
+      gain === null
+        ? 'مزید پینل لگانے کی لاگت ویسے بھی پوری نہیں ہوتی، اس لیے دوسری طرف کچھ ہے ہی نہیں۔ اس میں کوئی ابہام نہیں۔'
+        : grandfathering.lossExceedsGain
+          ? `مزید پینل سالانہ تقریباً ${rs(gain)} لائیں گے۔ یہ ان ${rs(grandfathering.annualLossPkr)} سے کم ہے ` +
+            'جو آپ چھوڑ رہے ہوں گے، یعنی آپ پینلوں پر پیسہ لگا کر پہلے سے برے حال میں پہنچ جائیں گے۔'
+          : `مزید پینل سالانہ تقریباً ${rs(gain)} لائیں گے، جو ان ${rs(grandfathering.annualLossPkr)} سے زیادہ ہے ` +
+            'جو آپ چھوڑ رہے ہوں گے۔ تو یہ فیصلہ واقعی قریب کا ہے، اور یہ آپ کا فیصلہ ہے، ہمارا نہیں۔',
+      gain !== null && !grandfathering.lossExceedsGain
+        ? 'فیصلہ کرنے سے پہلے ایک بات تولنے کی ہے: جو پیسہ آپ چھوڑ رہے ہیں وہ یقینی ہے، کیونکہ وہ ایک ایسے ' +
+          'معاہدے کا ریٹ ہے جس پر آپ دستخط کر چکے ہیں۔ جو پیسہ آپ کمائیں گے وہ ہمارا اندازہ ہے، اور وہ موسم ' +
+          'کے ساتھ، دن میں آپ کے گھر کے اصل استعمال کے ساتھ، اور انسٹالر کی اصل قیمت کے ساتھ بدلتا ہے۔ ایسا ' +
+          'ریٹ چھوڑنے سے پہلے تین جگہ سے قیمت پوچھ لیں جو دوبارہ نہیں ملے گا۔'
+        : 'یہ ریٹ ایک بار گیا تو واپس نہیں آئے گا۔ آج کوئی نیا معاہدہ کرنے والا اسے نہیں لے سکتا۔',
+      grandfathering.provenance === 'estimated'
+        ? 'آپ نے یہ نہیں بتایا کہ آپ کتنے units واپس بیچتے ہیں، اس لیے ہم نے یہ آپ کے سسٹم کے سائز سے نکالا ہے۔ ' +
+          'اپنے بل پر EXPORT یا UNITS EXPORTED والی سطر دیکھ لیں، اوپر والا ہندسہ کہیں زیادہ درست ہو جائے گا۔'
+        : 'یہ ایکسپورٹ کا ہندسہ آپ کے اپنے بل سے آیا ہے۔',
+    ];
     // The verdict code does not soften when the gain wins on paper. The
     // regulation is unchanged, the forfeit is permanent, and the finding stays
     // blocking. What changes is the headline, which must not tell someone their
@@ -168,6 +215,7 @@ export function buildComparison(input: VerdictInput): PathComparison {
         ? 'کچھ بھی بڑھانے سے پہلے جان لیں کہ آپ کا پرانا ریٹ ہمیشہ کے لیے ختم ہو جائے گا۔'
         : 'اپنے موجودہ سسٹم کو نہ بدلیں۔ آپ کا پرانا ریٹ نئے پینلوں سے زیادہ قیمتی ہے۔',
       body,
+      bodyUr,
       null,
     );
   }
@@ -187,6 +235,14 @@ export function buildComparison(input: VerdictInput): PathComparison {
           `The new panels alone bring in about ${rs(expansion.incrementalAnnualBenefitPkr)} a year, so they ` +
             `pay for themselves in ${paybackPhrase(expansion.incrementalPaybackYears)}.`,
           installerCaveat(),
+        ],
+        [
+          `آپ کے پاس اس وقت ${from} kW ہے۔ ${expansion.toKwp} kW تک جانے میں صرف زائد پینلوں کا ` +
+            `${rs(expansion.incrementalCostPkr[0])} سے ${rs(expansion.incrementalCostPkr[1])} خرچ آتا ہے۔ ` +
+            'پرانے پینلوں پر جو خرچ ہو چکا اس کا اس حساب سے کوئی تعلق نہیں۔',
+          `اکیلے نئے پینل سالانہ تقریباً ${rs(expansion.incrementalAnnualBenefitPkr)} لاتے ہیں، یعنی ان کی ` +
+            `لاگت ${paybackPhraseUr(expansion.incrementalPaybackYears)} میں پوری ہو جاتی ہے۔`,
+          installerCaveatUr(),
         ],
         gridTied.path,
       );
@@ -219,6 +275,22 @@ export function buildComparison(input: VerdictInput): PathComparison {
               'already taken what it needs. The rest gets sold back at about a third of what you pay ' +
               'to buy a unit, so it takes a long time to pay for itself.',
             'Spend the money on cutting your evening use instead. That is where your units actually go.',
+          ],
+      ceiling
+        ? [
+            `آپ کا ${from} kW کا سسٹم اس حد پر ہے جو آپ کے سینکشنڈ لوڈ سے طے ہوتی ہے۔ اس سے بڑا کرنے کے لیے ` +
+              'پہلے اپنی بجلی کمپنی سے لوڈ بڑھوانے کی درخواست کرنا ہوگی، اور اس کا خرچ بھی دینا ہوگا۔',
+            'یہ کرنے سے پہلے دیکھ لیں کہ زائد پینل کچھ کمائیں گے بھی یا نہیں۔ جو بجلی اس وقت آپ کا گھر ' +
+              'استعمال نہیں کر رہا وہ اس کے تقریباً ایک تہائی پر واپس بکتی ہے جو آپ خریدنے پر دیتے ہیں، اس لیے ' +
+              'بڑا سسٹم فی پینل آپ کے پہلے سسٹم سے کہیں کم کماتا ہے۔',
+          ]
+        : [
+            `آپ کا ${from} kW کا سسٹم دن کے وقت کا زیادہ تر استعمال پہلے ہی پورا کر دیتا ہے، اور سولر اسی ` +
+              'میں اچھا ہے۔',
+            'زائد پینل دوپہر میں بجلی بنائیں گے، جب آپ کا گھر اپنی ضرورت پہلے ہی لے چکا ہوگا۔ باقی اس کے ' +
+              'تقریباً ایک تہائی پر واپس بک جاتی ہے جو آپ خریدنے پر دیتے ہیں، اس لیے لاگت پوری ہونے میں بہت ' +
+              'وقت لگتا ہے۔',
+            'یہ پیسہ شام کا استعمال کم کرنے پر لگائیں۔ آپ کے units اصل میں وہیں جاتے ہیں۔',
           ],
       null,
     );
@@ -265,6 +337,23 @@ export function buildComparison(input: VerdictInput): PathComparison {
             'connection. Ask your electricity company what they would charge you.',
         installerCaveat(),
       ],
+      [
+        'بجلی گرڈ کو واپس بیچنا صرف تھری فیز کنکشن والوں کے لیے ہے، اور آپ کا سنگل فیز ہے۔ جو سسٹم صرف ' +
+          'آپ کا اپنا گھر چلاتا ہے اس پر یہ پابندی نہیں۔ وہ آپ ابھی لگا سکتے ہیں، بجلی کمپنی کو درخواست ' +
+          'دیے بغیر اور کسی کا انتظار کیے بغیر۔',
+        `اس پر ${rs(i.upfrontCostPkr[0])} سے ${rs(i.upfrontCostPkr[1])} خرچ آتا ہے اور لاگت ` +
+          `${paybackPhraseUr(i.paybackYears)} میں پوری ہو جاتی ہے۔`,
+        'آپ کیا چھوڑ رہے ہیں: پینل جو بجلی بناتے ہیں اور اس وقت آپ کا گھر استعمال نہیں کر رہا، وہ ضائع ' +
+          'ہو جاتی ہے، کیونکہ اسے بھیجنے کی کوئی جگہ نہیں۔ اور بیٹری کے بغیر اندھیرے کے بعد کچھ نہیں ملتا، ' +
+          'اس لیے میٹر بھی رہے گا اور شام کا بل بھی۔',
+        cost
+          ? `اگر آپ بجلی واپس بیچنا چاہتے ہیں تو پہلے تھری فیز کنکشن لینا ہوگا۔ اس پر تقریباً ` +
+            `${rs(cost[0])} سے ${rs(cost[1])} مزید لگتا ہے، اور یہ ہندسہ ایک عارضی اندازہ ہے، قیمت نہیں۔ ` +
+            'اپنی بجلی کمپنی سے پوچھیں کہ وہ کیا لیں گے۔'
+          : 'اگر آپ بجلی واپس بیچنا چاہتے ہیں تو پہلے تھری فیز کنکشن لینا ہوگا۔ اپنی بجلی کمپنی سے ' +
+            'پوچھیں کہ وہ اس کا کیا لیں گے۔',
+        installerCaveatUr(),
+      ],
       'independent',
     );
   }
@@ -289,6 +378,22 @@ export function buildComparison(input: VerdictInput): PathComparison {
           : []),
         installerCaveat(),
       ],
+      [
+        `اس پر ${rs(g.upfrontCostPkr[0])} سے ${rs(g.upfrontCostPkr[1])} خرچ آتا ہے اور لاگت ` +
+          `${paybackPhraseUr(g.paybackYears)} میں پوری ہو جاتی ہے۔`,
+        `جو بجلی یہ بناتا ہے اس کے ہر 100 units میں سے تقریباً ` +
+          `${Math.round(g.annualSelfConsumptionRatio * 100)} آپ کا گھر خود استعمال کرے گا۔ یہی وہ ہندسہ ہے ` +
+          'جس سے طے ہوتا ہے کہ سولر فائدے کا ہے یا نہیں، کیونکہ گھر میں استعمال ہونے والے units واپس بیچے ' +
+          'گئے units سے کہیں زیادہ قیمتی ہیں۔',
+        ...(household.connectionPhase === 'unknown'
+          ? [
+              'ایک بات پہلے دیکھ لیں: بجلی صرف تھری فیز کنکشن ہی واپس بیچ سکتے ہیں۔ آپ کا کون سا ہے یہ ' +
+                'آپ کے بل پر اور میٹر پر لکھا ہوتا ہے۔ اگر سنگل فیز نکلا تو آپ سولر پھر بھی لگا سکتے ہیں، ' +
+                'بس اپ گریڈ کرنے تک کچھ واپس نہیں بیچ سکیں گے۔',
+            ]
+          : []),
+        installerCaveatUr(),
+      ],
       'grid_tied',
     );
   }
@@ -309,6 +414,17 @@ export function buildComparison(input: VerdictInput): PathComparison {
           'dark, so you keep your meter and your evening bill.',
         installerCaveat(),
       ],
+      [
+        'گرڈ کو بجلی واپس بیچنے کے قواعد صرف تھری فیز کنکشن کی اجازت دیتے ہیں، اور آپ کو بجلی کمپنی کو ' +
+          'درخواست دے کر انتظار کرنا پڑے گا۔ جو سسٹم صرف آپ کا اپنا گھر چلاتا ہے اسے اس میں سے کسی چیز ' +
+          'کی ضرورت نہیں۔ وہ آپ ابھی لگا سکتے ہیں۔',
+        `اس پر ${rs(i.upfrontCostPkr[0])} سے ${rs(i.upfrontCostPkr[1])} خرچ آتا ہے اور لاگت ` +
+          `${paybackPhraseUr(i.paybackYears)} میں پوری ہو جاتی ہے۔`,
+        'آپ کیا چھوڑ رہے ہیں: پینل جو بجلی بناتے ہیں اور اس وقت آپ کا گھر استعمال نہیں کر رہا، وہ ضائع ' +
+          'ہو جاتی ہے، کیونکہ اسے بھیجنے کی کوئی جگہ نہیں۔ اور بیٹری کے بغیر اندھیرے کے بعد کچھ نہیں ملتا، ' +
+          'اس لیے میٹر بھی رہے گا اور شام کا بل بھی۔',
+        installerCaveatUr(),
+      ],
       'independent',
     );
   }
@@ -324,6 +440,14 @@ export function buildComparison(input: VerdictInput): PathComparison {
         'to pay for themselves than they are expected to last well.',
       'Staying under the next unit boundary is worth far more to you than panels are. The steps ' +
         'above show you where that boundary is.',
+    ],
+    [
+      'سولر آپ کو اتنا ہی بچاتا ہے جتنا آپ ان units کا دیتے جو وہ بدل دیتا ہے۔ آپ کے units کم ہیں، اس ' +
+        'لیے آپ سستے ریٹ پر ہیں، اس لیے سولر کا بنایا ہوا ہر یونٹ آپ کے لیے زیادہ قیمتی نہیں۔',
+      'پینلوں کی قیمت ایک ہی رہتی ہے، بل بڑا ہو یا چھوٹا۔ آپ کے بل پر ان کی لاگت پوری ہونے میں اتنا وقت ' +
+        'لگے گا جتنا وہ اچھی حالت میں چلتے بھی نہیں۔',
+      'آپ کے لیے اگلی یونٹ کی حد سے نیچے رہنا پینلوں سے کہیں زیادہ فائدے کا ہے۔ اوپر دیے گئے قدم بتاتے ' +
+        'ہیں کہ وہ حد کہاں ہے۔',
     ],
     null,
   );

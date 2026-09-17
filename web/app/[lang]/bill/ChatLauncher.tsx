@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ChevronUp, X } from 'lucide-react';
 
 import BijliBaba from '@/components/bijli-baba';
 import ChatPanel from './chat/ChatPanel';
@@ -121,37 +121,46 @@ export default function ChatLauncher({
           <span className="wb-launch__name">{label}</span>
           <span className="wb-launch__sub">{sub}</span>
         </span>
+        <ChevronUp size={18} strokeWidth={2.2} aria-hidden="true" className="wb-launch__go" />
         {unread && !open && <span className="wb-launch__dot" aria-hidden="true" />}
         {unread && !open && <span className="wb-sr">{t.ready}</span>}
       </button>
 
       {everOpened && (
-        <div
-          id="wb-dock"
-          ref={panelRef}
-          className="wb-dock"
-          hidden={!open}
-          role="dialog"
-          aria-label={t.dialog}
-          tabIndex={-1}
-        >
-          <div className="wb-dock__bar">
-            <BijliBaba mood="rest" size={52} className="wb-dock__face" />
-            <span className="wb-dock__title">
-              <span className="wb-dock__name">{t.name}</span>
-              <span className="wb-dock__role">{t.role}</span>
-            </span>
-            <button
-              type="button"
-              className="wb-dock__close"
-              onClick={closeDock}
-              aria-label={t.close}
-            >
-              <X size={18} strokeWidth={2} />
-            </button>
-          </div>
-          <div className="wb-dock__body">
-            <ChatPanel t={chat} upload={upload} embedded />
+        <div className="wb-dockwrap" hidden={!open}>
+          {/* The scrim is what makes the bar's promise true. A bar across the
+              middle of the page that opened a card in the corner read as a
+              mismatch; a bar that dims the page and puts him in the centre of
+              it reads as going somewhere. It is also the second way out, for
+              everyone who reaches for "click outside" before Escape. */}
+          <div className="wb-dock__scrim" onClick={closeDock} aria-hidden="true" />
+          <div
+            id="wb-dock"
+            ref={panelRef}
+            className="wb-dock"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.dialog}
+            tabIndex={-1}
+          >
+            <div className="wb-dock__bar">
+              <BijliBaba mood="rest" size={52} className="wb-dock__face" />
+              <span className="wb-dock__title">
+                <span className="wb-dock__name">{t.name}</span>
+                <span className="wb-dock__role">{t.role}</span>
+              </span>
+              <button
+                type="button"
+                className="wb-dock__close"
+                onClick={closeDock}
+                aria-label={t.close}
+              >
+                <X size={18} strokeWidth={2} />
+              </button>
+            </div>
+            <div className="wb-dock__body">
+              <ChatPanel t={chat} upload={upload} embedded />
+            </div>
           </div>
         </div>
       )}

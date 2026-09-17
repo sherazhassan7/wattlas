@@ -139,11 +139,15 @@ export interface BatteryAssessment {
   readonly bindingLimit: 'surplus' | 'evening_load' | 'capacity';
   /** Why it IS worth something. Never contains peak shifting. */
   readonly reasonsToBuy: readonly string[];
+  /** The same reasons in Urdu, entry for entry. */
+  readonly reasonsToBuyUr: readonly string[];
   /** What buyers wrongly believe, corrected. */
   readonly misconceptions: readonly string[];
+  readonly misconceptionsUr: readonly string[];
   readonly monthly: readonly BatteryMonth[];
   readonly provenance: Provenance;
   readonly caveats: readonly string[];
+  readonly caveatsUr: readonly string[];
 }
 
 export interface SolarCosts {
@@ -182,6 +186,18 @@ export interface Household {
   readonly status: ConsumerStatus;
   readonly sanctionedLoadKw: number;
   readonly occupancy: DaytimeOccupancy;
+  /**
+   * How much of the daytime somebody is actually there, 0 to 1.
+   *
+   * `occupancy` is a profile NAME and there are two of them; this is where on
+   * the line between them the household sits. "Is anyone home during the day"
+   * had two buttons and is not a two-button question - a house with a baby in
+   * it, one where somebody works shifts, and one locked from eight to six are
+   * three different load curves. See `blendProfile`.
+   *
+   * Optional: without it `occupancy` decides alone and nothing changes.
+   */
+  readonly daytimePresence?: number;
   readonly connectionPhase: ConnectionPhase;
   /**
    * Date of an existing net-metering or net-billing agreement, ISO. Undefined
@@ -239,6 +255,15 @@ export interface EligibilityFinding {
   readonly code: EligibilityCode;
   readonly severity: EligibilitySeverity;
   readonly message: string;
+  /**
+   * The same finding in Urdu.
+   *
+   * These are the sentences that tell somebody their application will be
+   * refused, or that they are about to forfeit a rate they cannot get back.
+   * They are the last thing on the page that should arrive in a language the
+   * reader did not ask for.
+   */
+  readonly messageUr: string;
   /** Extra upfront cost this finding implies, if it can be quantified. */
   readonly impliedCostPkr?: readonly [low: number, high: number];
 }
@@ -285,6 +310,15 @@ export interface SolarAdvice {
   readonly recommended: SizeAssessment | null;
   readonly recommendationReason: string;
   readonly assumptions: readonly string[];
+  /**
+   * The same modelling notes in Urdu, entry for entry.
+   *
+   * These sit in a fold rather than on the page, which is not a reason to leave
+   * them in English: the fold is where somebody goes when they have decided to
+   * check our working, and a reader who has to switch language to do that is
+   * being told the working is not really for them.
+   */
+  readonly assumptionsUr: readonly string[];
   readonly provenance: Provenance;
 }
 
@@ -382,6 +416,19 @@ export interface PathComparison {
   readonly headlineUr: string;
   /** Short supporting sentences, already in plain English. */
   readonly body: readonly string[];
+  /**
+   * The same sentences in Urdu.
+   *
+   * Beside the English rather than in a dictionary, for the reason `headlineUr`
+   * already is: these sentences are assembled from the figures the verdict was
+   * decided on - which path won, how close the call was, whether the export
+   * figure came off the bill or was modelled - and a translator handed the
+   * sentence without the figures cannot write the branch it belongs to.
+   *
+   * Same length as `body`, entry for entry, so the two can be read against each
+   * other when either is edited.
+   */
+  readonly bodyUr: readonly string[];
   readonly recommendedPath: SolarPath | null;
   readonly grandfathering: GrandfatheringLoss | null;
   readonly expansion: ExpansionAssessment | null;

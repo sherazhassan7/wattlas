@@ -600,6 +600,10 @@ describe('the verdict is a recommendation with a reason, not a table', () => {
       expect(c.headlineUr.length).toBeGreaterThan(0);
       // Urdu block, so the page is never left with an English-only heading.
       expect(c.headlineUr).toMatch(/[؀-ۿ]/);
+      /* And the body with it. The headline alone in Urdu over an English
+         paragraph is the worst of the three states: it looks translated. */
+      expect(c.bodyUr.length, 'bodyUr is not the same length as body').toBe(c.body.length);
+      for (const line of c.bodyUr) expect(line).toMatch(/[؀-ۿ]/);
       expect(c.body.length).toBeGreaterThan(0);
     }
   });

@@ -395,6 +395,34 @@ function breakdownOf(ctx: HouseholdContext) {
  * rare, and the alternative was paying for twenty-nine thousand tokens of
  * monthly flows on every solar question in case one of them came up.
  */
+/**
+ * Drop every `*Ur` twin from a tool result.
+ *
+ * The engine now writes its prose twice, English and Urdu, so the results page
+ * can be read in either. The MODEL needs neither copy translated: it is told
+ * which language to answer in and writes its own sentences, so shipping the
+ * Urdu doubled the payload of every solar question and bought nothing. This is
+ * what the size test at tools.test.ts caught.
+ *
+ * Keyed on the suffix rather than a list of field names on purpose: a new twin
+ * added to the engine is dropped here automatically, which is the failure mode
+ * worth defending against - nobody adding `caveatsUr` to a new caveat list will
+ * think to come and edit a trimmer in the chat layer.
+ *
+ * Applied once at the boundary in `executeTool`, so it covers every tool rather
+ * than the one that happened to trip the size test.
+ */
+function withoutUrdu<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(withoutUrdu) as unknown as T;
+  if (!value || typeof value !== 'object') return value;
+  const out: Record<string, unknown> = {};
+  for (const key in value as Record<string, unknown>) {
+    if (/Ur$/.test(key)) continue;
+    out[key] = withoutUrdu((value as Record<string, unknown>)[key]);
+  }
+  return out as unknown as T;
+}
+
 function trimAdvice(advice: SolarAdvice) {
   return {
     ...advice,
@@ -424,6 +452,14 @@ const num = (a: Args, k: string): number | undefined => {
  * than as a crash.
  */
 export function executeTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
+  /* Every result leaves here without its Urdu twins. They exist for the results
+     page, which renders one language or the other; the model is told which
+     language to answer in and writes its own prose, so carrying both through
+     the context window is paying twice for something used zero times. */
+  return withoutUrdu(runTool(name, args, ctx));
+}
+
+function runTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
   const a = (args && typeof args === 'object' ? args : {}) as Args;
 
   switch (name) {

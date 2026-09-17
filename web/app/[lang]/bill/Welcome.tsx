@@ -51,17 +51,13 @@ export default function Welcome({ t }: { t: Bill['welcome'] }) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    let seen = true;
-    try {
-      seen = window.localStorage.getItem(SEEN_KEY) !== null;
-    } catch {
-      // Storage blocked outright, so we cannot tell whether they are new. Not
-      // interrupting is the safe half of that guess: the alternative shows this
-      // dialog on every single load, which is how a helpful thing turns into
-      // the reason someone leaves.
-      seen = true;
-    }
-    if (!seen) setShow(true);
+    /* NO LONGER SHOWN UNPROMPTED.
+       This used to open itself on a first visit, and that made sense when the
+       page opened on "units this month" with no explanation of why anyone
+       should know that number. The page now opens on "show me your bill" with a
+       dropzone and one sentence, which explains itself - so a modal in front of
+       it is a door to close before you can start. It stays reachable from "How
+       this page works", where somebody who wants it can ask for it. */
 
     const onSummon = () => setShow(true);
     window.addEventListener(SHOW_WELCOME, onSummon);
@@ -113,7 +109,7 @@ export default function Welcome({ t }: { t: Bill['welcome'] }) {
           <button type="button" className="wb-submit" onClick={dismiss} autoFocus>
             {t.start}
           </button>
-          <Link href="/bill/photo" className="wb-welcome__alt" onClick={dismiss}>
+          <Link href="/bill" className="wb-welcome__alt" onClick={dismiss}>
             <FileUp size={15} strokeWidth={1.9} aria-hidden="true" />
             {t.uploadInstead}
           </Link>

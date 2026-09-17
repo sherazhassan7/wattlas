@@ -137,6 +137,22 @@ describe('nothing on this screen can ship without its Urdu', () => {
       }
     }
   });
+
+  it('gives every upgrade an Urdu label too', () => {
+    /* The upgrades are the ranked actions - "replace a non-inverter AC with an
+       inverter model" is the single most valuable sentence this tool prints -
+       and they are data, so a new one added to the file without a translation
+       would reach an Urdu reader in English and nothing would have complained.
+       This is what complains. */
+    const arabic = /[؀-ۿ]/;
+    const upgrades = (appliancesJson as unknown as { _upgrades: { from: string; to: string; label: string; labelUr?: string }[] })._upgrades;
+    expect(upgrades.length).toBeGreaterThan(0);
+    for (const u of upgrades) {
+      const where = `${u.from} -> ${u.to}`;
+      expect(u.labelUr, `${where}.labelUr`).toBeTruthy();
+      expect(arabic.test(u.labelUr ?? ''), `${where}.labelUr is not Urdu`).toBe(true);
+    }
+  });
 });
 
 describe('an air conditioner that also heats is counted once per bill', () => {

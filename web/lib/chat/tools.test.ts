@@ -5,6 +5,7 @@ import type { HouseholdContext } from './context';
 
 const household: HouseholdContext = {
   source: 'form',
+  assumed: [],
   capturedAt: '2026-08-08T00:00:00.000Z',
   household: {
     city: 'Lahore',
@@ -82,6 +83,18 @@ describe('the solar tool result is trimmed for the conversation', () => {
     // this quietly growing back.
     const chars = JSON.stringify(solar()).length;
     expect(chars).toBeLessThan(16_000);
+  });
+
+  it('does not ship the engine\'s Urdu twins to the model', () => {
+    /* The engine writes its prose twice so the results page can be read in
+       either language. Sending both to the model doubled the payload of every
+       solar question and bought nothing: it is told which language to answer
+       in and writes its own sentences. This is what caught it - the size test
+       above went from 12k to 17k characters the moment the twins landed. */
+    const json = JSON.stringify(solar());
+    expect(json).not.toMatch(/"[a-zA-Z]+Ur"\s*:/);
+    // And nothing Urdu reached it by another name either.
+    expect(json).not.toMatch(/[؀-ۿ]/);
   });
 
   it('still gives the model enough numbers to compare sizes', () => {

@@ -345,7 +345,8 @@
         12000
       ],
       "label": "Replace an older ceiling fan with a DC fan",
-      "_note": "For most non-AC households this is the single highest-value action in the whole tool. An older fan draws about 120 W against 48 W for a DC one, so a house running four of them for twelve hours a day saves roughly 100 units a month."
+      "_note": "For most non-AC households this is the single highest-value action in the whole tool. An older fan draws about 120 W against 48 W for a DC one, so a house running four of them for twelve hours a day saves roughly 100 units a month.",
+      "labelUr": "پرانا پنکھا بدل کر DC پنکھا لگائیں"
     },
     {
       "from": "fan_ceiling_ac",
@@ -354,7 +355,8 @@
         6000,
         12000
       ],
-      "label": "Replace a star-rated ceiling fan with a DC fan"
+      "label": "Replace a star-rated ceiling fan with a DC fan",
+      "labelUr": "سٹار ریٹڈ پنکھا بدل کر DC پنکھا لگائیں"
     },
     {
       "from": "light_bulb",
@@ -363,7 +365,8 @@
         200,
         500
       ],
-      "label": "Replace a filament bulb with LED"
+      "label": "Replace a filament bulb with LED",
+      "labelUr": "فلامنٹ بلب بدل کر LED لگائیں"
     },
     {
       "from": "light_tube",
@@ -372,7 +375,8 @@
         400,
         900
       ],
-      "label": "Replace an old tube light with LED"
+      "label": "Replace an old tube light with LED",
+      "labelUr": "پرانی ٹیوب لائٹ بدل کر LED لگائیں"
     },
     {
       "from": "ac_1_5ton",
@@ -381,7 +385,8 @@
         120000,
         220000
       ],
-      "label": "Replace a non-inverter AC with an inverter model"
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
     },
     {
       "from": "ac_1ton",
@@ -390,7 +395,8 @@
         100000,
         180000
       ],
-      "label": "Replace a non-inverter AC with an inverter model"
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
     },
     {
       "from": "ac_2ton",
@@ -399,7 +405,8 @@
         150000,
         260000
       ],
-      "label": "Replace a non-inverter AC with an inverter model"
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
     },
     {
       "from": "ac_1_5ton_heat",
@@ -409,7 +416,8 @@
         220000
       ],
       "label": "Replace a non-inverter AC with an inverter model",
-      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one."
+      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one.",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
     },
     {
       "from": "ac_1ton_heat",
@@ -419,7 +427,8 @@
         180000
       ],
       "label": "Replace a non-inverter AC with an inverter model",
-      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one."
+      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one.",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
     },
     {
       "from": "ac_2ton_heat",
@@ -429,7 +438,8 @@
         260000
       ],
       "label": "Replace a non-inverter AC with an inverter model",
-      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one."
+      "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one.",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
     }
   ],
   "_heatingDerivation": {

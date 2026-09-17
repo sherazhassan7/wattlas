@@ -83,6 +83,11 @@ export function assessEligibility(
         `${NET_BILLING_START}, so you keep the old net metering rate until it expires. That is worth ` +
         'far more than the current export credit. Adding panels counts as a material modification ' +
         'and would forfeit it. Do not expand this system without checking what you would lose first.',
+      messageUr:
+        `آپ کا نیٹ میٹرنگ معاہدہ ${agreementDate} کا ہے، ${NET_BILLING_START} سے پہلے کا، اس لیے ` +
+        'اس کی میعاد ختم ہونے تک آپ کو پرانا نیٹ میٹرنگ ریٹ ملتا رہے گا۔ وہ موجودہ ایکسپورٹ کریڈٹ سے ' +
+        'کہیں زیادہ قیمتی ہے۔ پینل بڑھانا معاہدے میں بنیادی تبدیلی شمار ہوتا ہے اور یہ ریٹ ختم کر دے گا۔ ' +
+        'پہلے یہ دیکھے بغیر کہ آپ کیا کھو رہے ہیں، اس سسٹم کو نہ بڑھائیں۔',
     });
   }
 
@@ -97,6 +102,11 @@ export function assessEligibility(
             'A single-phase connection has to be upgraded before a grid-tied system can be approved. ' +
             'The upgrade cost below is an unverified placeholder; ask your DISCO for a connection charge ' +
             'estimate before committing to anything.',
+          messageUr:
+            'پروزیومر ریگولیشنز 2026 درخواست دہندہ کو تھری فیز 400V یا 11 kV صارف کے طور پر بیان کرتے ' +
+            'ہیں۔ گرڈ سے منسلک سسٹم کی منظوری سے پہلے سنگل فیز کنکشن کو اپ گریڈ کرانا پڑتا ہے۔ نیچے دی ' +
+            'گئی اپ گریڈ کی لاگت ایک غیر تصدیق شدہ عارضی اندازہ ہے؛ کچھ بھی طے کرنے سے پہلے اپنے ڈسکو ' +
+            'سے کنکشن چارج کا تخمینہ لے لیں۔',
           impliedCostPkr: PHASE_UPGRADE_COST_PKR,
         });
         break;
@@ -107,6 +117,9 @@ export function assessEligibility(
           message:
             'Whether your connection is single or three phase decides whether you can apply at all. ' +
             'It is printed on your bill and on the meter. Check before going further.',
+          messageUr:
+            'آپ کا کنکشن سنگل فیز ہے یا تھری فیز، اسی سے طے ہوتا ہے کہ آپ درخواست دے بھی سکتے ہیں یا ' +
+            'نہیں۔ یہ آپ کے بل پر اور میٹر پر لکھا ہوتا ہے۔ آگے بڑھنے سے پہلے دیکھ لیں۔',
         });
         break;
     }
@@ -120,6 +133,10 @@ export function assessEligibility(
         `A ${kwp} kWp system exceeds your sanctioned load of ${household.sanctionedLoadKw} kW. ` +
         'Installed capacity may not exceed sanctioned load. Either size down, or apply to your DISCO ' +
         'for a load extension first.',
+      messageUr:
+        `${kwp} kWp کا سسٹم آپ کے ${household.sanctionedLoadKw} kW سینکشنڈ لوڈ سے زیادہ ہے۔ لگائی گئی ` +
+        'صلاحیت سینکشنڈ لوڈ سے زیادہ نہیں ہو سکتی۔ یا تو سائز کم کریں، یا پہلے اپنے ڈسکو سے لوڈ بڑھوانے ' +
+        'کی درخواست کریں۔',
     });
   }
 
@@ -132,6 +149,10 @@ export function assessEligibility(
         'power cut, because an inverter with no storage and no grid behind it has nothing to hold it ' +
         'up. You would still need your grid connection for the evening, for the night and for every ' +
         'cloudy day. Plan on keeping the meter.',
+      messageUr:
+        'بیٹری کے بغیر یہ سسٹم آپ کو غروبِ آفتاب کے بعد کچھ نہیں دیتا اور دن میں بجلی جانے پر بھی کچھ ' +
+        'نہیں، کیونکہ جس انورٹر کے پیچھے نہ بیٹری ہو نہ گرڈ، اسے سنبھالنے والا کچھ نہیں ہوتا۔ شام، رات ' +
+        'اور ہر ابر آلود دن کے لیے آپ کو گرڈ کا کنکشن پھر بھی چاہیے ہوگا۔ میٹر رکھنے کا ہی حساب رکھیں۔',
     });
   }
 
@@ -140,6 +161,7 @@ export function assessEligibility(
       code: 'BELOW_MIN_QUOTABLE',
       severity: 'blocking',
       message: `No reliable pricing exists below ${costs.minQuotableKwp} kWp, so no figure is quoted.`,
+      messageUr: `${costs.minQuotableKwp} kWp سے نیچے کوئی قابلِ بھروسا قیمت موجود نہیں، اس لیے کوئی ہندسہ نہیں دیا جا رہا۔`,
     });
   }
   if (kwp > costs.maxQuotableKwp) {
@@ -147,6 +169,7 @@ export function assessEligibility(
       code: 'ABOVE_MAX_QUOTABLE',
       severity: 'blocking',
       message: `No reliable pricing exists above ${costs.maxQuotableKwp} kWp, so no figure is quoted.`,
+      messageUr: `${costs.maxQuotableKwp} kWp سے اوپر کوئی قابلِ بھروسا قیمت موجود نہیں، اس لیے کوئی ہندسہ نہیں دیا جا رہا۔`,
     });
   }
 
@@ -158,6 +181,10 @@ export function assessEligibility(
         'Your distribution transformer may already be at the distributed generation saturation limit, ' +
         'in which case your application is refused regardless of anything else here. This tool cannot ' +
         'see that. Ask your DISCO before you pay a deposit.',
+      messageUr:
+        'ہو سکتا ہے آپ کا ڈسٹری بیوشن ٹرانسفارمر پہلے ہی ڈسٹری بیوٹڈ جنریشن کی حد پر ہو، جس صورت میں ' +
+        'باقی سب کچھ ٹھیک ہونے کے باوجود آپ کی درخواست مسترد ہو جائے گی۔ یہ ٹول اسے نہیں دیکھ سکتا۔ ' +
+        'بیعانہ دینے سے پہلے اپنے ڈسکو سے پوچھ لیں۔',
     });
   }
 

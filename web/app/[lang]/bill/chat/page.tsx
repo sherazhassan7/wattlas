@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 
+import Link from '@/components/i18n/link';
+
 import BijliBaba from '@/components/bijli-baba';
 import ChatPanel from './ChatPanel';
-import RouteNav from '../RouteNav';
 import '../bill.css';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import type { Locale } from '@/lib/i18n/config';
@@ -29,7 +30,12 @@ export default function ChatPage({ params }: { params: { lang: Locale } }) {
         </div>
         <p className="wb-babahead__line">{d.chat.line}</p>
         <p className="wb-standfirst">{d.chat.standfirst}</p>
-        <RouteNav t={d.routes} />
+        {/* One way back, not a three-way choice. Uploading a document is the
+            first thing /bill asks for now, so the form and the photo are the
+            same door and presenting them as two was half the confusion. */}
+        <Link href="/bill" className="wb-backlink">
+          {d.routes.form.label}
+        </Link>
       </header>
 
       <ChatPanel t={d.chatUi} upload={d.upload} />

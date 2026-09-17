@@ -78,40 +78,62 @@ describe('the numeric guard', () => {
     expect(guardReply('About 40% of it gets used in the house.', a).ok).toBe(true);
   });
 
-  it('FAILS an annual figure the model derived by multiplying a monthly one by twelve', () => {
-    // 4448.10 x 12 = 53377.20. Nothing produced that number, and it is wrong
-    // besides: the slab moves across the year, so twelve times one month is not
-    // the year. There is a tool for annual figures; it must be called.
+  it('MARKS an annual figure the model derived by multiplying a monthly one by twelve', () => {
+    /* 4448.10 x 12 = 53377.20. Nothing produced that number, and it is wrong
+       besides: the slab moves across the year, so twelve times one month is not
+       the year. There is a tool for annual figures.
+       This used to be DISCARDED along with the whole reply. It now ships with
+       the label that says no calculation here produced it, because refusing
+       every untraceable figure also refused every honest answer to a general
+       question — see the note on `plausible`. The monthly figure beside it
+       keeps its own chip, so the two are visibly different kinds of fact. */
     const a = allowed({ toolResults: [savingResult] });
     const r = guardReply('That is Rs 4,448.10 a month, so about Rs 53,377 a year.', a);
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('unwhitelisted_figure');
-    expect(r.offending.map((f) => f.value)).toContain(53377);
+    expect(r.ok).toBe(true);
+    expect(r.untraced.map((f) => f.value)).toContain(53377);
+    expect(r.untraced.map((f) => f.value)).not.toContain(4448.1);
   });
 
-  it('fails a plausible-looking tariff rate that is not in the table', () => {
-    // 34.90 sits between the real 33.10 and 36.46 and looks entirely credible.
-    // That is exactly why this is a whitelist and not a sanity check.
-    //
-    // Note 34.50 would PASS, and correctly so: it is 34.53 - the notified TOU
-    // off-peak rate - to three significant figures. The rounding allowance is
-    // what lets a reply say "about" instead of inventing false precision, and
-    // it necessarily widens the set of speakable numbers.
+  it('marks a plausible-looking tariff rate that is not in the table', () => {
+    /* 34.90 sits between the real 33.10 and 36.46 and looks entirely credible.
+       Under the whitelist that was the point: a credible wrong number is the
+       dangerous one. Under the sanity check it ships labelled, and the label is
+       what a reader now has instead. This is the clearest example of what the
+       change costs, and it is recorded here on purpose. */
     const a = allowed({ toolResults: [chargesResult] });
     const r = guardReply('Above 200 units you are charged Rs 34.90 per unit.', a);
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('unwhitelisted_figure');
+    expect(r.ok).toBe(true);
+    expect(r.untraced.map((f) => f.value)).toContain(34.9);
+  });
+
+  it('still refuses a figure that is not a number anyone could mean', () => {
+    // The bar that replaced the whitelist. Wide, but not absent.
+    const a = allowed({ toolResults: [chargesResult] });
+    for (const bad of [
+      'Your bill this month is Rs 84,000,000.',
+      'It pays for itself in about 450 years.',
+      'You used 90,000 units.',
+      'Your sanctioned load is 900 kW.',
+    ]) {
+      const r = guardReply(bad, a);
+      expect(r.ok, bad).toBe(false);
+      expect(r.reasons, bad).toContain('implausible_figure');
+    }
   });
 
   it('passes a real rate read off the notified table', () => {
     expect(guardReply('That band is Rs 33.10 per unit.', allowed()).ok).toBe(true);
   });
 
-  it('fails a payback figure when no solar tool was called this turn', () => {
+  it('marks a payback figure when no solar tool was called this turn', () => {
+    /* `payback_without_tool` is gone with the other topic bans. A payback the
+       solar advisor did not produce is no longer discarded — it is labelled as
+       not having come from the calculator, which tells the reader the true
+       thing and leaves them able to ask for the real one. */
     const a = allowed({ toolResults: [chargesResult], solarToolCalled: false });
     const r = guardReply('Solar would pay for itself in about 6 to 8 years.', a);
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('payback_without_tool');
+    expect(r.ok).toBe(true);
+    expect(r.untraced.map((f) => f.value)).toContain(6);
   });
 
   it('allows a payback range once the solar tool has actually run', () => {
@@ -122,14 +144,18 @@ describe('the numeric guard', () => {
     expect(guardReply('It pays for itself in about 6.1 to 8.4 years.', a).ok).toBe(true);
   });
 
-  it('passes "three things" and fails "Rs 3" when 3 is not whitelisted', () => {
+  it('chips "Rs 3" but leaves "three things" alone', () => {
+    // A bare small integer is a count, not a claim, and gets no label at all.
+    // The same digits with a currency marker are a claim about money, and carry
+    // one even though nothing here produced the figure.
     const a = allowed();
-    expect(guardReply('There are three things you could do, and 3 of them are free.', a).ok).toBe(
-      true,
-    );
-    const r = guardReply('The meter rent is Rs 3 a month.', a);
-    expect(r.ok).toBe(false);
-    expect(r.offending.map((f) => f.value)).toContain(3);
+    const plain = guardReply('There are three things you could do, and 3 of them are free.', a);
+    expect(plain.ok).toBe(true);
+    expect(plain.untraced).toHaveLength(0);
+
+    const money = guardReply('The meter rent is Rs 3 a month.', a);
+    expect(money.ok).toBe(true);
+    expect(money.untraced.map((f) => f.value)).toContain(3);
   });
 
   it('passes numbers the user themselves typed', () => {
@@ -145,8 +171,11 @@ describe('the numeric guard', () => {
     const a = allowed();
     expect(guardReply('Net billing replaced net metering on 9 February 2026.', a).ok).toBe(true);
     expect(guardReply('Those records go back to 1998.', a).ok).toBe(true);
-    // The same digits with a currency marker are a claim, and get checked.
-    expect(guardReply('The charge is Rs 1998.', a).ok).toBe(false);
+    // The same digits with a currency marker are a claim. It ships, because a
+    // 1,998-rupee charge is a real thing to say, and it ships labelled.
+    const money = guardReply('The charge is Rs 1998.', a);
+    expect(money.ok).toBe(true);
+    expect(money.untraced.map((f) => f.value)).toContain(1998);
   });
 });
 
@@ -229,13 +258,13 @@ describe('the two topic bans that were removed', () => {
     expect(r.ok).toBe(true);
   });
 
-  it('still discards an INVENTED figure in that same sentence', () => {
-    // The topic ban went; the number check did not. This is the line between
-    // "answer the question" and "make something up", and it has not moved.
+  it('labels an invented figure in that same sentence', () => {
+    // The topic ban went and so did the whitelist; what is left says where a
+    // figure came from rather than whether it may be said.
     const a = allowed({ hasTouMeter: false });
     const r = guardReply('Shifting to off-peak would save you Rs 4,812 a month.', a);
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('unwhitelisted_figure');
+    expect(r.ok).toBe(true);
+    expect(r.untraced.map((f) => f.value)).toContain(4812);
   });
 });
 
@@ -243,14 +272,15 @@ describe('guardStats', () => {
   it('counts what it checked and what it rejected', () => {
     const a = allowed();
     guardReply('Rs 33.10 per unit.', a);
-    guardReply('Rs 34.90 per unit.', a);
+    guardReply('Your bill is Rs 84,000,000.', a);
     const s = guardStats();
     expect(s.checked).toBe(2);
     expect(s.rejected).toBe(1);
     expect(s.rate).toBeCloseTo(0.5, 6);
-    // The rejected text is kept for review. A rate above roughly 5% in
-    // production means the system prompt is under-constrained.
-    expect(s.recent[0].reply).toContain('34.90');
+    // The rejected text is kept for review. Rejections should now be rare: the
+    // bar is realism, so anything here is a malfunction rather than an
+    // untraceable figure.
+    expect(s.recent[0].reply).toContain('84,000,000');
   });
 });
 
@@ -278,12 +308,13 @@ describe('a conversation may quote its own earlier replies', () => {
     expect(r.ok, r.offending.map((f) => f.raw).join(',')).toBe(true);
   });
 
-  it('still rejects new arithmetic on old figures', () => {
-    // 174 + 1392 licenses neither their sum nor any other invention. Quoting
-    // an approved figure is not a claim; combining two of them is.
+  it('marks new arithmetic on old figures rather than passing it off as traced', () => {
+    // 174 + 1392 licenses neither their sum nor any other invention. Quoting an
+    // approved figure is not a claim; combining two of them is — and the label
+    // is now what says so.
     const r = guardReply('Together that is 1566 rupees of opportunity.', allowed);
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('unwhitelisted_figure');
+    expect(r.ok).toBe(true);
+    expect(r.untraced.map((f) => f.value)).toContain(1566);
   });
 
   it('does not let history smuggle a figure past the structural rules', () => {
@@ -329,18 +360,18 @@ describe('subtotals of an additive list are quotable', () => {
     expect(r.ok, r.offending.map((f) => f.raw).join(',')).toBe(true);
   });
 
-  it('still refuses a product', () => {
-    /* The case the guard exists for. 174 x 12 is not a subset sum of anything,
-       and it must keep failing: the slab a household sits in moves across the
-       year, so an annual figure is not a monthly one multiplied out. */
+  it('does not treat a product as a subset sum', () => {
+    /* 174 x 12 is not a subset sum of anything, and must not be mistaken for
+       one: the slab a household sits in moves across the year, so an annual
+       figure is not a monthly one multiplied out. It is untraced, not traced. */
     const r = guardReply('Over a year that is 2088 units.', allowed);
-    expect(r.ok).toBe(false);
-    expect(r.reasons).toContain('unwhitelisted_figure');
+    expect(r.ok).toBe(true);
+    expect(r.untraced.map((f) => f.value)).toContain(2088);
   });
 
-  it('still refuses a figure that is nothing to do with the list', () => {
+  it('does not trace a figure that is nothing to do with the list', () => {
     const r = guardReply('That works out at 3312 units a month.', allowed);
-    expect(r.ok).toBe(false);
+    expect(r.untraced.map((f) => f.value)).toContain(3312);
   });
 
   it('does not add across two different lists', () => {
@@ -351,10 +382,14 @@ describe('subtotals of an additive list are quotable', () => {
       toolResults: [{ a: [{ kwh: 100 }, { kwh: 200 }], b: [{ pkr: 7 }, { pkr: 9 }] }],
       solarToolCalled: false,
     });
-    expect(guardReply('That comes to 300 units.', two).ok).toBe(true);
-    expect(guardReply('That comes to 16 rupees.', two).ok).toBe(true);
-    // 200 + 9, one from each list.
-    expect(guardReply('That comes to 209 rupees.', two).ok).toBe(false);
+    // Within a list, a subtotal traces and carries an engine label.
+    expect(guardReply('That comes to 300 units.', two).untraced).toHaveLength(0);
+    expect(guardReply('That comes to 16 rupees.', two).untraced).toHaveLength(0);
+    // 200 + 9, one from each list. It is sane, so it ships — but it does NOT
+    // trace, and the label is what separates it from the two above.
+    const crossed = guardReply('That comes to 209 rupees.', two);
+    expect(crossed.ok).toBe(true);
+    expect(crossed.untraced.map((f) => f.value)).toContain(209);
   });
 });
 

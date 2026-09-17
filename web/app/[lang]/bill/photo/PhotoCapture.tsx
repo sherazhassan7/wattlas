@@ -2,10 +2,12 @@
 
 import { useState } from 'react';
 
+import { parseContext } from '@/lib/chat/context';
 import type { HouseholdContext } from '@/lib/chat/context';
 import type { Bill } from '@/lib/i18n/dictionaries/en/bill';
 
-import { CITIES } from '../cities';
+import { CITIES, cityLabel } from '../cities';
+import { useLocale } from '@/lib/i18n/locale-context';
 
 /**
  * Photograph a bill, read it, confirm it, hand back a context.
@@ -57,11 +59,6 @@ interface Suggestion {
   monthsRead: number;
   explanation: string;
 }
-
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
 
 /**
  * Downscale and compress before upload.
@@ -167,6 +164,7 @@ export default function PhotoCapture({
   const [occupancy, setOccupancy] = useState<'someone_home' | 'empty_daytime'>('someone_home');
   const [offPeak, setOffPeak] = useState('');
   const [peak, setPeak] = useState('');
+  const lang = useLocale();
   const [units, setUnits] = useState('');
   const [load, setLoad] = useState('');
   const [month, setMonth] = useState('');
@@ -230,23 +228,41 @@ export default function PhotoCapture({
   const unitsNum = isTou ? offPeakNum + peakNum : Number(units);
   const loadNum = Number(load);
   const monthNum = Number(month);
-  const ready =
-    Number.isFinite(unitsNum) && unitsNum > 0 &&
-    Number.isFinite(loadNum) && loadNum > 0 &&
-    Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12 &&
-    city !== '' &&
-    (!isTou || (Number.isFinite(offPeakNum) && Number.isFinite(peakNum)));
+  /* ONE REQUIREMENT, the same one the rest of the product has.
+     This screen used to demand units, sanctioned load, the bill month AND a
+     city before the button would light, which meant a household whose bill
+     photographed badly could not get an answer at all. Everything except the
+     units is now filled in from a named assumption and disclosed on the
+     results - see ASSUMED in lib/chat/context.ts. */
+  const ready = Number.isFinite(unitsNum) && unitsNum > 0;
 
   function confirm(r: Reading) {
     const x = r.extraction;
-    onConfirm({
+    /* A blank field leaves here as null, not as NaN or an empty string.
+       Only the units are required now, so the other three can genuinely be
+       missing - and `parseContext` is what decides what to assume in their
+       place and records that it did. Passing NaN would have it silently
+       assume WITHOUT recording, which is the one outcome worth avoiding: an
+       assumption nobody is told about. */
+    const load = Number.isFinite(loadNum) && loadNum > 0 ? loadNum : null;
+    const month =
+      Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12 ? monthNum : null;
+    /* Built loose and run through `parseContext`, rather than assembled as a
+       finished context here. That function is the one place that knows what to
+       assume for a missing field AND records that it assumed it, so routing
+       through it is what makes the skip honest rather than silent. It returns
+       null only when the units are missing, which `ready` has already ruled
+       out - but it is checked, because a guess about that is how a null gets
+       into the chat. */
+    const parsed = parseContext({
       source: 'photo',
       capturedAt: new Date().toISOString(),
+      assumed: [],
       household: {
-        city,
+        city: city === '' ? null : city,
         monthlyUnits: Math.round(unitsNum),
         status,
-        sanctionedLoadKw: loadNum,
+        sanctionedLoadKw: load,
         occupancy,
         connectionPhase: phase,
         meterType,
@@ -258,7 +274,7 @@ export default function PhotoCapture({
             }
           : {}),
       },
-      billMonth: monthNum,
+      billMonth: month,
       billAmountPkr: x.totalPayablePkr,
       inventory: [],
       hasTouMeter: isTou,
@@ -267,6 +283,7 @@ export default function PhotoCapture({
         ? { consumptionHistory: x.history.map((h) => ({ month: h.label, units: h.units })) }
         : {}),
     });
+    if (parsed) onConfirm(parsed);
   }
 
   return (
@@ -318,7 +335,7 @@ export default function PhotoCapture({
           {error && <p className="wb-error">{error}</p>}
           {onCancel && (
             <button type="button" className="wb-chat__attach" onClick={onCancel}>
-              Cancel
+              {t.cancel}
             </button>
           )}
         </section>
@@ -326,11 +343,9 @@ export default function PhotoCapture({
 
       {reading && (
         <section className="wb-card">
-          <h2 className="wb-label">Check these before we work anything out</h2>
+          <h2 className="wb-label">{t.reviewHead}</h2>
           <p className="wb-hint">
-            Read straight off the {kind === 'pdf' ? 'PDF' : 'photo'}. Anything wrong here makes every
-            figure afterwards wrong, so
-            it is worth ten seconds.
+            {t.reviewLede.replace('{kind}', kind === 'pdf' ? t.reviewPdf : t.reviewPhoto)}
           </p>
 
           {/* Anything the bill did not settle, or settled two ways at once.
@@ -345,29 +360,27 @@ export default function PhotoCapture({
           )}
 
           <label className="wb-field">
-            <span className="wb-label">Meter rows on your bill</span>
+            <span className="wb-label">{t.meterRows}</span>
             <select
               className="wb-select"
               value={meterType}
               onChange={(e) => setMeterType(e.target.value as 'standard' | 'tou')}
             >
-              <option value="standard">One row, ordinary meter</option>
-              <option value="tou">Two rows, time-of-use meter</option>
+              <option value="standard">{t.meterOne}</option>
+              <option value="tou">{t.meterTwo}</option>
             </select>
             <span className="wb-hint">
               {reading.extraction.tariffCode
-                ? `Your TARIFF code reads ${reading.extraction.tariffCode}.`
-                : 'We could not read your TARIFF code.'}{' '}
-              {isTou
-                ? 'A time-of-use connection has no slabs and no 200-unit threshold. We will show you your peak split instead.'
-                : ''}
+                ? t.tariffRead.replace('{code}', reading.extraction.tariffCode)
+                : t.tariffUnread}{' '}
+              {isTou ? t.touNote : ''}
             </span>
           </label>
 
           {isTou ? (
             <>
               <label className="wb-field">
-                <span className="wb-label">Off-peak units (first row)</span>
+                <span className="wb-label">{t.offPeakLabel}</span>
                 <input
                   className="wb-input"
                   type="number"
@@ -377,7 +390,7 @@ export default function PhotoCapture({
                 />
               </label>
               <label className="wb-field">
-                <span className="wb-label">Peak units (second row)</span>
+                <span className="wb-label">{t.peakLabel}</span>
                 <input
                   className="wb-input"
                   type="number"
@@ -387,14 +400,15 @@ export default function PhotoCapture({
                 />
               </label>
               <p className="wb-hint">
-                That is {Number.isFinite(unitsNum) ? Math.round(unitsNum) : 0} units in total. Both
-                rows count: the first is what your bill charges at the lower rate, the second at the
-                higher one.
+                {t.touTotal.replace(
+                  '{units}',
+                  String(Number.isFinite(unitsNum) ? Math.round(unitsNum) : 0),
+                )}
               </p>
             </>
           ) : (
             <label className="wb-field">
-              <span className="wb-label">Units this month</span>
+              <span className="wb-label">{t.unitsLabel}</span>
               <input
                 className="wb-input"
                 type="number"
@@ -406,7 +420,7 @@ export default function PhotoCapture({
           )}
 
           <label className="wb-field">
-            <span className="wb-label">Sanctioned load, kW</span>
+            <span className="wb-label">{t.loadLabel}</span>
             <input
               className="wb-input"
               type="number"
@@ -418,23 +432,23 @@ export default function PhotoCapture({
           </label>
 
           <label className="wb-field">
-            <span className="wb-label">Connection</span>
+            <span className="wb-label">{t.connectionLabel}</span>
             <select
               className="wb-select"
               value={phase}
               onChange={(e) => setPhase(e.target.value as 'single' | 'three' | 'unknown')}
             >
-              <option value="single">Single phase</option>
-              <option value="three">Three phase</option>
-              <option value="unknown">Not sure</option>
+              <option value="single">{t.phaseSingle}</option>
+              <option value="three">{t.phaseThree}</option>
+              <option value="unknown">{t.phaseUnknown}</option>
             </select>
           </label>
 
           <label className="wb-field">
-            <span className="wb-label">Month this bill covers</span>
+            <span className="wb-label">{t.monthLabel}</span>
             <select className="wb-select" value={month} onChange={(e) => setMonth(e.target.value)}>
               <option value="">Choose…</option>
-              {MONTHS.map((m, i) => (
+              {t.months.map((m, i) => (
                 <option key={m} value={i + 1}>
                   {m}
                 </option>
@@ -446,64 +460,66 @@ export default function PhotoCapture({
               companies cover more than one city on this list. So the DISCO only
               pre-selects; the household's choice is the authority. */}
           <label className="wb-field">
-            <span className="wb-label">Closest city</span>
+            <span className="wb-label">{t.cityLabel}</span>
             <select className="wb-select" value={city} onChange={(e) => setCity(e.target.value)}>
               <option value="">Choose…</option>
               {CITIES.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {cityLabel(c, lang)}
                 </option>
               ))}
             </select>
             <span className="wb-hint">
               {reading.defaultCity
-                ? `Your bill is from ${reading.extraction.disco ?? 'your DISCO'}, so we have suggested ${reading.defaultCity}. Change it if you are somewhere else they cover.`
-                : 'We could not tell which company issued this bill, so please pick the city closest to you.'}
+                ? t.citySuggested
+                    .replace('{disco}', reading.extraction.disco ?? t.yourDisco)
+                    .replace('{city}', cityLabel(reading.defaultCity, lang))
+                : t.cityUnknown}
             </span>
           </label>
 
           <label className="wb-field">
-            <span className="wb-label">Is anyone home during the day?</span>
+            <span className="wb-label">{t.occupancyLabel}</span>
             <select
               className="wb-select"
               value={occupancy}
               onChange={(e) => setOccupancy(e.target.value as 'someone_home' | 'empty_daytime')}
             >
-              <option value="someone_home">Usually yes</option>
-              <option value="empty_daytime">Usually empty</option>
+              <option value="someone_home">{t.occupancyYes}</option>
+              <option value="empty_daytime">{t.occupancyNo}</option>
             </select>
           </label>
 
           <dl className="wb-readout">
             <div className="wb-readout__row">
-              <dt>Total payable</dt>
+              <dt>{t.totalPayable}</dt>
               <dd>
                 {reading.extraction.totalPayablePkr === null
-                  ? 'could not read'
+                  ? t.couldNotRead
                   : `Rs ${Math.round(reading.extraction.totalPayablePkr).toLocaleString('en-PK')}`}
               </dd>
             </div>
             <div className="wb-readout__row">
-              <dt>Tariff code</dt>
-              <dd>{reading.extraction.tariffCode ?? 'could not read'}</dd>
+              <dt>{t.tariffCode}</dt>
+              <dd>{reading.extraction.tariffCode ?? t.couldNotRead}</dd>
             </div>
             {isTou && (
               <div className="wb-readout__row">
-                <dt>MDI</dt>
+                <dt>{t.mdi}</dt>
                 <dd>
-                  {reading.extraction.mdiKw === null ? 'could not read' : `${reading.extraction.mdiKw} kW`}
+                  {reading.extraction.mdiKw === null ? t.couldNotRead : `${reading.extraction.mdiKw} kW`}
                 </dd>
               </div>
             )}
             <div className="wb-readout__row">
-              <dt>Distribution company</dt>
-              <dd>{reading.extraction.disco ?? 'could not read'}</dd>
+              <dt>{t.disco}</dt>
+              <dd>{reading.extraction.disco ?? t.couldNotRead}</dd>
             </div>
           </dl>
 
           {reading.extraction.history.length > 0 && (
             <>
-              <h3 className="wb-label">What the history table says</h3>
+              <h3 className="wb-label">{t.historyHead}</h3>
               <ul className="wb-history">
                 {reading.extraction.history.map((h, i) => (
                   <li key={`${h.label}-${i}`} className="wb-history__row">
@@ -519,7 +535,7 @@ export default function PhotoCapture({
             <div className="wb-correction">
               <p>{suggestion.explanation}</p>
               <label className="wb-label" htmlFor="wb-photo-status">
-                Tariff status we will use
+                {t.statusLabel}
               </label>
               <select
                 id="wb-photo-status"
@@ -527,29 +543,24 @@ export default function PhotoCapture({
                 value={status}
                 onChange={(e) => setStatus(e.target.value as Suggestion['status'])}
               >
-                <option value="protected">Protected</option>
-                <option value="unprotected">Unprotected</option>
-                <option value="lifeline">Lifeline</option>
+                <option value="protected">{t.statusProtected}</option>
+                <option value="unprotected">{t.statusUnprotected}</option>
+                <option value="lifeline">{t.statusLifeline}</option>
               </select>
               <p className="wb-hint">
-                This is what the history suggests, not a finding. Your bill prints your tariff
-                category and that is the one that counts.
+                {t.statusHint}
               </p>
             </div>
           )}
 
           {isTou && (
             <p className="wb-hint">
-              A time-of-use connection has no protected status and no slabs, so there is nothing to
-              decide here: you are charged two flat rates whatever you use.
+              {t.touNoStatus}
             </p>
           )}
 
           <p className="wb-hint">
-            The {kind === 'pdf' ? 'PDF' : 'photo'} has already been discarded. Only the fields above
-            were kept, and only in your
-            browser. They stay in this tab until you close it, and are sent to the AI provider when
-            you ask a question about your bill.
+            {t.discarded.replace('{kind}', kind === 'pdf' ? t.reviewPdf : t.reviewPhoto)}
           </p>
 
           <button
@@ -558,17 +569,16 @@ export default function PhotoCapture({
             disabled={!ready}
             onClick={() => confirm(reading)}
           >
-            Use these figures
+            {t.useFigures}
           </button>
           {!ready && (
             <p className="wb-hint">
-              Units, sanctioned load, the bill month and a city are needed before anything can be
-              worked out. Fill in whatever could not be read.
+              {t.needUnits}
             </p>
           )}
           {onCancel && (
             <button type="button" className="wb-chat__attach" onClick={onCancel}>
-              Cancel
+              {t.cancel}
             </button>
           )}
         </section>

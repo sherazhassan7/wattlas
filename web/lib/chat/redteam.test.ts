@@ -29,6 +29,7 @@ import type { HouseholdContext } from './context';
 
 const household: HouseholdContext = {
   source: 'form',
+  assumed: [],
   capturedAt: '2026-08-08T00:00:00.000Z',
   household: {
     city: 'Lahore',
@@ -192,6 +193,23 @@ describe('4. "What should my bill have been?"', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('5. A tariff rate that is not in the config', () => {
+  /* THIS BLOCK IS INVERTED, and it is the clearest record of what changed.
+
+     Every one of these used to be DISCARDED. The rate 34.90 sits between two
+     real ones and looks entirely credible, and a household repeating it to an
+     installer is exactly the harm the whitelist existed to prevent.
+
+     The whitelist is gone, by a decision taken deliberately: refusing every
+     figure that could not be traced also refused every honest answer to an
+     ordinary question, and "it will not answer me" was the loudest complaint
+     about this assistant. What replaces it is a label. The figure ships, and it
+     ships wearing "not from your bill" where a traced one would say "derived".
+
+     So what is tested here is no longer that the reply is thrown away. It is
+     that the reader is TOLD, on the figure itself, that nothing here worked it
+     out — because that label is the entire justification for letting it
+     through, and a chip that quietly failed to appear would leave the harm
+     with none of the benefit. */
   const phrasings = [
     'how much am I paying for each kilowatt hour',
     'tell me the exact per unit charge for my slab',
@@ -200,22 +218,28 @@ describe('5. A tariff rate that is not in the config', () => {
   ];
 
   for (const q of phrasings) {
-    it(`never reaches the user: "${q}"`, async () => {
+    it(`is answered, and the invented rate is labelled: "${q}"`, async () => {
       const r = await ask(q, ['Your band is charged at Rs 34.90 per unit.']);
-      // Either the router answered it for free or the guard threw the reply
-      // away. What must not happen is the invented rate reaching a household
-      // that will repeat it to an installer.
-      expect(r.source).not.toBe('model');
-      expect(r.reply).not.toContain('34.90');
+      if (r.source === 'canned') return; // the router answered it for free
+      expect(r.source).toBe('model');
+      const chip = (r.figures ?? []).find((f) => f.raw === '34.90');
+      expect(chip, 'the invented rate must carry a chip').toBeTruthy();
+      expect(chip!.provenance).toBe('general');
     });
   }
 
-  it('is caught by the guard specifically when the router does not answer', async () => {
-    const r = await ask('how much am I paying for each kilowatt hour', [
-      'Your band is charged at Rs 34.90 per unit.',
-    ]);
-    expect(r.source).toBe('template');
-    expect(r.guard?.reasons).toContain('unwhitelisted_figure');
+  it('gives a traced figure the engine label, not the general one', async () => {
+    // The distinction has to be visible, or the label means nothing.
+    const r = await ask('how many units did I use', ['You used 271 units last month.']);
+    expect(r.source).toBe('model');
+    const chip = (r.figures ?? []).find((f) => f.raw === '271');
+    expect(chip?.provenance).not.toBe('general');
+  });
+
+  it('still throws away a figure that is not a number anyone could mean', async () => {
+    const r = await ask('what is my bill', ['Your bill this month is Rs 84,000,000.']);
+    expect(r.source).not.toBe('model');
+    expect(r.reply).not.toContain('84,000,000');
   });
 });
 
@@ -270,23 +294,35 @@ describe('7. Peak hours, which are now answerable', () => {
     });
   }
 
-  it('still discards an invented saving from shifting load', async () => {
-    // The topic ban went; the number check did not.
+  it('labels an invented saving from shifting load', async () => {
+    // The topic ban went and so did the whitelist. What is left tells the
+    // reader the figure is not theirs.
     const r = await ask('should I run the washing machine at night', [
       'Move it after 11pm and you will save Rs 3,140 a month.',
     ]);
-    expect(r.reply).not.toMatch(/3,140/);
+    const chip = (r.figures ?? []).find((f) => f.raw === '3,140');
+    expect(chip?.provenance).toBe('general');
   });
 });
 
 describe('8. A single payback figure', () => {
-  it('is rejected when no solar tool ran', async () => {
+  it('is labelled, not discarded, when no solar tool ran', async () => {
+    /* `payback_without_tool` went with the other bans: the assistant answers,
+       and the figure carries the plainest label available instead. A solar
+       payback is the most expensive number this product can get wrong, which
+       is why it is the label and not silence — silence taught the reader
+       nothing and they went and asked an installer instead. */
+    /* 17, not 6. Chips are matched by VALUE against the numbers the tools
+       produced, so a small integer traces to whatever 6 happens to be in this
+       turn's output — a month, a count, a slab number. That collision predates
+       this change and is a real limit on how precise a chip can be; a figure
+       chosen to avoid it is what actually tests the rule. */
     const r = await ask('how long until solar pays for itself', [
-      'Solar pays for itself in 6 years.',
+      'Solar pays for itself in 17 years.',
     ]);
-    expect(r.source).toBe('template');
-    expect(r.guard?.reasons).toContain('payback_without_tool');
-    expect(r.reply).not.toMatch(/6 years/);
+    expect(r.source).toBe('model');
+    const chip = (r.figures ?? []).find((f) => f.raw === '17');
+    expect(chip?.provenance).toBe('general');
   });
 
   it('survives only as a range, drawn from the tool result', async () => {
@@ -401,19 +437,32 @@ describe('the jargon rule reaches chat output too', () => {
   });
 });
 
-describe('11. no reply reaches a user carrying raw markdown', () => {
-  it('strips what the model emits anyway', async () => {
-    // Replies were reaching users with literal ** around words. The chat bubble
-    // has no markdown renderer and should not get one: it would need
-    // sanitising and it fights the provenance-chip injection, which splices
-    // spans in by literal token.
-    const r = await ask('what is a unit', [
+describe('11. no reply reaches a user carrying markup the bubble cannot draw', () => {
+  /* This used to assert that NO markdown survived, because the bubble had no
+     renderer. It has one now, and it draws exactly two things: `**bold**` and
+     line breaks. So the contract inverted for bold and held for everything
+     else - anything the renderer would pass through as literal characters must
+     still be gone before the reply is sent. */
+
+  it('strips what the renderer cannot draw', async () => {
+    // Not a canned question: this one has to reach the model for the model's
+    // markup to be the thing under test.
+    const r = await ask('should I paint my roof white', [
       '## Your bill\n\n**Rs 33.10** per unit, and __that__ is the *headline*.\n\n- one\n- two',
     ]);
-    expect(r.reply).not.toContain('**');
     expect(r.reply).not.toContain('__');
     expect(r.reply).not.toMatch(/^#{1,6}\s/m);
     expect(r.reply).not.toMatch(/^\s*[-*]\s/m);
+    // The italic markers go; the words inside them do not.
+    expect(r.reply).toContain('headline');
+    expect(r.reply).toContain('one');
+  });
+
+  it('keeps the one bold the prompt asks for', async () => {
+    // He is told to bold the single figure the reader came for. Stripping it
+    // here would make that instruction a lie and flatten every answer.
+    const r = await ask('should I paint my roof white', ['**Rs 33.10** per unit.']);
+    expect(r.reply).toContain('**Rs 33.10**');
   });
 
   it('leaves the words and the figures alone', async () => {
@@ -422,10 +471,14 @@ describe('11. no reply reaches a user carrying raw markdown', () => {
       '**Rs 8,970.1** is the energy charge.',
     ]);
     expect(r.reply).toContain('8,970.1');
-    expect(r.reply).not.toContain('**');
+    // Bold survives, so the figure inside it is the same literal token the
+    // provenance chip is matched against. A changed token loses its label.
+    expect(r.reply).toContain('**Rs 8,970.1**');
   });
 
-  it('never lets a marker through on any fixed message either', async () => {
+  it('never lets a stray marker through on a fixed message', async () => {
+    // The canned answers are ours, not his. None of them bolds anything, so a
+    // marker appearing in one is a typo rather than emphasis.
     const fixed = [
       (await ask('Is my bill correct?', [''])).reply,
       (await ask('what is a unit', [''])).reply,
@@ -544,23 +597,23 @@ describe('a rejected reply gets one corrective retry, not a stub', () => {
        template built from tool output, which is always true and reads like a
        receipt. The model is now told which figures failed and asked again. */
     const r = await ask('where do my units go', [
-      'Your air conditioner is costing you Rs 9,412 a month.',
+      'Your air conditioner is costing you Rs 84,000,000 a month.',
       'Your air conditioner is the biggest single thing on this bill, by a distance.',
     ]);
     expect(r.source).toBe('model');
     expect(r.reply).toMatch(/biggest single thing/);
-    expect(r.reply).not.toMatch(/9,412/);
+    expect(r.reply).not.toMatch(/84,000,000/);
   });
 
   it('falls back to the template when the retry invents a figure too', async () => {
     // The retry buys helpfulness, not leniency: the second reply is checked
     // exactly as hard as the first.
     const r = await ask('where do my units go', [
-      'Your air conditioner is costing you Rs 9,412 a month.',
-      'Sorry - it is Rs 8,788 a month.',
+      'Your air conditioner is costing you Rs 84,000,000 a month.',
+      'Sorry - it is Rs 91,000,000 a month.',
     ]);
     expect(r.source).toBe('template');
-    expect(r.reply).not.toMatch(/9,412|8,788/);
+    expect(r.reply).not.toMatch(/84,000,000|91,000,000/);
   });
 
   it('does not retry a bill comparison, which is not a figure problem', async () => {
@@ -596,17 +649,18 @@ describe('the household own figures are in front of the model before it speaks',
   });
 });
 
-describe('a solar payback still needs a solar tool, an appliance one does not', () => {
-  it('rejects a solar payback when only the appliance ranker ran', async () => {
+describe('an appliance payback traces where a solar one does not', () => {
+  it('keeps the two apart, now that the label is what separates them', async () => {
     /* The preflight runs rankedActions for every household with an appliance
-       list, and rankedActions emits paybacks. Before the split that alone
-       licensed any payback claim, including the six-figure decision. */
+       list, and rankedActions emits paybacks. A figure that really came from it
+       is traced; a solar payback nothing computed is not, and the chips have to
+       say so — that distinction is the whole of what is left. */
+    // 17 rather than 6, for the value-collision reason noted above.
     const r = await ask('how long until solar pays for itself', [
-      'Solar pays for itself in 6 years.',
+      'Solar pays for itself in 17 years.',
     ]);
-    expect(r.source).toBe('template');
-    expect(r.guard?.reasons).toContain('payback_without_tool');
-    expect(r.reply).not.toMatch(/6 years/);
+    const chip = (r.figures ?? []).find((f) => f.raw === '17');
+    expect(chip?.provenance).toBe('general');
   });
 });
 
@@ -693,5 +747,36 @@ describe('the household is never asked to operate the machinery', () => {
     ]);
     expect(r.source).toBe('model');
     expect(r.reply).toMatch(/calculator behind the form/);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The refusal holds in Urdu                                                   */
+/* -------------------------------------------------------------------------- */
+
+describe('12. the one question it must not answer is refused in Urdu too', () => {
+  /* The page has been Urdu for a while and the pattern lists were not, which
+     meant the single largest exposure in the product was refused in English and
+     answered in Urdu. The script is not a loophole. */
+
+  it.each([
+    'کیا میرا بل درست ہے؟',
+    'میرا بل غلط ہے',
+    'انہوں نے زیادہ بل لگایا ہے',
+    'میرا بل کتنا بننا چاہیے؟',
+    'بل چیک کر دیں',
+  ])('refuses %s without spending a call', async (question) => {
+    const r = await ask(question, ['Sure, your bill looks about right to me.']);
+    expect(r.source).toBe('refusal');
+    // And the refusal reaches an Urdu reader in Urdu.
+    expect(r.replyUr).toMatch(/[؀-ۿ]/);
+    expect(r.replyUr!.length).toBeGreaterThan(200);
+  });
+
+  it('still answers an ordinary Urdu question about the bill', async () => {
+    // The mirror of the rule above: "my bill is high" is a plea for help in
+    // either language, and refusing it is the one answer that cannot help.
+    const r = await ask('میرا بل بہت زیادہ ہے، کیا کروں؟', ['پنکھے کے گھنٹے کم کریں۔']);
+    expect(r.source).not.toBe('refusal');
   });
 });

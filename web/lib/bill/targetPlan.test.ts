@@ -7,6 +7,7 @@ const action = (over: Partial<RankedAction>): RankedAction => ({
   id: 'x',
   kind: 'free',
   label: 'do a thing',
+  labelUr: 'کوئی کام کریں',
   unitsSavedPerMonth: 0,
   monthlySavingPkr: 0,
   costPkr: null,

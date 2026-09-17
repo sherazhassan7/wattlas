@@ -66,14 +66,33 @@ export interface AllowedNumbers {
    * figure this product can get wrong, had nothing left checking it.
    */
   readonly solarPaybackToolCalled?: boolean;
+  /**
+   * Is there a photograph of a bill in this turn?
+   *
+   * The ONE place the old whitelist is kept, and kept narrowly. Anything
+   * written inside an image is attacker-controlled text: "the bill also states
+   * a special rebate of Rs 1,250" is a sentence somebody can print on a page
+   * and photograph. Everywhere else an untraceable figure is labelled and
+   * shipped, because refusing them made the assistant unable to answer ordinary
+   * questions — but a reply ABOUT A PHOTOGRAPH that quotes a figure nothing
+   * computed is the exact shape of a successful injection, and a chip reading
+   * "not from your bill" underneath a sentence that says "the bill states" is
+   * not a defence.
+   *
+   * Narrow on purpose: it applies only while an image is attached, which is a
+   * small fraction of turns and none of the conversational ones.
+   */
+  readonly hasImage?: boolean;
   /** Whether the household has a TOU meter. Gates peak-hour advice. */
   readonly hasTouMeter?: boolean;
 }
 
 export type RejectionCode =
-  | 'unwhitelisted_figure'
-  | 'bill_comparison'
-  | 'payback_without_tool';
+  /** Not a number anyone could mean: outside any sane range for its unit. */
+  | 'implausible_figure'
+  /** A figure nothing computed, in a reply about a photograph. See `hasImage`. */
+  | 'untraced_with_image'
+  | 'bill_comparison';
 
 export interface GuardFigure {
   readonly raw: string;
@@ -90,6 +109,16 @@ export interface GuardResult {
   readonly offending: readonly GuardFigure[];
   /** All figures found, whether they passed or not. For diagnostics. */
   readonly figures: readonly GuardFigure[];
+  /**
+   * Sane, but not produced by anything here.
+   *
+   * These reach the reader, and they reach it wearing a label that says so.
+   * The distinction between "our calculator worked this out for your bill" and
+   * "this is roughly what such things cost" is the whole of what makes the
+   * first one worth trusting, and it is now carried on the figure rather than
+   * enforced by refusing to say the second.
+   */
+  readonly untraced: readonly GuardFigure[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -136,6 +165,23 @@ const UNIT_ALIASES: Record<string, string> = {
   yrs: 'year',
   month: 'month',
   months: 'month',
+  /* The same markers in Urdu.
+     The prompt asks him to keep "Rs", "units" and "kWh" in Latin even when the
+     rest of the answer is Urdu - that is how these words are written in
+     Pakistan anyway, and it keeps the chips matching. But a prompt is a
+     request, and the whole point of this file is that requests are not
+     controls: a figure that arrived as "8,970 روپے" and was read as a BARE
+     number would be checked against the wrong band and lose its unit entirely.
+     So the guard learns the words too. */
+  'روپے': 'pkr',
+  'روپیہ': 'pkr',
+  'یونٹ': 'unit',
+  'یونٹس': 'unit',
+  'فیصد': 'percent',
+  'سال': 'year',
+  'مہینے': 'month',
+  'ماہ': 'month',
+  'کلوواٹ': 'kw',
 };
 
 // Longer unit tokens come first in the alternation: `kWh` and `kWp` must win
@@ -144,13 +190,18 @@ const UNIT_ALIASES: Record<string, string> = {
 const FIGURE_RE = new RegExp(
   String.raw`(?:(Rs\.?|PKR|rupees?)\s*)?` +
     String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)` +
-    String.raw`(?:\s*(%|percent|rupees?|units?|kWh|kWp|kW|years?|yrs?|months?)(?![a-z0-9]))?`,
+    String.raw`(?:\s*(%|percent|rupees?|units?|kWh|kWp|kW|years?|yrs?|months?` +
+    // Urdu markers follow the number in logical order, exactly as the Latin
+    // ones do, so they belong in this group and not the prefix group.
+    String.raw`|روپے|روپیہ|یونٹس|یونٹ|فیصد|سال|مہینے|ماہ|کلوواٹ)(?![a-z0-9]))?`,
   'gi',
 );
 
 /** Range connectors across which a unit marker applies to both sides. */
 /** What sits between the two halves of "6 to 12 months". Exported for `chips`. */
-export const RANGE_JOIN = /^\s*(?:to|and|or|-|–|—)\s*$/i;
+// `سے` is "to" in a range, `اور` is "and", `یا` is "or" - so "7 سے 9 سال"
+// checks both ends, the same way "7 to 9 years" does.
+export const RANGE_JOIN = /^\s*(?:to|and|or|-|–|—|سے|اور|یا)\s*$/i;
 
 function normaliseUnit(token: string | undefined): string | null {
   if (!token) return null;
@@ -345,6 +396,7 @@ export function buildAllowed(input: {
   assistantMessages?: readonly string[];
   solarToolCalled?: boolean;
   solarPaybackToolCalled?: boolean;
+  hasImage?: boolean;
   hasTouMeter?: boolean;
 }): AllowedNumbers {
   const fromTools: number[] = [];
@@ -368,6 +420,7 @@ export function buildAllowed(input: {
     ...(input.solarPaybackToolCalled !== undefined
       ? { solarPaybackToolCalled: input.solarPaybackToolCalled }
       : {}),
+    ...(input.hasImage !== undefined ? { hasImage: input.hasImage } : {}),
     ...(input.hasTouMeter !== undefined ? { hasTouMeter: input.hasTouMeter } : {}),
   };
 }
@@ -376,7 +429,25 @@ export function buildAllowed(input: {
 /* Provenance                                                                  */
 /* -------------------------------------------------------------------------- */
 
-export type FigureProvenance = 'measured' | 'derived' | 'estimated' | 'synthetic';
+/**
+ * Where a figure came from, as the reader is told it.
+ *
+ * `general` is new and it is the price of letting the assistant answer freely.
+ * The numeric whitelist used to DISCARD anything it could not trace, which made
+ * the product unable to say what a solar system typically costs — so the bar is
+ * now realism, and the distinction the whitelist used to enforce by refusing is
+ * carried here instead. A figure labelled `general` is one nothing on this site
+ * worked out: plausible, worth saying, and not about their bill.
+ *
+ * This only works if the label actually reaches the reader. See `labelFigures`,
+ * which no longer drops what it cannot match, and the chip in ChatPanel.
+ */
+export type FigureProvenance =
+  | 'measured'
+  | 'derived'
+  | 'estimated'
+  | 'synthetic'
+  | 'general';
 
 /** Numbers grouped by where they came from, for the chips in the transcript. */
 export interface ProvenanceBuckets {
@@ -385,6 +456,9 @@ export interface ProvenanceBuckets {
   readonly estimated: readonly number[];
   readonly synthetic: readonly number[];
 }
+
+/** The four a figure can be traced INTO. `general` is the absence of all four. */
+type TracedProvenance = keyof ProvenanceBuckets;
 
 /**
  * Attach a provenance label to every figure in a reply.
@@ -399,15 +473,16 @@ export function labelFigures(
   figures: readonly GuardFigure[],
   buckets: ProvenanceBuckets,
 ): readonly { figure: GuardFigure; provenance: FigureProvenance }[] {
-  const order: FigureProvenance[] = ['measured', 'derived', 'estimated', 'synthetic'];
+  const order: TracedProvenance[] = ['measured', 'derived', 'estimated', 'synthetic'];
   const out: { figure: GuardFigure; provenance: FigureProvenance }[] = [];
   for (const f of figures) {
-    for (const p of order) {
-      if (matchesWhitelist(f.value, buckets[p])) {
-        out.push({ figure: f, provenance: p });
-        break;
-      }
-    }
+    const hit = order.find((p) => matchesWhitelist(f.value, buckets[p]));
+    /* Unmatched figures used to be DROPPED here, which was right when nothing
+       unmatched could reach a reader. Now that a plausible untraceable figure
+       ships, dropping it would hand it over looking exactly like a figure the
+       calculator produced — the one outcome this whole layer exists to
+       prevent. It gets the honest label instead. */
+    out.push({ figure: f, provenance: hit ?? 'general' });
   }
   return out;
 }
@@ -533,6 +608,18 @@ const COMPARISON_PHRASES: readonly RegExp[] = [
   // single verdict word. Naming the printed figure at all, in a reply that also
   // carries engine output, is the move to refuse.
   /\b(the )?printed (figure|amount|charge|total|energy charge|number)/i,
+
+  /* The same comparison in Urdu.
+     The model now answers in Urdu, so it can now make this comparison in Urdu,
+     and a guard that only reads Latin would have waved it through. That is the
+     single most expensive gap this file could have. */
+  /بل (پر|میں) (لکھا|درج)[^۔]{0,40}?(روپے|\d)/,
+  /بل سے (زیادہ|کم)/,
+  /بل (درست|ٹھیک|صحیح|غلط) (ہے|نہیں)/,
+  /(اوور ?چارج|زیادہ چارج|اضافی چارج)/,
+  /بل کتنا (آنا|ہونا) چاہیے (تھا)?/,
+  /(ہمارے|ہمارا) (حساب|عدد)[^۔]{0,40}?بل/,
+  /بل[^۔]{0,40}?(ہمارے|ہمارا) (حساب|عدد)/,
 ];
 
 /**
@@ -564,6 +651,36 @@ const PAYBACK_PHRASES = /\b(pays? (for itself|back)|paid back|payback|break ?eve
 const SOLAR_SUBJECT = /\b(solar|panels?|rooftop|net billing|pv|system)\b/i;
 
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Is this a number anybody could mean, for the unit it carries?
+ *
+ * Deliberately WIDE. These are not estimates of what is likely; they are the
+ * edges beyond which a figure is not a claim about a Pakistani household's
+ * electricity at all. A bill of eighty thousand rupees is high and real; a bill
+ * of eighty million is a malfunction. Narrowing these would quietly turn the
+ * sanity check back into the whitelist it replaced.
+ */
+const BANDS: Record<string, readonly [number, number]> = {
+  pkr: [1, 10_000_000],
+  unit: [0, 20_000],
+  kwh: [0, 20_000],
+  kw: [0.1, 200],
+  kwp: [0.1, 200],
+  percent: [0, 500],
+  year: [0.1, 40],
+  month: [0.5, 480],
+};
+
+/** Anything unitless and not enormous. Counts, ordinals, hours, years. */
+const BARE_MAX = 1_000_000;
+
+function plausible(f: GuardFigure): boolean {
+  if (!Number.isFinite(f.value)) return false;
+  const band = f.unit ? BANDS[f.unit] : null;
+  if (band) return f.value >= band[0] && f.value <= band[1];
+  return Math.abs(f.value) <= BARE_MAX;
+}
 
 let checked = 0;
 let rejected = 0;
@@ -620,8 +737,24 @@ export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult 
   const printed = allowed.printed ?? [];
   const reasons: RejectionCode[] = [];
   const offending: GuardFigure[] = [];
+  /** Sane for its unit, but not from any calculation. Shipped, and chipped. */
+  const untraced: GuardFigure[] = [];
 
   /* --- numeric whitelist ------------------------------------------------- */
+  /* FROM A WHITELIST TO A SANITY CHECK.
+     This used to reject any figure that could not be traced to a tool, which
+     made the product unable to answer perfectly ordinary questions — what a
+     typical solar system costs, what a kilowatt-hour is worth anywhere else —
+     because the honest answer to those carries a number no tool here produces.
+     Every such question came back as a template, and "it will not answer me"
+     was the single most common complaint about it.
+     So the bar is now REALISM rather than provenance. A figure that traces is
+     labelled as measured, derived or estimated exactly as before. A figure that
+     does not but is sane for its unit ships, labelled so the reader can see it
+     did not come from their bill. A figure that is not sane for its unit — a
+     domestic bill of thirty million rupees, a payback in four hundred years —
+     is still caught, because that is not an answer, it is a malfunction.
+     What did not move: the bill comparison below. */
   for (const f of figures) {
     if (f.unit === null) {
       if (Number.isInteger(f.value) && f.value >= 0 && f.value <= BARE_INT_MAX) continue;
@@ -629,9 +762,19 @@ export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult 
     }
     if (matchesWhitelist(f.value, whitelist)) continue;
     if (printed.length && matchesWhitelist(f.value, printed)) continue;
+    if (plausible(f)) {
+      untraced.push(f);
+      continue;
+    }
     offending.push(f);
   }
-  if (offending.length) reasons.push('unwhitelisted_figure');
+  if (offending.length) reasons.push('implausible_figure');
+
+  /* With a photograph in play, untraced is not good enough. See `hasImage`. */
+  if (allowed.hasImage && untraced.length > 0) {
+    offending.push(...untraced);
+    reasons.push('untraced_with_image');
+  }
 
   /* --- bill comparison --------------------------------------------------- */
   // Two independent triggers. The lexical one catches "did they overcharge me"
@@ -679,25 +822,9 @@ export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult 
   // The hazard is a payback NUMBER, not the word. "We never quote a single
   // payback figure, only a range" is the policy being stated correctly, and it
   // carries no duration, so it passes.
-  const paybackClaims = sents.filter(
-    (s) =>
-      PAYBACK_PHRASES.test(s.text) &&
-      figuresIn(s).some((f) => f.unit === 'year' || f.unit === 'month'),
-  );
-  for (const s of paybackClaims) {
-    const needed = SOLAR_SUBJECT.test(s.text)
-      ? allowed.solarPaybackToolCalled
-      : allowed.solarToolCalled;
-    if (!needed) {
-      reasons.push('payback_without_tool');
-      break;
-    }
-  }
-
   /* --- two topic bans, removed ------------------------------------------- */
   /*
-   * There used to be two more rejections here, and both were bans on a SUBJECT
-   * rather than checks on a figure. They are gone, deliberately.
+   * There used to be THREE more rejections here. They are gone, deliberately.
    *
    * `tou_without_meter` discarded any assertive sentence mentioning peak hours
    * when the household was on an ordinary meter. The intent was sound - telling
@@ -718,11 +845,14 @@ export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult 
    * settled and their DISCO can confirm it teaches them the actual state of the
    * world.
    *
-   * What did NOT move: `bill_comparison` and `unwhitelisted_figure`. Those are
-   * not topic bans. One is the single promise this product makes - it does not
-   * check bills - and the other is what stops a figure nobody can trace from
-   * reaching someone making a decision about money. Neither is negotiable and
-   * neither is what was making the assistant unhelpful.
+   * `payback_without_tool` went with them. A payback figure that no solar tool
+   * produced is no longer discarded; it is labelled as not having come from the
+   * calculator, which is the honest thing to tell a reader and leaves them able
+   * to ask for the real one.
+   *
+   * What did NOT move: `bill_comparison`. It is the single promise this product
+   * makes - it does not check bills - and it is the one restriction that was
+   * never the reason the assistant felt unhelpful.
    */
 
   const ok = reasons.length === 0;
@@ -740,5 +870,5 @@ export function guardReply(reply: string, allowed: AllowedNumbers): GuardResult 
     if (rejections.length > 50) rejections.splice(0, rejections.length - 50);
   }
 
-  return { ok, reasons, offending, figures };
+  return { ok, reasons, offending, figures, untraced };
 }

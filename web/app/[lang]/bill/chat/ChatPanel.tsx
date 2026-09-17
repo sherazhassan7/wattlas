@@ -13,8 +13,11 @@ import {
   writeContext,
 } from '@/lib/chat/context';
 import type { HandoffDetail, HouseholdContext } from '@/lib/chat/context';
+import { useLocale } from '@/lib/i18n/locale-context';
 
 import PhotoCapture from '../photo/PhotoCapture';
+import { RichReply } from './richText';
+import { cityLabel } from '../cities';
 import Ltr from '@/components/i18n/ltr';
 import type { Bill } from '@/lib/i18n/dictionaries/en/bill';
 import BijliBaba from '@/components/bijli-baba';
@@ -22,7 +25,25 @@ import type { Mood } from '@/components/bijli-baba';
 
 interface Figure {
   raw: string;
-  provenance: 'measured' | 'derived' | 'estimated' | 'synthetic';
+  provenance: 'measured' | 'derived' | 'estimated' | 'synthetic' | 'general';
+}
+
+/**
+ * The chip beside every figure, in the reader's language.
+ *
+ * It used to be a module constant in English. On an Urdu page that put an
+ * English word against every number in an Urdu answer - and the chip is the
+ * justification for printing the number at all, so it is the last thing that
+ * should be unreadable to the person reading the number.
+ */
+function provLabels(t: Bill['chatUi']): Record<Figure['provenance'], string> {
+  return {
+    measured: t.provMeasured,
+    derived: t.provDerived,
+    estimated: t.provEstimated,
+    synthetic: t.provSynthetic,
+    general: t.provGeneral,
+  };
 }
 
 interface Turn {
@@ -37,88 +58,31 @@ interface Turn {
   mood?: Mood;
 }
 
-const PROV_LABEL: Record<Figure['provenance'], string> = {
-  measured: 'measured',
-  derived: 'derived',
-  estimated: 'estimated',
-  synthetic: 'placeholder',
-};
-
 /**
- * Render one reply with a provenance chip beside every figure.
+ * `<Ltr>` when the run really is English, and nothing at all when it is not.
  *
- * The form puts a chip on every number it prints. If the chat did not, the chat
- * would become the place where that rule quietly lapses, and it is the surface
- * where a number is most likely to be screenshotted and repeated.
- *
- * Matching is by literal token, longest first, so "8,970.10" is chipped before
- * the "8" inside it can be.
+ * These lines used to be English inside an Urdu page, so every one of them was
+ * wrapped to stop bidi reordering pulling their punctuation about. Now they are
+ * Urdu on an Urdu page, and forcing an Urdu sentence left-to-right is the exact
+ * bug `<Ltr>` exists to prevent, in reverse.
  */
-function WithChips({ text, figures }: { text: string; figures: Figure[] }) {
-  if (!figures.length) return <>{text}</>;
-
-  const byRaw = new Map<string, Figure['provenance']>();
-  for (const f of figures) if (!byRaw.has(f.raw)) byRaw.set(f.raw, f.provenance);
-  const tokens = Array.from(byRaw.keys()).sort((a, b) => b.length - a.length);
-  if (!tokens.length) return <>{text}</>;
-
-  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const re = new RegExp(`(${escaped.join('|')})`, 'g');
-  const parts = text.split(re);
-
-  return (
-    <>
-      {parts.map((part, i) => {
-        const prov = byRaw.get(part);
-        if (i % 2 === 1 && prov) {
-          return (
-            <span className="wb-chatnum" key={i}>
-              {part}
-              <span className={`wb-prov wb-prov--${prov}`}>{PROV_LABEL[prov]}</span>
-            </span>
-          );
-        }
-        return <span key={i}>{part}</span>;
-      })}
-    </>
-  );
+function Maybe({ ltr, children }: { ltr: boolean; children: React.ReactNode }) {
+  return ltr ? <Ltr>{children}</Ltr> : <>{children}</>;
 }
 
 /**
- * The suggestion pools.
+ * Split a sentence around a `{slot}` so a link can sit inside it.
  *
- * Deliberately longer than the three shown at once. A fixed row of four
- * questions teaches the reader that this is a menu with four items on it, and
- * they stop looking; a row that turns over teaches them the opposite, which is
- * true - it will take almost anything about a bill, in either language. The
- * cold pool asks what the tool IS, because a stranger has no figures for it to
- * work with. The warm pool asks about them, because by then it has.
+ * The sentence stays one dictionary key, which is what lets Urdu put the link
+ * somewhere else in the clause. A missing slot yields the whole sentence and an
+ * empty tail, so a translation that dropped it renders as prose rather than as
+ * a blank line.
  */
-const COLD_OPENERS = [
-  'What is a unit?',
-  'What happens if I go over 200 units?',
-  'How do I lower my bill?',
-  'Do I need three phase for solar?',
-  'What is protected status?',
-  'What does SAN LOAD mean?',
-  'What is FPA on my bill?',
-  'Is solar still worth it in 2026?',
-  'What is a time-of-use meter?',
-  'Bijli ka bill kam kaise karun?',
-];
-
-const WARM_OPENERS = [
-  'Where are my units going?',
-  'What should I change first?',
-  'Is solar worth it for me?',
-  'How close am I to the next slab?',
-  'Which appliance costs me the most?',
-  'What would one less hour of AC save me?',
-  'When are my peak hours?',
-  'What size solar system should I get?',
-  'Would a battery be worth it?',
-  'Mere units kahan ja rahe hain?',
-];
+function splitSlot(text: string, slot: string): [string, string] {
+  const at = text.indexOf(slot);
+  if (at < 0) return [text, ''];
+  return [text.slice(0, at), text.slice(at + slot.length)];
+}
 
 /** How many suggestions are on screen at once, and how long each set stays. */
 const SUGGESTIONS_SHOWN = 3;
@@ -142,6 +106,7 @@ function Suggestions({
   onPick,
   onPause,
   label,
+  ltr,
   compact = false,
 }: {
   openers: readonly string[];
@@ -149,6 +114,8 @@ function Suggestions({
   onPick: (q: string) => void;
   onPause: (paused: boolean) => void;
   label: string;
+  /** False on the Urdu page, where the questions are themselves Urdu. */
+  ltr: boolean;
   compact?: boolean;
 }) {
   return (
@@ -168,7 +135,7 @@ function Suggestions({
           onClick={() => onPick(o)}
           disabled={busy}
         >
-          <Ltr>{o}</Ltr>
+          <Maybe ltr={ltr}>{o}</Maybe>
         </button>
       ))}
     </div>
@@ -186,7 +153,20 @@ export default function ChatPanel({
   upload: Bill['upload'];
   embedded?: boolean;
 }) {
+  /* The page already knows what language it is in, so the panel asks it rather
+     than taking a prop threaded through three components that do not otherwise
+     care. It travels to the model as an output instruction: see URDU_RULES in
+     lib/chat/prompt.ts. */
+  const lang = useLocale();
+  const urdu = lang === 'ur';
+  const labels = provLabels(t);
   const [turns, setTurns] = useState<Turn[]>([]);
+  /* Three questions built from this household's own bill, sent across with the
+     opener. They replace the generic pool, because the answer to "what is a
+     unit" is already on the page they just came from. */
+  const [opening, setOpening] = useState<{ text: string; questions: readonly string[] } | null>(
+    null,
+  );
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [exhausted, setExhausted] = useState(false);
@@ -234,24 +214,41 @@ export default function ChatPanel({
      context, so a listener registered once would send the first question with
      a stale history for the rest of the session. Re-registering each render is
      the cheap, correct version of that. */
+  /** What a handoff means, wherever it arrived from. */
+  function applyHandoff(detail: HandoffDetail) {
+    /* HE SPEAKS FIRST. Finished text, composed on the results page from figures
+       already computed there, so this costs no model call and cannot carry a
+       number nothing produced. The suggestions replace the generic openers with
+       three built from this household's own bill. */
+    if (detail.opening) {
+      setOpening(detail.opening);
+      setTurns((prev) =>
+        prev.length
+          ? prev
+          : [{ role: 'assistant', content: detail.opening!.text, figures: [], mood: 'pleased' }],
+      );
+      return;
+    }
+    if (detail.message) {
+      void send(detail.message);
+      return;
+    }
+    if (detail.prefill) {
+      setDraft(detail.prefill);
+      const input = inputRef.current;
+      if (input) {
+        input.focus();
+        input.setSelectionRange(detail.prefill.length, detail.prefill.length);
+      }
+    }
+  }
+
   useEffect(() => {
     const onHandoff = (e: Event) => {
       // We are handling it live, so the buffer must not hand it to the
       // drain effect a second time.
       takePendingHandoff();
-      const detail = (e as CustomEvent<HandoffDetail>).detail ?? {};
-      if (detail.message) {
-        void send(detail.message);
-        return;
-      }
-      if (detail.prefill) {
-        setDraft(detail.prefill);
-        const input = inputRef.current;
-        if (input) {
-          input.focus();
-          input.setSelectionRange(detail.prefill.length, detail.prefill.length);
-        }
-      }
+      applyHandoff((e as CustomEvent<HandoffDetail>).detail ?? {});
     };
     window.addEventListener(CONTEXT_HANDOFF, onHandoff);
     return () => window.removeEventListener(CONTEXT_HANDOFF, onHandoff);
@@ -269,18 +266,7 @@ export default function ChatPanel({
     drained.current = true;
     const detail = takePendingHandoff();
     if (!detail) return;
-    if (detail.message) {
-      void send(detail.message);
-      return;
-    }
-    if (detail.prefill) {
-      setDraft(detail.prefill);
-      const input = inputRef.current;
-      if (input) {
-        input.focus();
-        input.setSelectionRange(detail.prefill.length, detail.prefill.length);
-      }
-    }
+    applyHandoff(detail);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
@@ -321,7 +307,7 @@ export default function ChatPanel({
         // The context rides along on every turn, but it is only the INPUTS -
         // units, city, load, the appliance list. Never a computed result, and
         // never the photograph, which was read once and discarded.
-        body: JSON.stringify({ message: question, history, context }),
+        body: JSON.stringify({ message: question, history, context, lang }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -347,7 +333,15 @@ export default function ChatPanel({
     }
   }
 
-  const pool = context ? WARM_OPENERS : COLD_OPENERS;
+  const pool = context ? t.warmOpeners : t.coldOpeners;
+
+  /** His opening line, with the city spelled the way the reader spells it. */
+  const hello = (ctx: HouseholdContext) =>
+    greeting(ctx, t.greeting, cityLabel(ctx.household.city, lang));
+
+  /* The link sits inside the sentence, and Urdu puts it in a different place,
+     so the slot is split at render rather than the sentence being three keys. */
+  const [coldBefore, coldAfter] = splitSlot(t.coldNote, '{form}');
 
   /* Which window of the pool is on screen. Reset whenever the pool changes, so
      filling in the form swaps you onto the warm questions at the top of the
@@ -365,7 +359,12 @@ export default function ChatPanel({
     return () => clearInterval(t);
   }, [paused, busy, exhausted, pool]);
 
-  const openers = Array.from({ length: SUGGESTIONS_SHOWN }, (_, i) => pool[(offset + i) % pool.length]!);
+  /* Theirs if we have them, and then they do not rotate — a question built from
+     this household's own bill is worth more than three generic ones cycling,
+     and a list that moves under the cursor is a list you cannot read. */
+  const openers = opening?.questions.length
+    ? [...opening.questions]
+    : Array.from({ length: SUGGESTIONS_SHOWN }, (_, i) => pool[(offset + i) % pool.length]!);
 
   return (
     <div className={`wb-chat${embedded ? ' wb-chat--embedded' : ''}`}>
@@ -389,7 +388,7 @@ export default function ChatPanel({
           <div className="wb-chat__empty">
             {context ? (
               <p className="wb-chat__greeting">
-                <Ltr>{greeting(context)}</Ltr>
+                <Maybe ltr={!urdu}>{hello(context)}</Maybe>
               </p>
             ) : (
               <>
@@ -397,15 +396,14 @@ export default function ChatPanel({
                     by explaining our own cost model to somebody who had come
                     here about a bill. */}
                 <p className="wb-chat__greeting">
-                  <Ltr>Send me your bill. I have read thirty years of these.</Ltr>
+                  <Maybe ltr={!urdu}>{t.coldGreeting}</Maybe>
                 </p>
                 <p className="wb-hint wb-chat__coldnote">
-                  <Ltr>
-                    Show me a photo of it, or fill in the <Link href="/bill">form</Link>, and I will
-                    stop asking you for figures. Common questions are answered instantly and cost
-                    nothing; the rest go to a model that may only quote figures the calculator
-                    produced.
-                  </Ltr>
+                  <Maybe ltr={!urdu}>
+                    {coldBefore}
+                    <Link href="/bill">{t.coldNoteForm}</Link>
+                    {coldAfter}
+                  </Maybe>
                 </p>
               </>
             )}
@@ -415,6 +413,7 @@ export default function ChatPanel({
               onPick={send}
               onPause={setPaused}
               label={t.tryAsking}
+              ltr={!urdu}
             />
           </div>
         )}
@@ -428,14 +427,23 @@ export default function ChatPanel({
               <BijliBaba mood={t.mood ?? 'rest'} size={60} className="wb-msg__face" />
             )}
             <div className="wb-msg__col">
-              <p className="wb-msg__body">
-                {t.role === 'assistant' && t.figures ? (
-                  <WithChips text={t.content} figures={t.figures} />
+              {/* A div, not a p. The renderer emits elements, and block
+                  children inside a paragraph are invalid HTML that the
+                  browser silently unnests - which breaks the bubble. */}
+              <div className="wb-msg__body">
+                {t.role === 'assistant' ? (
+                  <RichReply
+                    text={urdu && t.contentUr ? t.contentUr : t.content}
+                    figures={t.figures ?? []}
+                    labels={labels}
+                  />
                 ) : (
                   t.content
                 )}
-              </p>
-              {t.contentUr && <p className="wb-msg__ur">{t.contentUr}</p>}
+              </div>
+              {/* The Urdu twin is a footnote under the English answer - and in
+                  Urdu it is the answer, so there is no footnote to draw. */}
+              {t.contentUr && !urdu && <p className="wb-msg__ur">{t.contentUr}</p>}
             </div>
           </div>
         ))}
@@ -467,7 +475,7 @@ export default function ChatPanel({
               ...prev,
               {
                 role: 'assistant',
-                content: greeting(ctx),
+                content: hello(ctx),
                 figures: [],
                 source: 'context',
               },
@@ -488,6 +496,7 @@ export default function ChatPanel({
           onPick={send}
           onPause={setPaused}
           label={t.tryAsking}
+          ltr={!urdu}
           compact
         />
       )}

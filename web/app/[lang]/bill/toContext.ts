@@ -19,6 +19,9 @@ export function contextFromRequest(
   return {
     source,
     capturedAt: new Date().toISOString(),
+    // Carried, not recomputed: the form already knows which fields it filled in
+    // on the household's behalf, and the chat must not present those as theirs.
+    assumed: req.assumed,
     household: {
       city: req.city,
       monthlyUnits: req.monthlyUnits,

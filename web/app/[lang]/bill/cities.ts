@@ -10,3 +10,9 @@ import resourceJson from '@/data/solar-resource.json';
 export const CITIES: string[] = Object.keys(
   (resourceJson as { cities: Record<string, unknown> }).cities,
 ).sort();
+
+/* The Urdu names live in lib/i18n/cities.ts rather than here, because the solar
+   engine needs them too - its assumptions name the city, and they are written
+   in both languages at the point they are generated. Re-exported so every
+   existing caller on this page keeps its import. */
+export { cityLabel } from '@/lib/i18n/cities';

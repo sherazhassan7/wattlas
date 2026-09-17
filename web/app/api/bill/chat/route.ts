@@ -83,6 +83,9 @@ export async function POST(req: Request) {
   const printed = Array.isArray(b.printed)
     ? (b.printed as unknown[]).filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
     : undefined;
+  /* Whitelisted rather than trusted. It is a two-value enum and anything else
+     is English - the browser sends it, and the browser is not ours. */
+  const lang = b.lang === 'ur' ? 'ur' : 'en';
 
   try {
     const result = await runTurn({
@@ -90,6 +93,7 @@ export async function POST(req: Request) {
       history,
       household: context,
       ip: clientIp(req),
+      lang,
       ...(printed?.length ? { printed } : {}),
     });
 

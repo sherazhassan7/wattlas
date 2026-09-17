@@ -15,6 +15,7 @@ import { toCityResource, toLoadShapes, toSolarCosts } from '@/lib/solar/loadSola
 import { adviseSolarBothPaths, sweepWithStorage } from '@/lib/solar/solarAdvisor';
 import { trueConsumptionFromMeter } from '@/lib/solar/existingOffset';
 import type { ConnectionPhase, DaytimeOccupancy, SolarPath } from '@/lib/solar/types';
+import { ASSUMED } from '@/lib/chat/context';
 import { CITIES } from './cities';
 
 /**
@@ -51,6 +52,8 @@ export interface AdviceRequest {
   sanctionedLoadKw: number;
   status: ConsumerStatus;
   occupancy: DaytimeOccupancy;
+  /** 0-1, how much of the daytime somebody is there. See blendProfile. */
+  daytimePresence: number | null;
   connectionPhase: ConnectionPhase;
   /** Derived from the meter, which the bill states. Not asked separately. */
   meterType: MeterType;
@@ -60,8 +63,15 @@ export interface AdviceRequest {
   hasTouMeter: boolean;
   daysElapsed: number | null;
   daysInCycle: number;
-  /** True when sanctionedLoadKw is our assumption rather than their figure. */
-  loadAssumed: boolean;
+  /**
+   * Fields we filled in because the household skipped them.
+   *
+   * Generalised from a single `loadAssumed` boolean. Every field on this form
+   * is skippable now except the units, so one flag could not carry it - and
+   * the results page and the assistant both need to know which figures are
+   * theirs and which are ours.
+   */
+  assumed: string[];
   /** 1-12, printed on the bill as BILL MONTH. Decides which appliances count. */
   billMonth: number;
   inventory: ApplianceCount[];
@@ -98,7 +108,7 @@ export type AdviceResult =
        * not really disclosed - and every other number on this page states what
        * it rests on.
        */
-      loadAssumed: boolean;
+      assumed: readonly string[];
     };
 
 function parseRequest(form: FormData): AdviceRequest {
@@ -127,15 +137,22 @@ function parseRequest(form: FormData): AdviceRequest {
      this engine was settled against. A household thinking about solar still
      needs the real figure, because it caps the system size, and the form says
      so on that step. */
+  const assumed: string[] = [];
   const loadEntered = num('sanctionedLoadKw');
   const load = loadEntered !== null && loadEntered > 0 ? loadEntered : ASSUMED_LOAD_KW;
-  const loadAssumed = loadEntered === null || loadEntered <= 0;
+  if (loadEntered === null || loadEntered <= 0) assumed.push('sanctionedLoadKw');
   if (load > 500) {
     throw new Error('That is not a domestic sanctioned load. Check the SAN LOAD box on your bill.');
   }
 
-  const city = String(form.get('city') ?? '');
-  if (!CITIES.includes(city)) throw new Error('Choose the city closest to you.');
+  /* Skippable, like everything except the units.
+     The city only moves the solar estimate - it selects an irradiance profile -
+     so refusing to answer anything at all without one was a hard stop over a
+     soft input. ASSUMED.city is the largest DISCO area in the dataset, and the
+     assumption is disclosed on the results. */
+  const cityEntered = String(form.get('city') ?? '');
+  const city = CITIES.includes(cityEntered) ? cityEntered : ASSUMED.city;
+  if (!CITIES.includes(cityEntered)) assumed.push('city');
 
   // The nameplate override is bounded rather than trusted. A household reading
   // a sticker can transpose a digit, and a 26,000 W air conditioner would
@@ -199,10 +216,15 @@ function parseRequest(form: FormData): AdviceRequest {
     );
   }
 
-  const billMonth = num('billMonth');
-  if (billMonth === null || !Number.isInteger(billMonth) || billMonth < 1 || billMonth > 12) {
-    throw new Error('Choose the month this bill covers. It is printed as BILL MONTH.');
-  }
+  /* Skippable. It decides which appliances count toward THIS bill - a geyser is
+     nothing in June and an air conditioner nothing in January - so getting it
+     wrong costs accuracy, not correctness. Today's month is the likeliest
+     answer for someone looking at a bill they just received. */
+  const monthEntered = num('billMonth');
+  const billMonthValid =
+    monthEntered !== null && Number.isInteger(monthEntered) && monthEntered >= 1 && monthEntered <= 12;
+  const billMonth = billMonthValid ? monthEntered : new Date().getMonth() + 1;
+  if (!billMonthValid) assumed.push('billMonth');
 
   // Only ask about an existing array once they have said they have one, and
   // treat a missing size as not having answered rather than as zero.
@@ -229,6 +251,10 @@ function parseRequest(form: FormData): AdviceRequest {
     sanctionedLoadKw: load,
     status: (form.get('status') as ConsumerStatus) ?? 'unprotected',
     occupancy: (form.get('occupancy') as DaytimeOccupancy) ?? 'someone_home',
+    daytimePresence: (() => {
+      const v = num('daytimePresence');
+      return v !== null && v >= 0 && v <= 1 ? v : null;
+    })(),
     connectionPhase: (form.get('connectionPhase') as ConnectionPhase) ?? 'unknown',
     meterType,
     offPeakUnits,
@@ -241,7 +267,7 @@ function parseRequest(form: FormData): AdviceRequest {
     daysInCycle: num('daysInCycle') ?? 30,
     billMonth,
     inventory,
-    loadAssumed,
+    assumed,
     ...(existingSystem ? { existingSystem } : {}),
   };
 }
@@ -345,6 +371,7 @@ export async function getAdvice(_prev: unknown, form: FormData): Promise<AdviceR
       status: req.status,
       sanctionedLoadKw: req.sanctionedLoadKw,
       occupancy: req.occupancy,
+      ...(req.daytimePresence !== null ? { daytimePresence: req.daytimePresence } : {}),
       connectionPhase: req.connectionPhase,
       ...touFields,
       ...(req.existingSystem ? { existingSystem: req.existingSystem } : {}),
@@ -368,7 +395,7 @@ export async function getAdvice(_prev: unknown, form: FormData): Promise<AdviceR
 
     return {
       ok: true,
-      loadAssumed: req.loadAssumed,
+      assumed: req.assumed,
       request: req,
       effective:
         req.billAmountPkr && req.billAmountPkr > 0

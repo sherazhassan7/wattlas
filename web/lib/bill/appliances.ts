@@ -51,6 +51,7 @@ export interface Upgrade {
   readonly to: string;
   readonly costPkr: readonly [number, number];
   readonly label: string;
+  readonly labelUr: string;
 }
 
 export interface ApplianceCount {
@@ -134,6 +135,8 @@ export interface Breakdown {
   readonly unitsUsedIncludingSolar: number | null;
   readonly provenance: Provenance;
   readonly caveats: readonly string[];
+  /** The same caveats in Urdu, entry for entry. */
+  readonly caveatsUr: readonly string[];
 }
 
 export type ActionKind = 'free' | 'cheap' | 'investment';
@@ -142,6 +145,17 @@ export interface RankedAction {
   readonly id: string;
   readonly kind: ActionKind;
   readonly label: string;
+  /**
+   * The same action in Urdu.
+   *
+   * Written here beside the English rather than in a dictionary, for the same
+   * reason `ApplianceSpec.labelUr` is: the sentence is assembled from figures
+   * this function has and a dictionary does not - which appliance is biggest,
+   * how many of them there are. A translator handed "Run your {x} one hour
+   * less" and nothing else cannot know that {x} needs to be a different
+   * grammatical form in Urdu.
+   */
+  readonly labelUr: string;
   readonly unitsSavedPerMonth: number;
   readonly monthlySavingPkr: number;
   readonly costPkr: readonly [number, number] | null;
@@ -273,11 +287,19 @@ export function buildBreakdown(
     'Every appliance figure is an estimate from typical power ratings, not a measurement of your ' +
       'own appliances. Two fans of the same size can differ by a third.',
   ];
+  const caveatsUr = [
+    'ہر چیز کا ہندسہ عام پاور ریٹنگ سے لگایا گیا اندازہ ہے، آپ کی اپنی چیزوں کی پیمائش نہیں۔ ایک ہی ' +
+      'سائز کے دو پنکھوں میں ایک تہائی تک فرق ہو سکتا ہے۔',
+  ];
   const outOfSeason = withShare.filter((i) => i.seasonFactor === 0);
   if (outOfSeason.length > 0) {
     caveats.push(
       `Counted as zero for this month: ${outOfSeason.map((i) => i.label.toLowerCase()).join(', ')}. ` +
         'They are listed because you own them, not because they are using anything in this bill.',
+    );
+    caveatsUr.push(
+      `اس مہینے صفر شمار کیے گئے: ${outOfSeason.map((i) => i.labelUr).join('، ')}۔ ` +
+        'یہ اس لیے دکھائے گئے ہیں کہ آپ کے پاس ہیں، اس لیے نہیں کہ اس بل میں کچھ خرچ کر رہے ہیں۔',
     );
   }
   const coverage = usedUnits !== null ? total / usedUnits : null;
@@ -292,6 +314,11 @@ export function buildBreakdown(
         `so the meter only recorded ${actualMonthlyUnits}. The list below is everything you used, ` +
         'not everything you were billed for, and that is why it adds up to more than your bill.',
     );
+    caveatsUr.push(
+      `ان میں سے تقریباً ${Math.round(solarSelfConsumed)} units آپ کے پینلوں نے گھر کو دیے، اس لیے میٹر ` +
+        `نے صرف ${actualMonthlyUnits} گنے۔ نیچے کی فہرست وہ سب ہے جو آپ نے استعمال کیا، وہ نہیں جس کا ` +
+        'بل آیا، اور اسی لیے یہ آپ کے بل سے زیادہ بنتی ہے۔',
+    );
   }
 
   if (coverage !== null && (coverage < 0.7 || coverage > 1.3)) {
@@ -300,6 +327,12 @@ export function buildBreakdown(
         (solarSelfConsumed > 0 ? ' once your solar is counted' : '') +
         '. Something is missing from the list, or an appliance runs for different hours than ' +
         'assumed. Trust your bill, not this breakdown.',
+    );
+    caveatsUr.push(
+      `یہ ${Math.round(total)} units بنتے ہیں جبکہ آپ نے ${Math.round(usedUnits!)} استعمال کیے` +
+        (solarSelfConsumed > 0 ? '، سولر گننے کے بعد' : '') +
+        '۔ یا تو فہرست میں سے کچھ رہ گیا ہے، یا کوئی چیز فرض کیے گئے گھنٹوں سے مختلف چل رہی ہے۔ اپنے ' +
+        'بل پر بھروسا کریں، اس تفصیل پر نہیں۔',
     );
   }
 
@@ -364,6 +397,7 @@ export function buildBreakdown(
     unitsUsedIncludingSolar: usedUnits === null ? null : Math.round(usedUnits),
     provenance: 'estimated',
     caveats,
+    caveatsUr,
   };
 }
 
@@ -465,6 +499,12 @@ export function rankedActions(
       // ceiling fan, older type one hour less". The trailing comma closes the
       // appositive and the sentence reads properly again.
       label: `Run your ${appositive(biggest.label.toLowerCase())} one hour less each day`,
+      /* No appositive comma in the Urdu. The English needs one because the
+         qualifier trails the noun - "your ceiling fan, older type," - and the
+         sentence has to be closed before it continues. The Urdu label puts the
+         qualifier where it does not interrupt, so a comma there would be
+         punctuating nothing. */
+      labelUr: `اپنا ${biggest.labelUr} روزانہ ایک گھنٹہ کم چلائیں`,
       unitsSavedPerMonth: saved,
       monthlySavingPkr: saving,
       costPkr: null,
@@ -495,6 +535,7 @@ export function rankedActions(
       id: `upgrade_${up.from}_${up.to}`,
       kind: cost[1] <= 15000 ? 'cheap' : 'investment',
       label: `${up.label}${have.count > 1 ? ` (you have ${have.count})` : ''}`,
+      labelUr: `${up.labelUr}${have.count > 1 ? ` (آپ کے پاس ${have.count} ہیں)` : ''}`,
       unitsSavedPerMonth: saved,
       monthlySavingPkr: saving,
       costPkr: cost,
@@ -540,6 +581,7 @@ export function rankedActions(
            per-DISCO - it just stops slamming the door on the tool that does. */
         label:
           'Move heavy jobs, the washing machine and the iron, out of your peak hours',
+        labelUr: 'بھاری کام، واشنگ مشین اور استری، مہنگے اوقات سے باہر کریں',
         unitsSavedPerMonth: 0,
         monthlySavingPkr: shiftable * split.shiftValuePkrPerUnit,
         costPkr: null,

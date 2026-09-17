@@ -1,29 +1,20 @@
-import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
-import PhotoUpload from './PhotoUpload';
-import RouteNav from '../RouteNav';
-import '../bill.css';
-import { getDictionary } from '@/lib/i18n/dictionaries';
 import type { Locale } from '@/lib/i18n/config';
 
-export function generateMetadata({ params }: { params: { lang: Locale } }): Metadata {
-  const { photo } = getDictionary(params.lang).bill;
-  return { title: photo.metaTitle, description: photo.metaDescription };
-}
-
+/**
+ * The photo route, folded into /bill.
+ *
+ * Uploading a document is now the FIRST thing /bill asks for, so a separate
+ * page for it is a second door into the same room — and the three-way nav
+ * between form, photo and chat was itself part of what made this confusing:
+ * three ways in, presented as equals, when one of them is the fast path and the
+ * others are fallbacks.
+ *
+ * Kept as a redirect rather than deleted. The address has been linked from the
+ * chat, from the old nav and from anywhere a household pasted it, and a 404 is
+ * a worse answer than the page they wanted.
+ */
 export default function PhotoPage({ params }: { params: { lang: Locale } }) {
-  const d = getDictionary(params.lang).bill;
-  return (
-    <main className="wb">
-      <header className="wb-masthead">
-        <h1 className="wb-wordmark">{d.photo.title}</h1>
-        <p className="wb-standfirst">{d.photo.standfirst}</p>
-        <RouteNav t={d.routes} />
-      </header>
-
-      <PhotoUpload t={d.upload} />
-
-      <p className="wb-disclaimer">{d.photo.disclaimer}</p>
-    </main>
-  );
+  redirect(params.lang === 'en' ? '/bill' : `/${params.lang}/bill`);
 }

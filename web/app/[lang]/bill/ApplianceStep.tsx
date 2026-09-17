@@ -168,26 +168,29 @@ function rowKwh(spec: Spec | undefined, count: number, hours: number, watts: num
 }
 
 /**
- * One configured appliance. A family may have several.
+ * One way of owning an appliance: a configuration and how many of them.
  *
- * THIS IS WHY THE STATE IS A LIST AND NOT A MAP KEYED BY FAMILY.
- *
- * It was a map, and that quietly made the form unable to describe an ordinary
- * house. A home with a 1.5 ton inverter in the bedroom and a 1 ton
- * non-inverter in the lounge could enter exactly one of them, and the same was
- * true of a house with four old fans and two DC ones, or a mix of LED bulbs and
- * old tube lights - which is most houses. Collapsing the variants onto one row
- * per family was the right fix for the wall of eighteen number boxes and the
- * wrong data model for the thing being described.
+ * A family holds a list of these. Most households have one — four fans, all the
+ * same kind — and the list is one entry long. A household with a 1.5 ton
+ * inverter in the bedroom and a 1 ton non-inverter in the lounge has two.
  */
-interface Row extends Entry {
-  readonly rowId: string;
-  readonly familyId: string;
+interface Entry {
+  readonly axis: Record<string, string>;
+  readonly count: number;
+  readonly hours: number;
+  readonly heating: boolean;
+  readonly heatingHours: number;
+  /** Raw, because an in-progress "1" must not be read as 1 watt. */
+  readonly watts: string;
 }
 
-let rowSeq = 0;
+interface FamilyState {
+  readonly entries: readonly Entry[];
+  /** True once the household says their units are not all alike. */
+  readonly split: boolean;
+}
 
-const SHAPES = toLoadShapes(shapesJson);
+const total = (f: FamilyState) => f.entries.reduce((n, e) => n + e.count, 0);
 
 export default function ApplianceStep({
   billMonth,
@@ -208,50 +211,46 @@ export default function ApplianceStep({
 }) {
   const lang = useLocale();
   const ur = lang === 'ur';
-  const [rows, setRows] = useState<Row[]>([]);
+  const [state, setState] = useState<Record<string, FamilyState>>({});
 
   const nameOf = (f: Family) => (ur ? f.labelUr : f.label);
-  const familyOf = (id: string) => FAMILIES.find((f) => f.id === id);
 
-  /** What this row resolves to in the engine, and what it costs a month. */
-  const resolved = useMemo(
-    () =>
-      rows.map((row) => {
-        const family = familyOf(row.familyId);
-        const variant = family ? resolveVariant(family, row.axis) : null;
-        const watts = usableWatts(row.watts);
-        const spec = variant ? SPEC_BY_ID.get(variant.id) : undefined;
-        const heatSpec =
-          variant && family?.heating && row.heating
-            ? SPEC_BY_ID.get(variant.id + family.heating.suffix)
-            : undefined;
-        const kwh =
-          rowKwh(spec, row.count, row.hours, watts, billMonth) +
-          (heatSpec ? rowKwh(heatSpec, row.count, row.heatingHours, watts, billMonth) : 0);
-        return { row, family, variant, watts, heatSpec, kwh };
-      }),
-    [rows, billMonth],
-  );
+  /* Every entry's contribution and the total, recomputed on each keystroke.
+     Cheap: fifteen families, one multiply each. */
+  const priced = useMemo(() => {
+    const rows: { famId: string; entry: Entry; variant: Variant | null; kwh: number; watts: number | null }[] = [];
+    for (const [famId, fam] of Object.entries(state)) {
+      const family = FAMILIES.find((f) => f.id === famId);
+      if (!family) continue;
+      for (const entry of fam.entries) {
+        const variant = resolveVariant(family, entry.axis);
+        const watts = usableWatts(entry.watts);
+        let kwh = rowKwh(
+          variant ? SPEC_BY_ID.get(variant.id) : undefined,
+          entry.count, entry.hours, watts, billMonth,
+        );
+        if (entry.heating && family.heating && variant) {
+          kwh += rowKwh(
+            SPEC_BY_ID.get(variant.id + family.heating.suffix),
+            entry.count, entry.heatingHours, watts, billMonth,
+          );
+        }
+        rows.push({ famId, entry, variant, kwh, watts });
+      }
+    }
+    return rows;
+  }, [state, billMonth]);
 
-  const total = resolved.reduce((sum, r) => sum + r.kwh, 0);
+  const totalKwh = priced.reduce((sum, r) => sum + r.kwh, 0);
+  const kwhOf = (famId: string) =>
+    priced.filter((r) => r.famId === famId).reduce((sum, r) => sum + r.kwh, 0);
 
-  /* What their own panels take off the meter, so the list is measured against
-     what they USED rather than what they were billed for.
-
-     Without this a household with a 5 kW system and a 600-unit bill enters an
-     appliance list worth 1,200 units and is told they are at 200 per cent and
-     something is wrong. Nothing is wrong: the roof served the other 600, which
-     is the entire reason they bought it. The overlap of load and generation is
-     computed by the same function the solar advice uses, so the meter on this
-     screen and the answer at the end cannot disagree. */
+  /* What their own panels take off the meter, solved from the METER rather than
+     from the running appliance total — otherwise the bar moves every time a row
+     is added, the target sliding away as the form is filled in. */
   const solar = useMemo(() => {
     if (!(existingKwp > 0) || !monthlyUnits || monthlyUnits <= 0) return null;
     try {
-      /* Solved from the METER, not from the running appliance total. Deriving
-         it from the list would make the bar move every time a row was added -
-         the target sliding away as you fill the form in - and would make the
-         size of someone's solar array depend on how much of the form they had
-         got through. */
       return trueConsumptionFromMeter({
         meteredUnits: monthlyUnits,
         kwp: existingKwp,
@@ -266,120 +265,153 @@ export default function ApplianceStep({
     }
   }, [existingKwp, monthlyUnits, occupancy, billMonth, city]);
 
-  /* The denominator. Metered units plus whatever the roof supplied is what the
-     household actually used, and that is what the list should add up to. */
   const usedUnits =
     monthlyUnits && monthlyUnits > 0 ? monthlyUnits + (solar?.selfConsumedKwh ?? 0) : null;
-  const pct = usedUnits ? (total / usedUnits) * 100 : null;
+  const pct = usedUnits ? (totalKwh / usedUnits) * 100 : null;
 
-  /* How many rows a family already has, so the chip can say so. Tapping a chip
-     that is already in use adds ANOTHER of that appliance rather than being
-     ignored, which is the whole point of the list. */
-  const countByFamily = new Map<string, number>();
-  for (const row of rows) {
-    countByFamily.set(row.familyId, (countByFamily.get(row.familyId) ?? 0) + 1);
+  /* ---- the four things a row can do ------------------------------------ */
+
+  function patchFamily(id: string, next: (f: FamilyState) => FamilyState) {
+    setState((s) => {
+      const family = FAMILIES.find((f) => f.id === id);
+      if (!family) return s;
+      /* An absent family is EMPTY, not one-of. Seeding it with a count of one
+         and then letting `add` increment made the first press jump to two. */
+      const current: FamilyState = s[id] ?? { entries: [], split: false };
+      const updated = next(current);
+      if (total(updated) <= 0) {
+        const { [id]: _gone, ...rest } = s;
+        return rest;
+      }
+      return { ...s, [id]: updated };
+    });
   }
 
+  /** `+` adds one. Split, that is a new configurable unit; whole, one more of the same. */
   function add(family: Family) {
-    setRows((r) => [
-      ...r,
-      { ...freshEntry(family), rowId: `r${++rowSeq}`, familyId: family.id },
-    ]);
+    patchFamily(family.id, (f) => {
+      if (f.entries.length === 0) return { entries: [freshEntry(family)], split: false };
+      return f.split
+        ? { ...f, entries: [...f.entries, freshEntry(family)] }
+        : { ...f, entries: [{ ...f.entries[0]!, count: f.entries[0]!.count + 1 }] };
+    });
   }
-  function remove(rowId: string) {
-    setRows((r) => r.filter((x) => x.rowId !== rowId));
+
+  /** `−` takes one off the last entry, and drops it when it empties. */
+  function remove(family: Family) {
+    patchFamily(family.id, (f) => {
+      const entries = [...f.entries];
+      const last = entries[entries.length - 1];
+      if (!last) return f;
+      if (last.count > 1) {
+        entries[entries.length - 1] = { ...last, count: last.count - 1 };
+      } else {
+        entries.pop();
+      }
+      return entries.length ? { ...f, entries } : { ...f, entries: [], split: false };
+    });
   }
-  function patch(rowId: string, change: Partial<Entry>) {
-    setRows((r) => r.map((x) => (x.rowId === rowId ? { ...x, ...change } : x)));
+
+  /**
+   * "They're not all the same", both ways.
+   *
+   * Splitting fans out one at a time is the honest expansion: three fans become
+   * three rows you can set differently. Merging back keeps the FIRST one's
+   * settings and sums the count, because the alternative is silently throwing
+   * away four answers to undo one tick.
+   */
+  function setSplit(family: Family, split: boolean) {
+    patchFamily(family.id, (f) => {
+      if (split === f.split) return f;
+      if (split) {
+        const out: Entry[] = [];
+        for (const e of f.entries) {
+          for (let i = 0; i < e.count; i++) out.push({ ...e, count: 1 });
+        }
+        return { entries: out.slice(0, 30), split: true };
+      }
+      const first = f.entries[0]!;
+      return { entries: [{ ...first, count: total(f) }], split: false };
+    });
+  }
+
+  function patchEntry(famId: string, index: number, change: Partial<Entry>) {
+    patchFamily(famId, (f) => ({
+      ...f,
+      entries: f.entries.map((e, i) => (i === index ? { ...e, ...change } : e)),
+    }));
   }
 
   return (
-    <div className="wb-app2">
+    <div className="wb-app3">
       <CoverageMeter
-        total={total}
+        total={totalKwh}
         units={monthlyUnits}
         usedUnits={usedUnits}
         solarKwh={solar ? Math.round(solar.selfConsumedKwh) : 0}
         pct={pct}
-        added={rows.length}
+        added={priced.length}
         t={t}
       />
 
-      {/* The picker. Grouped, because fifteen chips in one heap is the wall
-          this rebuild exists to remove. Nothing is ever removed from it: a
-          second air conditioner is a second tap on the same chip. */}
-      <div className="wb-app2__picker">
-        {GROUPS.map((g) => {
-          const inGroup = FAMILIES.filter((f) => f.group === g);
-          if (inGroup.length === 0) return null;
-          return (
-            <div key={g} className="wb-app2__group">
-              <p className="wb-app2__grouphead">{t.groups[g as Group]}</p>
-              <div className="wb-app2__chips">
-                {inGroup.map((f) => {
-                  const have = countByFamily.get(f.id) ?? 0;
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className={have > 0 ? 'wb-app2__chip is-added' : 'wb-app2__chip'}
-                      onClick={() => add(f)}
-                    >
-                      <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
-                      {nameOf(f)}
-                      {have > 0 && <span className="wb-app2__chipcount">{have}</span>}
-                    </button>
-                  );
-                })}
-              </div>
+      {/* ONE ALWAYS-VISIBLE LIST.
+          It used to be a tray of chips that opened a card lower down the page,
+          so tapping a thing made something appear somewhere else - which is
+          what made it confusing. Everything a household might own is listed
+          once, in place, with a stepper beside it, and the settings for a row
+          open inside that same row. Nothing moves anywhere. */}
+      {GROUPS.map((g) => {
+        const inGroup = FAMILIES.filter((f) => f.group === g);
+        if (inGroup.length === 0) return null;
+        return (
+          <section key={g} className="wb-app3__group">
+            <h3 className={`wb-app3__grouphead is-${g}`}>{t.groups[g as Group]}</h3>
+            <div className="wb-app3__rows">
+              {inGroup.map((family) => {
+                const fam = state[family.id];
+                const n = fam ? total(fam) : 0;
+                return (
+                  <ApplianceRow
+                    key={family.id}
+                    family={family}
+                    name={nameOf(family)}
+                    state={fam ?? null}
+                    count={n}
+                    kwh={kwhOf(family.id)}
+                    billMonth={billMonth}
+                    ur={ur}
+                    t={t}
+                    onAdd={() => add(family)}
+                    onRemove={() => remove(family)}
+                    onSplit={(v) => setSplit(family, v)}
+                    onEntry={(i, change) => patchEntry(family.id, i, change)}
+                  />
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </section>
+        );
+      })}
 
-      {rows.length > 0 && (
-        <div className="wb-app2__added">
-          <p className="wb-app2__addedhead">{t.addedHead}</p>
-          {resolved.map(({ row, family, kwh }) =>
-            family ? (
-              <FamilyCard
-                key={row.rowId}
-                family={family}
-                entry={row}
-                kwh={kwh}
-                name={nameOf(family)}
-                ur={ur}
-                billMonth={billMonth}
-                t={t}
-                onChange={(c) => patch(row.rowId, c)}
-                onRemove={() => remove(row.rowId)}
-              />
-            ) : null,
-          )}
-        </div>
-      )}
-
-      {/* What gets submitted.
-
-          Indexed by ROW rather than named after the appliance. Two rows can
-          legitimately resolve to the same engine id - two 1.5 ton inverters
-          running different hours in different rooms - and under the old
-          `appliance_<id>` scheme the second one silently overwrote the first,
-          because FormData.get returns only the first value for a name. The
-          engine has never minded two entries for one id; only the round trip
-          through the form did. */}
+      {/* What gets submitted. Indexed by row rather than named after the
+          appliance: two entries can legitimately resolve to the same engine id,
+          and FormData.get returns only the first value for a name. */}
       <div hidden>
-        {resolved.flatMap(({ row, family, variant, watts, heatSpec }, i) => {
-          if (!family || !variant || row.count <= 0) return [];
+        {priced.flatMap(({ famId, entry, variant, watts }, i) => {
+          const family = FAMILIES.find((f) => f.id === famId);
+          if (!family || !variant || entry.count <= 0) return [];
           const fields = [
-            <Field key={`${row.rowId}-c`} i={i * 2} id={variant.id} count={row.count}
-              hours={row.hours} watts={watts} />,
+            <Field key={`${i}-c`} i={i * 2} id={variant.id} count={entry.count}
+              hours={entry.hours} watts={watts} />,
           ];
-          if (heatSpec) {
-            fields.push(
-              <Field key={`${row.rowId}-h`} i={i * 2 + 1} id={heatSpec.id} count={row.count}
-                hours={row.heatingHours} watts={watts} />,
-            );
+          if (entry.heating && family.heating) {
+            const heat = SPEC_BY_ID.get(variant.id + family.heating.suffix);
+            if (heat) {
+              fields.push(
+                <Field key={`${i}-h`} i={i * 2 + 1} id={heat.id} count={entry.count}
+                  hours={entry.heatingHours} watts={watts} />,
+              );
+            }
           }
           return fields;
         })}
@@ -390,17 +422,9 @@ export default function ApplianceStep({
 
 /** One inventory row, as the four fields the server action reads back. */
 function Field({
-  i,
-  id,
-  count,
-  hours,
-  watts,
+  i, id, count, hours, watts,
 }: {
-  i: number;
-  id: string;
-  count: number;
-  hours: number;
-  watts: number | null;
+  i: number; id: string; count: number; hours: number; watts: number | null;
 }) {
   return (
     <>
@@ -412,18 +436,318 @@ function Field({
   );
 }
 
+const SHAPES = toLoadShapes(shapesJson);
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One appliance, and everything about it, in one place.
+ *
+ * Collapsed to a name and a stepper until the count goes above zero. That is
+ * what keeps a list of fifteen things from being a wall: an empty list is
+ * fifteen short lines, and only what you actually own opens up.
+ */
+function ApplianceRow({
+  family,
+  name,
+  state,
+  count,
+  kwh,
+  billMonth,
+  ur,
+  t,
+  onAdd,
+  onRemove,
+  onSplit,
+  onEntry,
+}: {
+  family: Family;
+  name: string;
+  state: FamilyState | null;
+  count: number;
+  kwh: number;
+  billMonth: number;
+  ur: boolean;
+  t: Bill['appliances'];
+  onAdd: () => void;
+  onRemove: () => void;
+  onSplit: (v: boolean) => void;
+  onEntry: (index: number, change: Partial<Entry>) => void;
+}) {
+  const on = count > 0 && state !== null;
+  const hoursMax = family.hoursMax ?? 24;
+
+  return (
+    <div className={on ? 'wb-app3__row is-on' : 'wb-app3__row'}>
+      <div className="wb-app3__top">
+        <span className="wb-app3__name">{name}</span>
+        {on && (
+          <span className="wb-app3__kwh">
+            {t.rowUnits.replace('{n}', Math.round(kwh).toLocaleString('en-PK'))}
+          </span>
+        )}
+        <span className="wb-app3__stepper">
+          <button type="button" onClick={onRemove} disabled={count === 0} aria-label={`− ${name}`}>
+            <Minus size={15} strokeWidth={2.6} aria-hidden="true" />
+          </button>
+          <span className="wb-app3__count">{count}</span>
+          <button type="button" onClick={onAdd} disabled={count >= 30} aria-label={`+ ${name}`}>
+            <Plus size={15} strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+
+      {on && (
+        <div className="wb-app3__body">
+          {state.entries.map((entry, i) => (
+            <EntryFields
+              key={i}
+              family={family}
+              entry={entry}
+              index={i}
+              numbered={state.split && state.entries.length > 1}
+              hoursMax={hoursMax}
+              billMonth={billMonth}
+              ur={ur}
+              t={t}
+              onChange={(change) => onEntry(i, change)}
+            />
+          ))}
+
+          {/* Offered only when there is more than one AND there is something to
+              differ about. Two identical microwaves have nothing to split. */}
+          {count > 1 && family.axes.length > 0 && (
+            <label className="wb-app3__split">
+              <input
+                type="checkbox"
+                checked={state.split}
+                onChange={(e) => onSplit(e.target.checked)}
+              />
+              <span>{t.notAllSame}</span>
+            </label>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The settings for one configuration: which kind, how long, and the extras. */
+function EntryFields({
+  family,
+  entry,
+  index,
+  numbered,
+  hoursMax,
+  billMonth,
+  ur,
+  t,
+  onChange,
+}: {
+  family: Family;
+  entry: Entry;
+  index: number;
+  numbered: boolean;
+  hoursMax: number;
+  billMonth: number;
+  ur: boolean;
+  t: Bill['appliances'];
+  onChange: (change: Partial<Entry>) => void;
+}) {
+  const variant = resolveVariant(family, entry.axis);
+  const spec = variant ? SPEC_BY_ID.get(variant.id) : undefined;
+
+  /* Changing the size should move the hours with it if the reader has not
+     touched them, and must not overwrite hours they set themselves. Equal to
+     the outgoing spec's own typical figure means untouched. */
+  function setAxis(key: string, value: string) {
+    const nextAxis = { ...entry.axis, [key]: value };
+    const nextVariant = resolveVariant(family, nextAxis);
+    const nextSpec = nextVariant ? SPEC_BY_ID.get(nextVariant.id) : undefined;
+    const untouched = spec !== undefined && entry.hours === spec.typicalHoursPerDay;
+    onChange({
+      axis: nextAxis,
+      ...(untouched && nextSpec ? { hours: nextSpec.typicalHoursPerDay } : {}),
+    });
+  }
+
+  return (
+    <div className={numbered ? 'wb-app3__entry is-numbered' : 'wb-app3__entry'}>
+      {numbered && <span className="wb-app3__no">{index + 1}</span>}
+
+      <div className="wb-app3__controls">
+        {family.axes.map((axis) => (
+          <span key={axis.key} className="wb-app3__axis">
+            <span className="wb-app3__axislabel">{ur ? axis.labelUr : axis.label}</span>
+            <span className="wb-app3__opts">
+              {axis.options.map((opt, i) => (
+                <button
+                  key={opt}
+                  type="button"
+                  className={entry.axis[axis.key] === opt ? 'wb-app3__opt is-on' : 'wb-app3__opt'}
+                  onClick={() => setAxis(axis.key, opt)}
+                >
+                  {/* The VALUE stays the English option: that is what resolves
+                      to a variant id. Only the label is translated. */}
+                  {ur ? (axis.optionsUr[i] ?? opt) : opt}
+                </button>
+              ))}
+            </span>
+          </span>
+        ))}
+
+        {family.hoursEditable && (
+          <span className="wb-app3__axis wb-app3__axis--hours">
+            <span className="wb-app3__axislabel">
+              {(ur ? family.hoursLabelUr : family.hoursLabel) ?? t.hoursFallback}
+            </span>
+            <Hours
+              value={entry.hours}
+              max={hoursMax}
+              suffix={t.hoursSuffix}
+              onChange={(hours) => onChange({ hours })}
+            />
+          </span>
+        )}
+      </div>
+
+      {family.axes.some((a) => (ur ? a.helpUr : a.help)) && (
+        <p className="wb-app3__help">
+          {family.axes.map((a) => (ur ? a.helpUr : a.help)).filter(Boolean).join(' ')}
+        </p>
+      )}
+
+      {family.heating && (
+        <div className="wb-app3__extra">
+          <label className="wb-app3__check">
+            <input
+              type="checkbox"
+              checked={entry.heating}
+              onChange={(e) => onChange({ heating: e.target.checked })}
+            />
+            <span>{ur ? family.heating.labelUr : family.heating.label}</span>
+          </label>
+          {entry.heating && (
+            <>
+              <span className="wb-app3__axis wb-app3__axis--hours">
+                <span className="wb-app3__axislabel">
+                  {ur ? family.heating.hoursLabelUr : family.heating.hoursLabel}
+                </span>
+                <Hours
+                  value={entry.heatingHours}
+                  max={24}
+                  suffix={t.hoursSuffix}
+                  onChange={(heatingHours) => onChange({ heatingHours })}
+                />
+              </span>
+              {/* Ticking this on a June bill changes the figure by nothing,
+                  because heating is a winter load. That is correct and it looks
+                  broken, so it is said out loud. */}
+              {seasonFactor('winter', billMonth) === 0 && (
+                <p className="wb-app3__help">{t.heatOutOfSeason}</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {family.nameplate && (
+        <div className="wb-app3__extra">
+          <label className="wb-app3__plate">
+            <span className="wb-app3__axislabel">
+              {t.nameplateLabel}
+              <span className="wb-app3__optional">{t.optional}</span>
+            </span>
+            <input
+              className="wb-input"
+              type="number"
+              inputMode="numeric"
+              min={100}
+              max={6000}
+              placeholder={spec ? String(spec.watts) : '—'}
+              value={entry.watts}
+              onChange={(e) => onChange({ watts: e.target.value })}
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Hours a day: pressable, and typeable for anything in between.
+ *
+ * `step="any"` rather than a fixed increment. Three of the defaults in the data
+ * file are 0.3, 0.5 and 0.7, and an input whose value is 0.7 with a step of 0.5
+ * is INVALID by the browser's reckoning — which stopped the whole form dead,
+ * because the guided path validates a step before it will advance.
+ */
+function Hours({
+  value,
+  max,
+  suffix,
+  onChange,
+}: {
+  value: number;
+  max: number;
+  suffix: string;
+  onChange: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const step = max <= 8 ? 0.5 : 1;
+  const clamp = (v: number) => Math.min(max, Math.max(0, v));
+  // One decimal, and only to kill float noise: 0.7 + 0.5 is 1.2000000000000002.
+  const tidy = (v: number) => Math.round(v * 10) / 10;
+
+  return (
+    <span className="wb-app3__hours">
+      <button
+        type="button"
+        onClick={() => { setDraft(null); onChange(tidy(clamp(value - step))); }}
+        disabled={value <= 0}
+        aria-label="−"
+      >
+        <Minus size={13} strokeWidth={2.6} aria-hidden="true" />
+      </button>
+      <input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={max}
+        step="any"
+        value={draft ?? String(value)}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => {
+          setDraft(null);
+          const n = Number(e.target.value);
+          if (e.target.value.trim() !== '' && Number.isFinite(n)) onChange(tidy(clamp(n)));
+        }}
+      />
+      <span className="wb-app3__hsuffix">{suffix}</span>
+      <button
+        type="button"
+        onClick={() => { setDraft(null); onChange(tidy(clamp(value + step))); }}
+        disabled={value >= max}
+        aria-label="+"
+      >
+        <Plus size={13} strokeWidth={2.6} aria-hidden="true" />
+      </button>
+    </span>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 
 /**
  * How much of the bill the list explains.
  *
- * The single most useful thing on this screen, and the thing the old form could
- * not do at all. A household at 40 per cent has forgotten something big; a
+ * The most valuable thing on the screen, and the thing the old form could not
+ * do at all: a household at 40 per cent has forgotten something big, and a
  * household at 180 per cent has said everything runs all day when it does not.
- * Both are recoverable while the form is still open, and neither was visible
- * until the results page.
+ * Both are recoverable while the form is still open.
  *
- * No bar without their units - a percentage of an unknown is not a number.
+ * No bar without their units — a percentage of an unknown is not a number.
  */
 function CoverageMeter({
   total,
@@ -439,17 +763,15 @@ function CoverageMeter({
   units: number | null;
   /** Metered units plus the solar offset: what they actually used. */
   usedUnits: number | null;
-  /** What their own panels supplied. Zero without solar. */
   solarKwh: number;
   pct: number | null;
   added: number;
   t: Bill['appliances'];
 }) {
-  const rounded = Math.round(total);
   if (added === 0) {
     return (
-      <div className="wb-app2__meter is-empty">
-        <p className="wb-app2__meterlede">{t.meterEmpty}</p>
+      <div className="wb-app3__meter is-empty">
+        <p className="wb-app3__meterlede">{t.meterEmpty}</p>
       </div>
     );
   }
@@ -462,332 +784,34 @@ function CoverageMeter({
     : t.meterGood;
 
   return (
-    <div className={`wb-app2__meter is-${state}`}>
-      <p className="wb-app2__meterfig">
-        <span className="wb-app2__meterunits">{rounded.toLocaleString('en-PK')}</span>
-        <span className="wb-app2__meterlabel">
+    <div className={`wb-app3__meter is-${state}`}>
+      <p className="wb-app3__meterfig">
+        <span className="wb-app3__meterunits">
+          {Math.round(total).toLocaleString('en-PK')}
+        </span>
+        <span className="wb-app3__meterlabel">
           {usedUnits
             ? t.meterOf.replace('{units}', Math.round(usedUnits).toLocaleString('en-PK'))
             : t.meterBare}
         </span>
-        {pct !== null && <span className="wb-app2__meterpct">{Math.round(pct)}%</span>}
+        {pct !== null && <span className="wb-app3__meterpct">{Math.round(pct)}%</span>}
       </p>
       {pct !== null && (
-        <div className="wb-app2__bar" role="presentation">
-          <span className="wb-app2__barfill" style={{ width: `${Math.min(100, pct)}%` }} />
+        <div className="wb-app3__bar" role="presentation">
+          <span className="wb-app3__barfill" style={{ width: `${Math.min(100, pct)}%` }} />
         </div>
       )}
-      {/* Said before the coverage note, because without it the household reads
-          "1,200 of your 600 units" and concludes the tool is broken. The gap IS
-          their solar, and it is the reason they bought it. */}
+      {/* Said before the coverage note: without it a solar household reads
+          "1,169 of your 600 units" and concludes the tool is broken. The gap IS
+          their solar, and it is why they bought it. */}
       {solarKwh > 0 && units !== null && (
-        <p className="wb-app2__meterlede wb-app2__metersolar">
+        <p className="wb-app3__meterlede wb-app3__metersolar">
           {t.meterSolar
             .replace('{solar}', solarKwh.toLocaleString('en-PK'))
             .replace('{grid}', units.toLocaleString('en-PK'))}
         </p>
       )}
-      <p className="wb-app2__meterlede">{note}</p>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-function FamilyCard({
-  family,
-  entry,
-  kwh,
-  name,
-  ur,
-  billMonth,
-  t,
-  onChange,
-  onRemove,
-}: {
-  family: Family;
-  entry: Entry;
-  kwh: number;
-  name: string;
-  /* Family strings live in the data file beside the wattages rather than in the
-     dictionary, because a family IS its labels plus its variants and splitting
-     them across two files is how one gets added without the other. The Urdu
-     twins sit next to them and a test fails the build if any is missing. */
-  ur: boolean;
-  billMonth: number;
-  t: Bill['appliances'];
-  onChange: (change: Partial<Entry>) => void;
-  onRemove: () => void;
-}) {
-  const variant = resolveVariant(family, entry.axis);
-  const spec = variant ? SPEC_BY_ID.get(variant.id) : undefined;
-  const hoursMax = family.hoursMax ?? 24;
-
-  /* Changing the size of an air conditioner should move the hours with it if
-     the reader has not touched them, but must not overwrite an hours figure
-     they set themselves. Tracked by comparing against the outgoing spec's own
-     typical figure: equal means untouched. */
-  function setAxis(key: string, value: string) {
-    const nextAxis = { ...entry.axis, [key]: value };
-    const nextVariant = resolveVariant(family, nextAxis);
-    const nextSpec = nextVariant ? SPEC_BY_ID.get(nextVariant.id) : undefined;
-    const untouched = spec !== undefined && entry.hours === spec.typicalHoursPerDay;
-    onChange({
-      axis: nextAxis,
-      ...(untouched && nextSpec ? { hours: nextSpec.typicalHoursPerDay } : {}),
-    });
-  }
-
-  return (
-    <div className="wb-app2__card">
-      <div className="wb-app2__cardhead">
-        <span className="wb-app2__cardname">
-          {name}
-          {/* Which one this is, now that a family can have several cards. Two
-              air conditioners otherwise sit under identical headings and the
-              only way to tell them apart is to read the buttons inside. */}
-          {family.axes.length > 0 && (
-            <span className="wb-app2__cardvariant">
-              {family.axes
-                .map((a) => {
-                  const i = a.options.indexOf(entry.axis[a.key] ?? '');
-                  return ur && i >= 0 ? (a.optionsUr[i] ?? entry.axis[a.key]) : entry.axis[a.key];
-                })
-                .filter(Boolean)
-                .join(' \u00b7 ')}
-            </span>
-          )}
-        </span>
-        <span className="wb-app2__cardkwh">
-          {t.rowUnits.replace('{n}', Math.round(kwh).toLocaleString('en-PK'))}
-        </span>
-        <button
-          type="button"
-          className="wb-app2__remove"
-          onClick={onRemove}
-          aria-label={t.remove.replace('{name}', name)}
-        >
-          <X size={14} strokeWidth={2.2} aria-hidden="true" />
-        </button>
-      </div>
-
-      {family.axes.map((axis) => (
-        <div key={axis.key} className="wb-app2__axis">
-          <span className="wb-app2__axislabel">{ur ? axis.labelUr : axis.label}</span>
-          <div className="wb-app2__opts">
-            {axis.options.map((opt, i) => (
-              <button
-                key={opt}
-                type="button"
-                className={
-                  entry.axis[axis.key] === opt
-                    ? 'wb-app2__opt is-on'
-                    : 'wb-app2__opt'
-                }
-                onClick={() => setAxis(axis.key, opt)}
-              >
-                {entry.axis[axis.key] === opt && (
-                  <Check size={12} strokeWidth={3} aria-hidden="true" />
-                )}
-                {/* The VALUE stays the English option, which is what resolves to
-                    a variant id. Only the label is translated. */}
-                {ur ? (axis.optionsUr[i] ?? opt) : opt}
-              </button>
-            ))}
-          </div>
-          {axis.help && (
-            <p className="wb-app2__help">{ur ? (axis.helpUr ?? axis.help) : axis.help}</p>
-          )}
-        </div>
-      ))}
-
-      <Stepper
-        label={ur ? family.countLabelUr : family.countLabel}
-        hint={ur ? family.countHintUr : family.countHint}
-        value={entry.count}
-        min={1}
-        max={30}
-        onChange={(count) => onChange({ count })}
-      />
-
-      {family.hoursEditable && (
-        <Stepper
-          label={(ur ? family.hoursLabelUr : family.hoursLabel) ?? t.hoursFallback}
-          value={entry.hours}
-          min={0}
-          max={hoursMax}
-          step={hoursMax <= 8 ? 0.5 : 1}
-          suffix={t.hoursSuffix}
-          onChange={(hours) => onChange({ hours })}
-        />
-      )}
-
-      {family.heating && (
-        <div className="wb-app2__heat">
-          <label className="wb-app2__toggle">
-            <input
-              type="checkbox"
-              checked={entry.heating}
-              onChange={(e) => onChange({ heating: e.target.checked })}
-            />
-            <span>{ur ? family.heating.labelUr : family.heating.label}</span>
-          </label>
-          <p className="wb-app2__help">{ur ? family.heating.hintUr : family.heating.hint}</p>
-          {entry.heating && (
-            <>
-              <Stepper
-                label={ur ? family.heating.hoursLabelUr : family.heating.hoursLabel}
-                value={entry.heatingHours}
-                min={0}
-                max={24}
-                suffix={t.hoursSuffix}
-                onChange={(heatingHours) => onChange({ heatingHours })}
-              />
-              {/* Ticking this on a June bill changes the figure by nothing,
-                  because heating is a winter load and this is a summer bill.
-                  That is correct and it looks broken, so it is said out loud
-                  rather than left as a control that appears to do nothing. */}
-              {seasonFactor('winter', billMonth) === 0 && (
-                <p className="wb-app2__help">{t.heatOutOfSeason}</p>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {family.nameplate && (
-        <label className="wb-app2__plate">
-          <span className="wb-app2__axislabel">
-            {t.nameplateLabel}
-            <span className="wb-app2__opt-note">{t.optional}</span>
-          </span>
-          <input
-            className="wb-input wb-app2__plateinput"
-            type="number"
-            inputMode="numeric"
-            min={100}
-            max={6000}
-            placeholder={spec ? String(spec.watts) : '—'}
-            value={entry.watts}
-            onChange={(e) => onChange({ watts: e.target.value })}
-          />
-          <span className="wb-hint">{t.nameplateHint}</span>
-        </label>
-      )}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/**
- * A number you press rather than type.
- *
- * Every figure on this screen is small, and on a phone a stepper is one tap
- * where a number field is a keyboard, a mistyped digit and a dismissal. The
- * input stays, so a household with nine fans is not tapping nine times.
- *
- * TWO THINGS THIS HAD WRONG, both of which stopped the form dead.
- *
- * It carried `step={0.5}` on short-running appliances, and three of the
- * defaults in the data file are 0.3, 0.5 and 0.7 - a microwave, an iron, a
- * washing machine. An input whose value is 0.7 with a step of 0.5 is INVALID by
- * the browser's own reckoning, and `goNext` in BillForm refuses to advance past
- * a step containing an invalid field. So the appliance list opened with its own
- * default values and would not let anyone leave. `step="any"` is the fix: the
- * buttons still move in useful increments, but no typed value is refused.
- *
- * And it rendered through `toFixed(1)`, which fought anyone typing. Entering
- * "1.75" rewrote itself to "1.8" mid-keystroke, and "0." could not be typed at
- * all because it parses to 0 and came back as "0". The raw keystrokes are now
- * held as a string until the field is left, and only the committed value is a
- * number.
- */
-function Stepper({
-  label,
-  hint,
-  value,
-  min,
-  max,
-  step = 1,
-  suffix,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  suffix?: string;
-  onChange: (v: number) => void;
-}) {
-  /* Null means "not being edited": show the real value. A string means the
-     reader is part-way through typing one and it is theirs until they leave. */
-  const [draft, setDraft] = useState<string | null>(null);
-
-  const clamp = (v: number) => Math.min(max, Math.max(min, v));
-  /* One decimal place, and only to kill float noise: 0.7 + 0.5 is
-     1.2000000000000002 in binary floating point, and that is what would be
-     submitted and displayed without this. */
-  const tidy = (v: number) => Math.round(v * 10) / 10;
-
-  const commit = (raw: string) => {
-    setDraft(null);
-    const n = Number(raw);
-    if (raw.trim() !== '' && Number.isFinite(n)) onChange(tidy(clamp(n)));
-  };
-
-  const bump = (by: number) => {
-    setDraft(null);
-    onChange(tidy(clamp(value + by)));
-  };
-
-  return (
-    <div className="wb-app2__row">
-      <span className="wb-app2__rowlabel">
-        {label}
-        {hint && <span className="wb-app2__help">{hint}</span>}
-      </span>
-      <span className="wb-app2__stepper">
-        <button
-          type="button"
-          onClick={() => bump(-step)}
-          disabled={value <= min}
-          aria-label="\u2212"
-        >
-          <Minus size={14} strokeWidth={2.6} aria-hidden="true" />
-        </button>
-        <input
-          className="wb-app2__num"
-          type="number"
-          inputMode="decimal"
-          min={min}
-          max={max}
-          /* "any", not `step`. See the note above: a 0.7 default against a 0.5
-             step is an invalid field, and an invalid field inside a step this
-             form validates on the way past is a dead end. */
-          step="any"
-          value={draft ?? String(value)}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              commit((e.target as HTMLInputElement).value);
-            }
-          }}
-        />
-        {suffix && <span className="wb-app2__suffix">{suffix}</span>}
-        <button
-          type="button"
-          onClick={() => bump(step)}
-          disabled={value >= max}
-          aria-label="+"
-        >
-          <Plus size={14} strokeWidth={2.6} aria-hidden="true" />
-        </button>
-      </span>
+      <p className="wb-app3__meterlede">{note}</p>
     </div>
   );
 }

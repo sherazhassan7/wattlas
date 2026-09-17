@@ -14,28 +14,42 @@
  */
 
 /**
- * Strip markdown the model emitted anyway.
+ * Remove the markup the bubble cannot draw, and keep the one kind it can.
  *
- * Belt and braces. The system prompt asks for plain prose, and instructions
- * alone will not hold every time: replies were reaching users with literal `**`
- * around words, because the chat bubble has no markdown renderer and never
- * should have one. A renderer would need sanitising, would fight the provenance
- * chip injection - which splices spans into the text by literal token - and the
- * replies should be two or three plain sentences anyway.
+ * This used to strip markdown wholesale, because the bubble had no renderer and
+ * literal `**` was reaching readers. It has one now - see
+ * app/[lang]/bill/chat/richText.tsx - and that renderer handles exactly two
+ * things: `**bold**` and line breaks. So bold survives, and everything the
+ * renderer would pass through as literal characters is taken out here instead:
+ * headings, bullets, the underscore and single-asterisk emphasis forms.
+ *
+ * Keeping the allowed set this small is the point. A bubble that renders
+ * headings and tables is a bubble that has to be sanitised, and the answer
+ * should be three sentences anyway.
  *
  * Applied AFTER the guard, so what was checked is what the guard saw. Removing
  * characters cannot turn a checked figure into an unchecked one: `**Rs 4,400**`
- * and `Rs 4,400` extract to the same number.
+ * and `Rs 4,400` extract to the same number - and now that bold survives, the
+ * figure inside it is untouched either way.
  */
-export function stripMarkdown(text: string): string {
+export function tidyMarkup(text: string): string {
+  /* Bold is lifted out before anything else runs.
+     The italic rule below matches a single asterisk with text either side, and
+     `**Rs 8,970**` satisfies it - it would strip one asterisk off each end and
+     turn the one construct we keep into the one we remove. A lookbehind would
+     also fix that, at the cost of a regex feature not every browser this site
+     supports has had for long. Lifting the spans out needs no such bet. */
+  const bold: string[] = [];
+  const held = text.replace(/\*\*([^*]+(?:\*(?!\*)[^*]*)*)\*\*/g, (m) => {
+    bold.push(m);
+    return `\u0000${bold.length - 1}\u0000`;
+  });
+
   return (
-    text
-      // Bold and italic markers, including the underscore forms.
-      .replace(/\*\*([\s\S]+?)\*\*/g, '$1')
+    held
+      // Emphasis forms the renderer does not know.
       .replace(/__([\s\S]+?)__/g, '$1')
       .replace(/(^|[\s(])\*(\S(?:[^*\n]*?\S)?)\*(?=[\s).,;:!?]|$)/g, '$1$2')
-      // Any stragglers left by an unmatched pair.
-      .replace(/\*\*/g, '')
       .replace(/__/g, '')
       // Headings, and list bullets at the start of a line. The dash form keeps
       // its line break so a list still reads as one.
@@ -44,7 +58,94 @@ export function stripMarkdown(text: string): string {
       // Three or more blank lines collapse; headings often left a gap behind.
       .replace(/\n{3,}/g, '\n\n')
       .trim()
+      // And put it back. The placeholder uses NUL, which cannot survive a
+      // round trip through the provider's JSON and so cannot be forged by the
+      // model to smuggle a span of its own past this function.
+      .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => bold[Number(i)] ?? '')
   );
+}
+
+
+/**
+ * Every sentence this file can emit, in both languages.
+ *
+ * WHY A TABLE AND NOT TWO SETS OF RENDERERS. These are the words a household
+ * sees when the model's own wording did not survive the guard - the last thing
+ * standing between them and no answer at all. Duplicating four renderers to
+ * translate them would mean the arithmetic could drift between languages, and
+ * an Urdu household being told a different number than an English one is a far
+ * worse failure than an awkward sentence.
+ *
+ * So the logic is written once and only the strings fork. `{slots}` rather than
+ * concatenation, because Urdu does not put the pieces in the same order.
+ */
+type Lang = 'en' | 'ur';
+
+interface FallbackCopy {
+  readonly charges: string;
+  readonly cliff: string;
+  readonly boundary: string;
+  readonly crossCost: string;
+  readonly dailyBudget: string;
+  readonly actionsHead: string;
+  readonly actionLine: string;
+  readonly straightFromCalc: string;
+  readonly noAnswer: string;
+  readonly formFallback: string;
+  readonly turnCap: string;
+  readonly noProvider: string;
+}
+
+const COPY: Record<Lang, FallbackCopy> = {
+  en: {
+    charges:
+      'At {units} units your energy charge is {energy} and your fixed charge is {fixed}. That is the tariff part only. It does not include GST, duty, surcharges or the TV fee, so it is not your bill total and it cannot be compared with one.',
+    cliff:
+      'You are {to} units below the protected threshold. Crossing it moves your whole month onto the higher table.',
+    boundary: 'You are {to} units below the next slab boundary.',
+    crossCost: 'The unit that crosses it costs {cost} on its own.',
+    dailyBudget: 'To stay under, keep to about {daily} units a day.',
+    actionsHead: 'The things worth doing, largest first:',
+    actionLine: '- {label}: about {saving} a month.',
+    straightFromCalc:
+      'That is straight from the calculation rather than in my own words, because the wording I had did not hold up. The form on the bill page shows all of it with a source label on every figure.',
+    noAnswer:
+      'I could not put that answer together in a form I can stand behind, so I am not going to guess. The form on the bill page will give you the same numbers laid out properly, with a label on each one saying where it came from.',
+    formFallback:
+      'I cannot answer any more questions right now. Everything the chat does, the form on the bill page does too, and it does it without waiting on anything: enter your units and your sanctioned load and it will show you where you stand, what a slab boundary would cost you, and whether solar is worth it.',
+    turnCap:
+      'We have covered a lot in this conversation. Start a fresh one if you have a new question, or use the form on the bill page, which lays all of it out at once with a source label on every figure.',
+    noProvider:
+      'The chat is not switched on at the moment. The form on the bill page does everything the chat does, and it works entirely on this machine with no waiting.',
+  },
+  ur: {
+    charges:
+      '{units} units پر آپ کا انرجی چارج {energy} اور فکسڈ چارج {fixed} بنتا ہے۔ یہ صرف ٹیرف کا حصہ ہے۔ اس میں GST، ڈیوٹی، سرچارج یا ٹی وی فیس شامل نہیں، اس لیے یہ آپ کے بل کا کل نہیں ہے اور اس سے موازنہ نہیں کیا جا سکتا۔',
+    cliff:
+      'آپ پروٹیکٹڈ حد سے {to} units نیچے ہیں۔ یہ حد پار ہوتے ہی پورا مہینہ اوپر والے ریٹ پر چلا جاتا ہے۔',
+    boundary: 'آپ اگلے سلیب سے {to} units نیچے ہیں۔',
+    crossCost: 'جو ایک یونٹ یہ حد پار کراتا ہے، اکیلا وہی {cost} کا پڑتا ہے۔',
+    dailyBudget: 'نیچے رہنے کے لیے روزانہ تقریباً {daily} units پر رہیں۔',
+    actionsHead: 'جو کرنے کے قابل ہے، سب سے بڑے سے شروع:',
+    actionLine: '- {label}: مہینے کے تقریباً {saving}۔',
+    straightFromCalc:
+      'یہ سیدھا حساب سے آیا ہے، میرے اپنے الفاظ میں نہیں، کیونکہ جو الفاظ میرے پاس تھے وہ پورے نہیں اترے۔ بل والے صفحے کا فارم یہ سب دکھاتا ہے اور ہر عدد کے ساتھ لکھا ہوتا ہے کہ وہ کہاں سے آیا۔',
+    noAnswer:
+      'میں یہ جواب اس طرح نہیں بنا سکا کہ اس پر قائم رہ سکوں، اس لیے اندازہ نہیں لگاؤں گا۔ بل والے صفحے کا فارم آپ کو وہی اعداد ترتیب سے دے گا، اور ہر ایک کے ساتھ لکھا ہوگا کہ وہ کہاں سے آیا۔',
+    formFallback:
+      'ابھی میں اور سوالوں کے جواب نہیں دے سکتا۔ چیٹ جو کچھ کرتی ہے، بل والے صفحے کا فارم بھی وہی کرتا ہے اور بغیر کسی انتظار کے: اپنے units اور سینکشنڈ لوڈ لکھیں اور وہ بتا دے گا کہ آپ کہاں کھڑے ہیں، سلیب کی حد پار کرنا کتنے کا پڑے گا، اور سولر فائدے کا ہے یا نہیں۔',
+    turnCap:
+      'اس گفتگو میں ہم نے کافی کچھ دیکھ لیا۔ نیا سوال ہو تو نئی گفتگو شروع کریں، یا بل والے صفحے کا فارم استعمال کریں جو یہ سب ایک ساتھ دکھا دیتا ہے اور ہر عدد کے ساتھ اس کا ماخذ لکھا ہوتا ہے۔',
+    noProvider:
+      'چیٹ اس وقت بند ہے۔ بل والے صفحے کا فارم وہ سب کچھ کرتا ہے جو چیٹ کرتی ہے، اور وہ پوری طرح اسی مشین پر چلتا ہے، بغیر کسی انتظار کے۔',
+  },
+};
+
+/** Fill `{slots}`. Anything unfilled is a bug in the table, not in a caller. */
+function fill(template: string, values: Record<string, string | number>): string {
+  let out = template;
+  for (const key in values) out = out.split(`{${key}}`).join(String(values[key]));
+  return out;
 }
 
 const rs = (n: number) =>
@@ -62,56 +163,58 @@ const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.i
 const numOf = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
-function renderCharges(r: Row): string | null {
+function renderCharges(r: Row, c: FallbackCopy): string | null {
   const energy = numOf(r.energyChargePkr);
   const fixed = numOf(r.fixedChargePkr);
   const units = numOf(r.units);
   if (energy === null || fixed === null || units === null) return null;
-  return (
-    `At ${units} units your energy charge is ${rs(energy)} and your fixed charge is ${rs(fixed)}. ` +
-    `That is the tariff part only. It does not include GST, duty, surcharges or the TV fee, so it is not ` +
-    `your bill total and it cannot be compared with one.`
-  );
+  return fill(c.charges, { units, energy: rs(energy), fixed: rs(fixed) });
 }
 
-function renderHeadroom(r: Row): string | null {
+function renderHeadroom(r: Row, c: FallbackCopy): string | null {
   const to = numOf(r.unitsToBoundary);
   const cost = numOf(r.costOfCrossingPkr);
   if (to === null) return null;
   const cliff = r.isProtectedCliff === true;
   const daily = numOf(r.dailyBudgetToStayUnder);
-  const parts = [
-    cliff
-      ? `You are ${to} units below the protected threshold. Crossing it moves your whole month onto the higher table.`
-      : `You are ${to} units below the next slab boundary.`,
-  ];
-  if (cost !== null) parts.push(`The unit that crosses it costs ${rs(cost)} on its own.`);
-  if (daily !== null) parts.push(`To stay under, keep to about ${Math.floor(daily)} units a day.`);
+  const parts = [fill(cliff ? c.cliff : c.boundary, { to })];
+  if (cost !== null) parts.push(fill(c.crossCost, { cost: rs(cost) }));
+  if (daily !== null) parts.push(fill(c.dailyBudget, { daily: Math.floor(daily) }));
   return parts.join(' ');
 }
 
-function renderActions(rows: unknown): string | null {
+function renderActions(rows: unknown, c: FallbackCopy, lang: Lang): string | null {
   if (!Array.isArray(rows) || rows.length === 0) return null;
   const lines: string[] = [];
   for (const row of rows.slice(0, 3)) {
     if (!isRow(row)) continue;
     const saving = numOf(row.monthlySavingPkr);
-    const label = typeof row.label === 'string' ? row.label : null;
+    /* The engine carries an Urdu twin for its own action labels - see
+       `labelUr` on the ranked-action rows - so an Urdu reader gets the whole
+       line in Urdu rather than an Urdu sentence about an English appliance. */
+    const urdu = typeof row.labelUr === 'string' ? row.labelUr : null;
+    const en = typeof row.label === 'string' ? row.label : null;
+    const label = (lang === 'ur' ? urdu : null) ?? en;
     if (!label || saving === null) continue;
-    lines.push(`- ${label}: about ${rs(saving)} a month.`);
+    lines.push(fill(c.actionLine, { label, saving: rs(saving) }));
   }
   if (!lines.length) return null;
-  return `The things worth doing, largest first:\n${lines.join('\n')}`;
+  return `${c.actionsHead}\n${lines.join('\n')}`;
 }
 
-function renderVerdict(r: Row): string | null {
+function renderVerdict(r: Row, lang: Lang): string | null {
   const comparison = isRow(r.comparison) ? r.comparison : null;
   if (!comparison) return null;
-  const headline = typeof comparison.headline === 'string' ? comparison.headline : null;
+  /* `headlineUr` and `bodyUr` are the engine's own Urdu, written beside the
+     English at the point the verdict is decided. Falling back to the English
+     is deliberate: a missing twin should read oddly, not vanish. */
+  const key = lang === 'ur' ? 'headlineUr' : 'headline';
+  const headline =
+    (typeof comparison[key] === 'string' ? (comparison[key] as string) : null) ??
+    (typeof comparison.headline === 'string' ? comparison.headline : null);
   if (!headline) return null;
-  const body = Array.isArray(comparison.body)
-    ? comparison.body.filter((b): b is string => typeof b === 'string')
-    : [];
+  const raw = lang === 'ur' && Array.isArray(comparison.bodyUr) ? comparison.bodyUr : comparison.body;
+  const body = Array.isArray(raw) ? raw.filter((b): b is string => typeof b === 'string') : [];
   return [headline, ...body].join('\n\n');
 }
 
@@ -123,7 +226,9 @@ function renderVerdict(r: Row): string | null {
  */
 export function templateFromToolResults(
   results: readonly { name: string; result: unknown }[],
+  lang: Lang = 'en',
 ): Rendered {
+  const c = COPY[lang];
   const parts: string[] = [];
   /* ONE PARAGRAPH PER THING, not one per tool result.
      A tool can legitimately run several times in a turn - the preflight runs
@@ -141,45 +246,37 @@ export function templateFromToolResults(
     if (!isRow(result) && !Array.isArray(result)) continue;
     if (seenTool.has(name)) continue;
     let piece: string | null = null;
-    if (name === 'computeTariffCharges' && isRow(result)) piece = renderCharges(result);
-    else if (name === 'slabHeadroom' && isRow(result)) piece = renderHeadroom(result);
-    else if (name === 'rankedActions') piece = renderActions(result);
-    else if (name === 'adviseSolarBothPaths' && isRow(result)) piece = renderVerdict(result);
+    if (name === 'computeTariffCharges' && isRow(result)) piece = renderCharges(result, c);
+    else if (name === 'slabHeadroom' && isRow(result)) piece = renderHeadroom(result, c);
+    else if (name === 'rankedActions') piece = renderActions(result, c, lang);
+    else if (name === 'adviseSolarBothPaths' && isRow(result)) piece = renderVerdict(result, lang);
     if (!piece || seenText.has(piece)) continue;
     seenTool.add(name);
     seenText.add(piece);
     parts.push(piece);
   }
 
-  if (parts.length === 0) {
-    return {
-      substantive: false,
-      text:
-        'I could not put that answer together in a form I can stand behind, so I am not going to guess. ' +
-        'The form on the bill page will give you the same numbers laid out properly, with a label on each one ' +
-        'saying where it came from.',
-      };
-  }
+  if (parts.length === 0) return { substantive: false, text: c.noAnswer };
 
   return {
     substantive: true,
-    text:
-      parts.join('\n\n') +
-      '\n\nThat is straight from the calculation rather than in my own words, because the wording I had ' +
-      'did not hold up. The form on the bill page shows all of it with a source label on every figure.',
+    text: parts.join('\n\n') + '\n\n' + c.straightFromCalc,
   };
 }
 
 /** Shown when the rate limit, the spend cap or the turn cap trips. */
-export const FORM_FALLBACK =
-  'I cannot answer any more questions right now. Everything the chat does, the form on the bill page does too, ' +
-  'and it does it without waiting on anything: enter your units and your sanctioned load and it will show you ' +
-  'where you stand, what a slab boundary would cost you, and whether solar is worth it.';
+export const FORM_FALLBACK = COPY.en.formFallback;
+export const TURN_CAP_MESSAGE = COPY.en.turnCap;
+export const NO_PROVIDER_MESSAGE = COPY.en.noProvider;
 
-export const TURN_CAP_MESSAGE =
-  'We have covered a lot in this conversation. Start a fresh one if you have a new question, or use the form on ' +
-  'the bill page, which lays all of it out at once with a source label on every figure.';
-
-export const NO_PROVIDER_MESSAGE =
-  'The chat is not switched on at the moment. The form on the bill page does everything the chat does, and it ' +
-  'works entirely on this machine with no waiting.';
+/**
+ * The same three, in the reader's language.
+ *
+ * The English constants above stay exported and unchanged: they are what the
+ * red-team suite asserts against and what every caller that has no language to
+ * hand still gets.
+ */
+export const fixedMessage = (
+  key: 'formFallback' | 'turnCap' | 'noProvider',
+  lang: Lang = 'en',
+): string => COPY[lang][key];

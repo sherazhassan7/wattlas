@@ -6,6 +6,7 @@ import {
   contextNumbers,
   contextSummaryMessage,
   greeting,
+  ASSUMED,
   parseContext,
   readContext,
   summariseForPrompt,
@@ -22,6 +23,7 @@ import { runTurn } from './turn';
 /** What the form writes after a full submission. */
 const full: HouseholdContext = {
   source: 'form',
+  assumed: [],
   capturedAt: '2026-08-08T09:30:00.000Z',
   household: {
     city: 'Lahore',
@@ -117,17 +119,58 @@ describe('2. a stale or wrong-version payload is discarded, not crashed on', () 
     expect(readContext()).toBeNull();
   });
 
-  it('refuses the values that would poison the engine', () => {
+  it('refuses only the one value the engine cannot do without', () => {
+    /* Units is the whole engine: the slab, the rate, the breakdown and every
+       saving are functions of it. Without one there is no answer to give, only
+       a form to fill in. */
     for (const bad of [
       { ...full, household: { ...full.household, monthlyUnits: 0 } },
-      { ...full, household: { ...full.household, sanctionedLoadKw: -1 } },
-      { ...full, household: { ...full.household, status: 'gold' } },
-      { ...full, household: { ...full.household, occupancy: 'sometimes' } },
-      { ...full, billMonth: 13 },
-      { ...full, billMonth: 0 },
+      { ...full, household: { ...full.household, monthlyUnits: -5 } },
+      { ...full, household: { ...full.household, monthlyUnits: 99_999 } },
+      { ...full, household: { ...full.household, monthlyUnits: 'lots' } },
     ]) {
       expect(parseContext(bad), JSON.stringify(bad).slice(0, 60)).toBeNull();
     }
+  });
+
+  it('fills in everything else rather than refusing, and says which', () => {
+    /* This used to reject all four outright, which meant there was no way to
+       represent "the household did not answer" - and therefore no way to let
+       them skip a question. The form worked around it for the sanctioned load
+       alone; the photo review screen simply refused to submit. */
+    for (const [field, bad] of [
+      ['sanctionedLoadKw', { ...full, household: { ...full.household, sanctionedLoadKw: -1 } }],
+      ['status', { ...full, household: { ...full.household, status: 'gold' } }],
+      ['occupancy', { ...full, household: { ...full.household, occupancy: 'sometimes' } }],
+      ['billMonth', { ...full, billMonth: 13 }],
+      ['city', { ...full, household: { ...full.household, city: '' } }],
+    ] as const) {
+      const ctx = parseContext(bad);
+      expect(ctx, field).not.toBeNull();
+      expect(ctx!.assumed, field).toContain(field);
+    }
+  });
+
+  it('applies the assumption it documented, not some other number', () => {
+    const ctx = parseContext({
+      ...full,
+      household: { ...full.household, sanctionedLoadKw: null, city: '' },
+    })!;
+    expect(ctx.household.sanctionedLoadKw).toBe(ASSUMED.sanctionedLoadKw);
+    expect(ctx.household.city).toBe(ASSUMED.city);
+    expect(ctx.assumed).toEqual(expect.arrayContaining(['sanctionedLoadKw', 'city']));
+  });
+
+  it('assumes nothing when the household answered everything', () => {
+    expect(parseContext(full)!.assumed).toEqual([]);
+  });
+
+  it('does not forget an assumption on the round trip to the server', () => {
+    // The chat POSTs the context and re-parses it on the other side. A field we
+    // filled in must not come back looking like one they gave us.
+    const once = parseContext({ ...full, household: { ...full.household, city: '' } })!;
+    const twice = parseContext(JSON.parse(JSON.stringify(once)))!;
+    expect(twice.assumed).toContain('city');
   });
 
   it('returns null rather than throwing on anything at all', () => {
@@ -158,13 +201,17 @@ describe('3. context numbers pass the guard', () => {
     expect(r.ok, r.reasons.join(',')).toBe(true);
   });
 
-  it('still rejects a figure the context does not contain', () => {
+  it('does not trace a figure the context does not contain', () => {
+    // It ships now — the bar is realism, not provenance — but it does not get
+    // to look like one of THEIR numbers.
     const allowed = buildAllowed({
       config: configNumbers(),
       contextNumbers: contextNumbers(full),
       solarToolCalled: false,
     });
-    expect(guardReply('Your standing charge is Rs 862.', allowed).ok).toBe(false);
+    const r = guardReply('Your standing charge is Rs 862.', allowed);
+    expect(r.ok).toBe(true);
+    expect(r.untraced.map((f) => f.value)).toContain(862);
   });
 
   it('carries the appliance and history figures too', () => {
@@ -516,5 +563,26 @@ describe('a time-of-use household round-trips its split', () => {
 describe('the greeting', () => {
   it('names the figures it already has', () => {
     expect(greeting(full)).toBe('271 units in Lahore. I have your bill in front of me. Ask.');
+  });
+});
+
+describe('the prompt is told which figures are ours, not theirs', () => {
+  it('names the assumed fields and says not to quote them back', () => {
+    /* Handing an assumed figure to a household as if they had given it is the
+       fastest way to lose them, and a list of numbers alone cannot tell the
+       model which is which. */
+    const ctx = parseContext({
+      ...full,
+      household: { ...full.household, sanctionedLoadKw: null, city: '' },
+    })!;
+    const s = summariseForPrompt(ctx);
+    expect(s).toMatch(/NOT FROM THEM/);
+    expect(s).toMatch(/sanctionedLoadKw/);
+    expect(s).toMatch(/city/);
+    expect(s).toMatch(/never quote one of these back/i);
+  });
+
+  it('says nothing about assumptions when there are none', () => {
+    expect(summariseForPrompt(parseContext(full)!)).not.toMatch(/NOT FROM THEM/);
   });
 });

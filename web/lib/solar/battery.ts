@@ -58,7 +58,12 @@ export function dailyLimits(
 ): DailyLimits {
   const summerWeight = inputs.summerWeight ?? DEFAULT_SUMMER_WEIGHT;
   const days = DAYS_IN_MONTH[monthIndex];
-  const loadShape = blendProfile(inputs.shapes, household.occupancy, summerWeight[monthIndex]);
+  const loadShape = blendProfile(
+    inputs.shapes,
+    household.occupancy,
+    summerWeight[monthIndex],
+    household.daytimePresence,
+  );
   const genShape = inputs.shapes.generationShapeNormalised;
 
   const dailyLoad = monthlyUnits / days;
@@ -100,6 +105,9 @@ export function assessBattery(input: BatteryInput): BatteryAssessment | null {
     resource: inputs.resource,
     shapes: inputs.shapes,
     occupancy: household.occupancy,
+    ...(household.daytimePresence !== undefined
+      ? { daytimePresence: household.daytimePresence }
+      : {}),
     summerWeight,
   });
 
@@ -258,10 +266,28 @@ export function assessBattery(input: BatteryInput): BatteryAssessment | null {
       'households, and this page does not try to put a rupee figure on it.',
   ];
 
+  const reasonsToBuyUr = [
+    path === 'grid_tied'
+      ? 'یہ دوپہر میں آپ کے پینلوں کی بنائی ہوئی بجلی رکھ لیتی ہے اور شام کو واپس دے دیتی ہے۔ اس طرح ' +
+        `جو یونٹ آپ تقریباً Rs ${costs.exportCreditPkrPerUnit} میں واپس بیچ دیتے، وہ ایسا یونٹ بن جاتا ہے ` +
+        'جو آپ کو خریدنا ہی نہیں پڑتا۔'
+      : 'اس کے بغیر، پینل جو بجلی بناتے ہیں اور اس وقت گھر استعمال نہیں کر رہا، وہ ساری ضائع ہو جاتی ہے۔ ' +
+        'بیٹری اسے شام کے لیے رکھ لیتی ہے، جب آپ ویسے اسے خرید رہے ہوتے۔',
+    'یہ لوڈ شیڈنگ میں آپ کی لائٹیں اور پنکھے چلتے رکھتی ہے۔ زیادہ تر گھروں کے لیے اس کی اپنی قیمت ہے، ' +
+      'اور یہ صفحہ اس پر روپے کا ہندسہ لگانے کی کوشش نہیں کرتا۔',
+  ];
+
   const misconceptions = [
     'A battery does not make your units cheaper. Unless your meter charges different rates at ' +
       'different times of day, and almost no domestic meter in Pakistan does, storing power to use ' +
       'later saves you nothing on its own. Anyone who tells you otherwise is selling you one.',
+  ];
+
+  const misconceptionsUr = [
+    'بیٹری آپ کے units سستے نہیں کرتی۔ جب تک آپ کا میٹر دن کے مختلف اوقات پر مختلف ریٹ نہ لگائے — اور ' +
+      'پاکستان میں گھریلو میٹروں میں سے شاید ہی کوئی ایسا کرتا ہو — بجلی بعد میں استعمال کرنے کے لیے ' +
+      'محفوظ کرنے سے خود بخود کوئی بچت نہیں ہوتی۔ جو آپ کو اس کے برعکس بتا رہا ہے، وہ آپ کو بیٹری بیچ ' +
+      'رہا ہے۔',
   ];
 
   const caveats = [
@@ -279,6 +305,21 @@ export function assessBattery(input: BatteryInput): BatteryAssessment | null {
           'you also add panels.'
         : 'The battery itself is what limits this. There is more surplus and more evening use than ' +
           'it can hold.',
+  ];
+
+  const caveatsUr = [
+    `بیٹری کی قیمتیں فی kWh Rs ${spec.perKwhPkr[0].toLocaleString('en-US')} سے ` +
+      `Rs ${spec.perKwhPkr[1].toLocaleString('en-US')} ہیں، ${costs.priceDate} کی، جو دکانداروں کی ` +
+      'فہرستوں سے لی گئی ہیں، باقاعدہ قیمت نامے سے نہیں۔',
+    `حساب ${Math.round(spec.depthOfDischarge * 100)}% قابلِ استعمال گنجائش اور ` +
+      `${Math.round(spec.roundTripEfficiency * 100)}% آنے جانے کی کارکردگی پر لگایا گیا ہے۔ ہر 100 units ` +
+      `ڈالنے پر تقریباً ${Math.round(spec.roundTripEfficiency * 100)} units واپس نکلتے ہیں۔`,
+    bindingLimit === 'evening_load'
+      ? 'یہاں حد آپ کی شام اور رات کا استعمال لگا رہا ہے، بیٹری نہیں۔ اس سے بڑی بیٹری آدھی خالی پڑی رہے گی۔'
+      : bindingLimit === 'surplus'
+        ? 'یہاں حد یہ لگا رہی ہے کہ آپ کے پینلوں کے پاس کتنا بچتا ہے۔ بڑی بیٹری تبھی فائدہ دے گی جب آپ ' +
+          'پینل بھی بڑھائیں۔'
+        : 'یہاں حد خود بیٹری لگا رہی ہے۔ بچی ہوئی بجلی اور شام کا استعمال دونوں اس کی گنجائش سے زیادہ ہیں۔',
   ];
 
   return {
@@ -299,10 +340,13 @@ export function assessBattery(input: BatteryInput): BatteryAssessment | null {
       payback[1] !== null && payback[1] <= (inputs.paybackBudgetYears ?? DEFAULT_BATTERY_BUDGET),
     bindingLimit,
     reasonsToBuy,
+    reasonsToBuyUr,
     misconceptions,
+    misconceptionsUr,
     monthly,
     provenance: 'estimated',
     caveats,
+    caveatsUr,
   };
 }
 

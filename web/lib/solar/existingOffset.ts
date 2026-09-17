@@ -41,6 +41,8 @@ export interface ExistingOffsetInput {
   readonly totalConsumptionKwh: number;
   readonly kwp: number;
   readonly occupancy: DaytimeOccupancy;
+  /** 0-1. How much of the daytime somebody is there. See `blendProfile`. */
+  readonly daytimePresence?: number;
   /** 1-12, as printed on the bill. */
   readonly billMonth: number;
   readonly resource: CityResource;
@@ -86,6 +88,7 @@ export function existingSolarOffset(input: ExistingOffsetInput): ExistingOffset 
     resource,
     shapes,
     occupancy,
+    ...(input.daytimePresence !== undefined ? { daytimePresence: input.daytimePresence } : {}),
     summerWeight: weight[monthIndex] ?? 0,
   });
 

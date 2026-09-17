@@ -1,3 +1,4 @@
+import { cityLabel } from '../i18n/cities';
 import { computeTariffCharges } from '../bill/rateEngine';
 import type { SlabModel, Tariff } from '../bill/types';
 import { assessBattery, BATTERY_STEPS_KWH } from './battery';
@@ -103,6 +104,9 @@ function yearEconomics(kwp: number, inputs: AdvisorInputs, household: Household)
     resource,
     shapes,
     occupancy: household.occupancy,
+    ...(household.daytimePresence !== undefined
+      ? { daytimePresence: household.daytimePresence }
+      : {}),
     summerWeight,
   });
 
@@ -382,7 +386,34 @@ export function adviseSolar(household: Household, inputs: AdvisorInputs): SolarA
         'the SMALLER saving is used. Real figures are likely to be better than shown, not worse.'
       : `Slab pricing fixed to the ${inputs.slabModelPolicy} interpretation.`,
   ];
+  const assumptionsUr: string[] = [
+    `بجلی کی پیداوار ${cityLabel(inputs.resource.name, 'ur')} کے ماپے ہوئے ماہانہ PVOUT سے، چھت کے لیے کم کر کے۔ ` +
+      'ہر چھت جھکاؤ، رخ، سائے اور پینل کتنی بار صاف ہوتے ہیں، اس کے ساتھ مختلف ہوتی ہے۔',
+    'گھر کے استعمال کا پروفائل مصنوعی (SYNTHETIC) ہے اور اس کی جانچ نہیں ہوئی۔ اسی سے طے ہوتا ہے کہ ' +
+      'آپ کا گھر پیداوار کا کتنا حصہ خود جذب کرتا ہے، اور یہاں کے ہر ہندسے پر سب سے بڑا اثر اسی کا ہے۔',
+    path === 'grid_tied'
+      ? `نیٹ بلنگ کے تحت واپس بیچی گئی بجلی فی یونٹ Rs ${inputs.costs.exportCreditPkrPerUnit} پر شمار کی ` +
+        `گئی ہے (حد Rs ${inputs.costs.exportCreditRangePkr[0]} سے ${inputs.costs.exportCreditRangePkr[1]})۔ ` +
+        'نیپرا یہ بدل سکتا ہے، جس سے لاگت پوری ہونے کا وقت بدل جائے گا۔'
+      : 'اس راستے میں کچھ واپس نہیں بیچا جاتا، اس لیے ایکسپورٹ کا ریٹ ان ہندسوں میں آتا ہی نہیں۔ جو بجلی ' +
+        'بنتے وقت گھر استعمال نہ کر سکے وہ ضائع ہو جاتی ہے۔ نیپرا ایکسپورٹ کا ریٹ کبھی بھی بدل سکتا ہے، ' +
+        'اور یہ ایک وجہ ہے کہ اس پر منصوبہ نہ بنایا جائے۔',
+    `سامان کی قیمتیں ${inputs.costs.priceDate} کی ہیں، دکانداروں اور ایگریگیٹرز کے ذرائع سے، باقاعدہ ` +
+      'قیمت ناموں سے نہیں۔ کوئی بھی فیصلہ کرنے سے پہلے تین تفصیلی قیمت نامے لے لیں۔',
+    'لاگت پوری ہونے کے حساب میں پینلوں کی صفائی، انورٹر کی تبدیلی اور پینلوں کی گھستی کارکردگی شامل ہے۔ ' +
+      'اس میں بل کے ٹیکس اور لیویز شامل نہیں، اس لیے اصل بچت دکھائی گئی بچت سے کچھ زیادہ ہے۔',
+    inputs.slabModelPolicy === 'conservative'
+      ? 'جہاں نوٹیفائیڈ ٹیرف سلیب کی قیمت کے بارے میں واضح نہیں، وہاں وہ تعبیر لی گئی ہے جو کم بچت دیتی ' +
+        'ہے۔ اصل ہندسے دکھائے گئے سے بہتر ہونے کا امکان ہے، برے نہیں۔'
+      : `سلیب کی قیمت ${inputs.slabModelPolicy} تعبیر پر رکھی گئی ہے۔`,
+  ];
+
   if (nonMonotonic.length > 0) {
+    assumptionsUr.push(
+      `${nonMonotonic.map((a) => `${a.kwp} kWp`).join('، ')} پر لاگت کے اعداد آپس میں نہیں ملتے، ` +
+        'جہاں فی واٹ لاگت سائز بڑھنے کے ساتھ گرنے کے بجائے بڑھ رہی ہے۔ یہ تقریباً یقیناً مختلف دکانداروں ' +
+        'کے ذرائع کا نتیجہ ہے، مارکیٹ کا کوئی اصل رجحان نہیں۔ ان سائزوں کے قریب موازنے احتیاط سے دیکھیں۔',
+    );
     assumptions.push(
       `Cost data is internally inconsistent at ${nonMonotonic.map((a) => `${a.kwp} kWp`).join(', ')}, ` +
         'where per-watt cost rises with size instead of falling. Almost certainly different vendor ' +
@@ -391,6 +422,11 @@ export function adviseSolar(household: Household, inputs: AdvisorInputs): SolarA
   }
 
   if (path === 'independent') {
+    assumptionsUr.push(
+      'یہ راستہ یہ فرض کرتا ہے کہ آپ ڈسکو کو کبھی درخواست نہیں دیں گے، اس لیے یہاں کی کوئی چیز آپ کے ' +
+        'سینکشنڈ لوڈ، کنکشن کے فیز یا ٹرانسفارمر کی حالت پر منحصر نہیں۔ اس کا یہ مطلب بھی ہے کہ اندھیرے ' +
+        'کے بعد استعمال ہونے والا ہر یونٹ آپ خریدتے رہیں گے۔',
+    );
     assumptions.push(
       'This path assumes you never apply to the DISCO, so nothing here depends on your sanctioned ' +
         'load, your connection phase or the state of your transformer. It also means you keep buying ' +
@@ -409,6 +445,7 @@ export function adviseSolar(household: Household, inputs: AdvisorInputs): SolarA
       ? 'A blocking eligibility finding applies, so no size is recommended. See the findings above.'
       : reason,
     assumptions,
+    assumptionsUr,
     provenance: 'estimated',
   };
 }

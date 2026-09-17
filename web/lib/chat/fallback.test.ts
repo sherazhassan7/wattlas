@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { templateFromToolResults } from './fallback';
+import { templateFromToolResults, tidyMarkup } from './fallback';
 
 const charges = (units: number) => ({
   name: 'computeTariffCharges',
@@ -40,5 +40,37 @@ describe('the fallback template says each thing once', () => {
   it('is honest when there is nothing to render', () => {
     const out = templateFromToolResults([{ name: 'peakHourWindows', result: { peakStart: '19:00' } }]);
     expect(out.substantive).toBe(false);
+  });
+});
+
+describe('tidyMarkup keeps only the markup the bubble can draw', () => {
+  /* The bubble renders exactly two things now: **bold** and line breaks. This
+     function is the other half of that contract - it takes out everything the
+     renderer would otherwise hand to the reader as literal characters. */
+
+  it('keeps bold, because the bubble renders it', () => {
+    expect(tidyMarkup('Your bill is **Rs 8,970** this month.')).toBe(
+      'Your bill is **Rs 8,970** this month.',
+    );
+  });
+
+  it('leaves the figure inside the bold untouched', () => {
+    // The chips are matched against the reply by literal token, so a figure
+    // that changed shape here would silently lose its provenance label.
+    expect(tidyMarkup('**Rs 8,970.10**')).toContain('Rs 8,970.10');
+  });
+
+  it('removes the emphasis forms the renderer does not know', () => {
+    expect(tidyMarkup('__bold__ and *italic* both go')).toBe('bold and italic both go');
+  });
+
+  it('removes headings and bullets', () => {
+    expect(tidyMarkup('# Summary\n- one\n* two')).toBe('Summary\none\ntwo');
+  });
+
+  it('keeps the line breaks that carry a list', () => {
+    // The prompt tells him to write short lines instead of bullets, so the
+    // breaks are the list. Collapsing them would collapse the answer.
+    expect(tidyMarkup('Fan hours down.\nAC at 26.').split('\n')).toHaveLength(2);
   });
 });

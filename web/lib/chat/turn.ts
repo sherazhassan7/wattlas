@@ -32,10 +32,8 @@ import {
 import type { FigureProvenance, GuardResult } from './guard';
 import { configNumbers } from './configNumbers';
 import {
-  FORM_FALLBACK,
-  NO_PROVIDER_MESSAGE,
-  TURN_CAP_MESSAGE,
-  stripMarkdown,
+  fixedMessage,
+  tidyMarkup,
   templateFromToolResults,
 } from './fallback';
 import { checkRateLimit, checkSpendCap, checkTurnCap, recordSpend } from './limits';
@@ -72,6 +70,14 @@ export interface TurnRequest {
   readonly ip: string;
   /** Figures read off a bill photo. Quotable, never comparable. */
   readonly printed?: readonly number[];
+  /**
+   * The language the reader has the page in.
+   *
+   * It reaches the model as an output instruction and nothing more. The tools,
+   * the guard and the engine all work in one language; only the sentence at the
+   * end changes. Defaults to English, so every existing caller is unaffected.
+   */
+  readonly lang?: 'en' | 'ur';
 }
 
 /** One figure in the reply, with the chip the transcript will draw beside it. */
@@ -108,9 +114,13 @@ export interface TurnResponse {
  * and using it means the chip in the chat says the same thing as the chip in
  * the form for the same number.
  */
-function provenanceOf(name: string, result: unknown): FigureProvenance {
+type TracedProvenance = 'measured' | 'derived' | 'estimated' | 'synthetic';
+
+function provenanceOf(name: string, result: unknown): TracedProvenance {
   const seen = findProvenance(result);
-  if (seen) return seen;
+  // A tool result is by definition traced; `general` is what a figure gets when
+  // it matched no bucket at all, which cannot happen here.
+  if (seen && seen !== 'general') return seen;
   return SOLAR_TOOLS.has(name) ? 'estimated' : 'derived';
 }
 
@@ -201,17 +211,41 @@ const MAX_TOOL_ROUNDS = 3;
 
 export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   const history = req.history ?? [];
+  /* Every fixed message below is looked up in this language rather than being
+     a constant. A cap, a refusal or a fallback is still an answer the reader
+     has to be able to read - arguably the one they most need to understand,
+     because it is the one telling them to go and do something else. */
+  const lang = req.lang ?? 'en';
 
   /* 1-3. The three caps, cheapest first. ---------------------------------- */
   const rate = await checkRateLimit(req.ip);
-  if (!rate.allowed) return { reply: FORM_FALLBACK, source: 'limit', exhausted: true, mood: moodFromSource('limit') };
+  if (!rate.allowed) {
+    return {
+      reply: fixedMessage('formFallback', lang),
+      source: 'limit',
+      exhausted: true,
+      mood: moodFromSource('limit'),
+    };
+  }
 
   const spend = await checkSpendCap();
-  if (!spend.allowed) return { reply: FORM_FALLBACK, source: 'limit', exhausted: true, mood: moodFromSource('limit') };
+  if (!spend.allowed) {
+    return {
+      reply: fixedMessage('formFallback', lang),
+      source: 'limit',
+      exhausted: true,
+      mood: moodFromSource('limit'),
+    };
+  }
 
   const turnsSoFar = history.filter((m) => m.role === 'user').length;
   if (!checkTurnCap(turnsSoFar).allowed) {
-    return { reply: TURN_CAP_MESSAGE, source: 'limit', exhausted: true, mood: moodFromSource('limit') };
+    return {
+      reply: fixedMessage('turnCap', lang),
+      source: 'limit',
+      exhausted: true,
+      mood: moodFromSource('limit'),
+    };
   }
 
   /* 4. The one question that never reaches the model. --------------------- */
@@ -268,11 +302,12 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   } catch {
     provider = null;
   }
-  if (!provider) return { reply: NO_PROVIDER_MESSAGE, source: 'unavailable' };
+  if (!provider) return { reply: fixedMessage('noProvider', lang), source: 'unavailable' };
 
   let system = buildSystemPrompt({
     household: req.household ?? null,
     hasPhoto: !!req.attachments?.length,
+    lang,
   });
 
   const messages: ChatMessage[] = [...history, { role: 'user', content: req.message }];
@@ -474,7 +509,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     }
   } catch (e) {
     console.error('[wattlas-chat] provider error', e);
-    return { reply: FORM_FALLBACK, source: 'error', exhausted: true };
+    return { reply: fixedMessage('formFallback', lang), source: 'error', exhausted: true };
   }
 
   const results = toolResults.map((t) => t.result);
@@ -488,7 +523,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
   };
 
   const template = () => ({
-    reply: templateFromToolResults(toolResults).text,
+    reply: templateFromToolResults(toolResults, lang).text,
     source: 'template' as const,
     usage: usageNow(),
     toolsCalled,
@@ -512,6 +547,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
       (t) => SOLAR_TOOLS.has(t.name) && hasPaybackField(t.result),
     ),
     ...(req.household ? { hasTouMeter: req.household.hasTouMeter } : {}),
+    hasImage: !!req.attachments?.length,
   });
   const buckets = {
     measured: [...config, ...allowed.fromUser, ...(req.printed ?? [])],
@@ -541,17 +577,17 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
      still lands on the template. */
   let guard = guardReply(text, allowed);
   const leaked = PLUMBING.test(text);
-  if (leaked || (!guard.ok && guard.reasons.includes('unwhitelisted_figure'))) {
+  if (leaked || (!guard.ok && guard.reasons.includes('implausible_figure'))) {
     const correction = leaked
       ? 'That reply talks about tools, or asks the household to run one. They are reading a ' +
         'chat window: they cannot call anything, and being asked to is the most broken this can ' +
         'look. YOU have the tools. Call whatever you need - including a tool you have already ' +
         'called, with different arguments - and then answer with the figure. Say the same thing ' +
         'again with the number in it and no mention of tools.'
-      : `Those figures are not ones any tool gave you this turn: ${guard.offending
+      : `These are not numbers anyone could mean: ${guard.offending
           .map((f) => f.raw)
-          .join(', ')}. Say the same thing again without them. Either call the tool that ` +
-        `produces the figure, or drop the number and make the point in words.`;
+          .join(', ')}. Check them and say the same thing again. If the figure ` +
+        `comes from a tool, call it; if it was a slip, drop it and make the point in words.`;
     messages.push({ role: 'assistant', content: text });
     messages.push({
       role: 'user',
@@ -598,10 +634,10 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
     return { ...template(), usage, guard };
   }
 
-  // Stripped AFTER the guard, so what was checked is what the guard saw.
+  // Tidied AFTER the guard, so what was checked is what the guard saw.
   // Removing markers cannot turn a checked figure into an unchecked one.
   return {
-    reply: stripMarkdown(text),
+    reply: tidyMarkup(text),
     source: 'model',
     guard,
     usage,
@@ -687,6 +723,9 @@ function emptyContext(): HouseholdContext {
       occupancy: 'someone_home',
       connectionPhase: 'unknown',
     },
+    // Nothing here came from anyone.
+    assumed: ['monthlyUnits', 'sanctionedLoadKw', 'city', 'status', 'occupancy',
+      'connectionPhase', 'billMonth'],
     billMonth: 1,
     billAmountPkr: null,
     inventory: [],
