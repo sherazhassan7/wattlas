@@ -1,11 +1,14 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
+import { applyLabelLanguage } from "./basemap-labels";
 import maplibregl from "maplibre-gl";
 
 import { addDisputedDepiction } from "./disputed-layer";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, AlertTriangle } from "lucide-react";
+import { Loader2, AlertTriangle, Search, X } from "lucide-react";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { featureName, isNameFallback } from "@/lib/i18n/feature-names";
 
 /* Free CARTO light basemap — no API token required */
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
@@ -227,6 +230,92 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
   const n1Ref = useRef<any>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
+  /* Search over named point features. Both datasets are already loaded in
+     this component, so the index is built where the data lands rather than
+     fetched a second time upstream. */
+  type SearchHit = {
+    kind: "plant" | "substation";
+    name: string;
+    sub: string;
+    lon: number;
+    lat: number;
+    raw: Record<string, unknown>;
+  };
+  const searchIndexRef = useRef<SearchHit[]>([]);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [activeHit, setActiveHit] = useState(0);
+  const locale = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+
+  /** Fly to a search result and open its panel — same payload a click makes. */
+  function gotoHit(h: SearchHit) {
+    const map = mapRef.current;
+    if (map) map.flyTo({ center: [h.lon, h.lat], zoom: 10.5, speed: 1.4 });
+    if (h.kind === "plant") {
+      onSelect({
+        kind: "plant",
+        name: String(h.raw.name),
+        fuel: String(h.raw.fuel),
+        capacity_mw: h.raw.capacity_mw == null ? null : Number(h.raw.capacity_mw),
+        lon: h.lon,
+        lat: h.lat,
+      });
+    } else {
+      const num = (v: unknown) => (v == null ? undefined : Number(v));
+      const str = (v: unknown) => (v == null ? undefined : String(v));
+      onSelect({
+        kind: "substation",
+        name: String(h.raw.name || "Unnamed station"),
+        voltage_kv: h.raw.voltage_kv == null ? null : Number(h.raw.voltage_kv),
+        status: String(h.raw.status ?? "existing"),
+        lon: h.lon,
+        lat: h.lat,
+        elecStatus: str(h.raw.elec_status),
+        matchConfidence: str(h.raw.match_confidence),
+        psseBus: num(h.raw.psse_bus),
+        psseBusName: str(h.raw.psse_bus_name),
+        psseKv: num(h.raw.psse_kv),
+        transformerMva: num(h.raw.transformer_mva),
+        transformerMvaInstalled: num(h.raw.transformer_mva_installed),
+        genMw: num(h.raw.gen_mw),
+        genMwInstalled: num(h.raw.gen_mw_installed),
+        kvSource: str(h.raw.psse_kv_source),
+        transformerSource: str(h.raw.transformer_mva_source),
+        genSource: str(h.raw.gen_mw_source),
+      });
+    }
+    setQuery("");
+    setHits([]);
+  }
+
+  function runSearch(q: string) {
+    setQuery(q);
+    setActiveHit(0);
+    const needle = q.trim().toLowerCase();
+    if (needle.length < 2) {
+      setHits([]);
+      return;
+    }
+    const scored = searchIndexRef.current
+      .map((h) => {
+        const name = featureName(h.name, localeRef.current).toLowerCase();
+        const raw = h.name.toLowerCase();
+        // prefix beats contains, so typing "kot" puts Kot Addu above a plant
+        // that merely contains the letters mid-word
+        const i = name.indexOf(needle);
+        const j = raw.indexOf(needle);
+        const best = i === -1 ? j : j === -1 ? i : Math.min(i, j);
+        return best === -1 ? null : { h, score: best };
+      })
+      .filter((x): x is { h: SearchHit; score: number } => x !== null)
+      .sort((a, b) => a.score - b.score || a.h.name.localeCompare(b.h.name))
+      .slice(0, 8)
+      .map((x) => x.h);
+    setHits(scored);
+  }
+
   function applyVisibility() {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
@@ -254,6 +343,12 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("province-outline", !!cur.provinces);
     set("ntdc-subs", !!cur.subs);
     set("ntdc-subs-ring", !!cur.subs);
+    // invisible click/hover targets follow their visible layer exactly, so a
+    // hidden dot is never clickable
+    set("plants-hit", !!cur.plants);
+    set("subs-hit", !!cur.subs);
+    set("stations-hit-l1", !!cur.stations);
+    set("stations-hit-l2", !!cur.stations);
     // OSM legacy layers
     set("line-500", !!cur.osmhv);
     set("line-220", !!cur.osmhv);
@@ -372,6 +467,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     }, 10000);
 
     map.on("load", async () => {
+      // basemap place labels follow the reader's language
+      applyLabelLanguage(map, localeRef.current);
       clearTimeout(failTimer);
       map.resize(); // guard against a 0-size container at init
       requestAnimationFrame(() => map.resize());
@@ -406,6 +503,28 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         })),
       };
       map.addSource("plants", { type: "geojson", data: plantsGeo });
+
+      /* Search index: plants and substations, the two named point datasets.
+         Demand stations are deliberately out - 1,658 auto-generated station
+         names would swamp a type-ahead that exists to find a specific plant. */
+      searchIndexRef.current = [
+        ...data.plants.map((p: any) => ({
+          kind: "plant" as const,
+          name: String(p.name ?? ""),
+          sub: `${p.fuel}${p.capacity_mw ? ` · ${Number(p.capacity_mw).toLocaleString("en-PK")} MW` : ""}`,
+          lon: p.lon,
+          lat: p.lat,
+          raw: p,
+        })),
+        ...(ntdcSubs.features ?? []).map((f: any) => ({
+          kind: "substation" as const,
+          name: String(f.properties?.name ?? ""),
+          sub: f.properties?.voltage_kv ? `${f.properties.voltage_kv} kV station` : "station",
+          lon: f.geometry.coordinates[0],
+          lat: f.geometry.coordinates[1],
+          raw: f.properties ?? {},
+        })),
+      ].filter((h) => h.name);
       map.addSource("lines", { type: "geojson", data: data.lines });
       map.addSource("ntdc-lines", { type: "geojson", data: ntdcLines });
       map.addSource("ntdc-subs", { type: "geojson", data: ntdcSubs });
@@ -686,33 +805,9 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         filter: ["<", ["get", "mw"], 10] as any,
         paint: stationPaint,
       });
-      const stationPopup = new maplibregl.Popup({
-        closeButton: false,
-        closeOnClick: false,
-        maxWidth: "260px",
-        className: "corridor-popup",
-      });
-      for (const id of ["stations-l1", "stations-l2"]) {
-        map.on("mousemove", id, (e) => {
-          const f = e.features?.[0];
-          if (!f) return;
-          const p = f.properties as any;
-          const modelled = p.method !== "mtlf_measured";
-          stationPopup
-            .setLngLat(e.lngLat)
-            .setHTML(
-              `<strong>${p.name}</strong>` +
-                (p.kv ? ` · ${p.kv} kV` : "") +
-                `<br/>${p.disco} · ${Number(p.mw).toLocaleString("en-PK")} MW peak` +
-                (modelled ? " <em>(modelled)</em>" : "") +
-                (p.coord_tier !== "kmz_measured"
-                  ? "<br/><em>approximate location</em>"
-                  : "")
-            )
-            .addTo(map);
-        });
-        map.on("mouseleave", id, () => stationPopup.remove());
-      }
+      // Hover for stations (and plants, and substations) is handled by the
+      // single point handler further down, so that overlapping dots resolve
+      // to the nearest one rather than to whichever layer fires last.
 
       // NTDC grid stations — named, clickable. Diamond-feel: dark core with a
       // white ring so they read as infrastructure, distinct from plant dots.
@@ -780,16 +875,84 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         },
       });
 
+      /* ── Invisible hit targets ───────────────────────────────────────────
+         The visible dots run 2-9 px, which asks for pixel-perfect aim and only
+         really works zoomed in. These transparent circles carry the pointer
+         events instead: one HIT_RADIUS-px target per feature at every zoom. A
+         fully transparent layer is still returned by queryRenderedFeatures, so
+         nothing is drawn and everything is clickable. They mirror each visible
+         layer's filter and minzoom so a dot that is not on the map cannot be
+         hit, and they are toggled by the same checkbox (see applyVisibility).
+         Overlap is settled by distance in pickPoint(), not by paint order. */
+      const HIT_RADIUS = 20;
+      const hitPaint: any = {
+        "circle-radius": HIT_RADIUS,
+        "circle-color": "#000000",
+        "circle-opacity": 0,
+      };
+      map.addLayer({ id: "plants-hit", type: "circle", source: "plants", paint: hitPaint });
+      map.addLayer({ id: "subs-hit", type: "circle", source: "ntdc-subs", paint: hitPaint });
+      map.addLayer({
+        id: "stations-hit-l1", type: "circle", source: "demand-stations",
+        filter: [">=", ["get", "mw"], 10] as any, paint: hitPaint,
+      });
+      map.addLayer({
+        id: "stations-hit-l2", type: "circle", source: "demand-stations",
+        minzoom: 6.5, filter: ["<", ["get", "mw"], 10] as any, paint: hitPaint,
+      });
+
+      /** Layer id → what kind of thing it carries. */
+      const HIT_KIND: Record<string, "plant" | "substation" | "station"> = {
+        "plants-hit": "plant",
+        "subs-hit": "substation",
+        "stations-hit-l1": "station",
+        "stations-hit-l2": "station",
+      };
+
+      /**
+       * The point feature nearest the cursor, within HIT_RADIUS.
+       *
+       * Queried over a box rather than a pixel, then ranked by true distance
+       * to the click: at national zoom a dozen dots sit inside the box and the
+       * one the user aimed at is the closest one, not the one drawn last.
+       */
+      function pickPoint(pt: { x: number; y: number }) {
+        const ids = Object.keys(HIT_KIND).filter((l) => !!map.getLayer(l));
+        if (!ids.length) return null;
+        const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+          [pt.x - HIT_RADIUS, pt.y - HIT_RADIUS],
+          [pt.x + HIT_RADIUS, pt.y + HIT_RADIUS],
+        ];
+        const feats = map.queryRenderedFeatures(box, { layers: ids });
+        let best: maplibregl.MapGeoJSONFeature | null = null;
+        let bestD = Infinity;
+        for (const f of feats) {
+          const c = (f.geometry as any)?.coordinates as [number, number];
+          if (!c) continue;
+          const p = map.project(c);
+          const d = (p.x - pt.x) ** 2 + (p.y - pt.y) ** 2;
+          // ties (stacked coincident dots) fall to the first, which is stable
+          if (d < bestD) {
+            bestD = d;
+            best = f;
+          }
+        }
+        if (!best || bestD > HIT_RADIUS ** 2) return null;
+        return { feature: best, kind: HIT_KIND[best.layer.id] };
+      }
+
       // Province hover/click — engine numbers with source labels. Suppressed
-      // when the cursor is over a more specific interactive layer above.
+      // when the cursor is over a more specific interactive layer above: the
+      // point hit targets included, so a dot always wins over the fill under it.
       const OVERLAYS = [
-        "corridor-ac", "corridor-hvdc", "ntdc-subs", "plants-core",
+        "corridor-ac", "corridor-hvdc",
         "ntdc-500", "ntdc-220", "ntdc-planned",
       ];
       const overlayAt = (pt: maplibregl.PointLike) =>
         map.queryRenderedFeatures(pt, {
           layers: OVERLAYS.filter((l) => !!map.getLayer(l)),
         }).length > 0;
+      const pointAt = (pt: { x: number; y: number }) => pickPoint(pt) !== null;
 
       const provincePopup = new maplibregl.Popup({
         closeButton: false,
@@ -798,7 +961,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         className: "corridor-popup",
       });
       map.on("mousemove", "province-fill", (e) => {
-        if (overlayAt(e.point)) {
+        if (overlayAt(e.point) || pointAt(e.point)) {
           provincePopup.remove();
           return;
         }
@@ -823,7 +986,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       });
       map.on("mouseleave", "province-fill", () => provincePopup.remove());
       map.on("click", "province-fill", (e) => {
-        if (overlayAt(e.point)) return;
+        if (overlayAt(e.point) || pointAt(e.point)) return;
         const f = e.features?.[0];
         if (!f) return;
         const z = zonesRef.current.get(String((f.properties as any).zone));
@@ -845,55 +1008,121 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       setStatus("ready");
 
       // interactions
-      map.on("click", "plants-core", (e) => {
-        const f = e.features?.[0];
-        if (!f) return;
-        const coords = (f.geometry as any).coordinates as [number, number];
-        const props = f.properties as Record<string, unknown>;
-        onSelect({
-          kind: "plant",
-          name: String(props.name),
-          fuel: String(props.fuel),
-          capacity_mw:
-            props.capacity_mw == null ? null : Number(props.capacity_mw),
-          lon: coords[0],
-          lat: coords[1],
-        });
+      /* One handler for every point layer. Picking the nearest feature inside
+         a 20 px box - rather than letting each layer answer for itself - is
+         what makes overlapping dots at national zoom select the one actually
+         aimed at, and it keeps plants, substations and demand stations in a
+         single precedence order instead of racing each other. */
+      const pointPopup = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        maxWidth: "280px",
+        className: "corridor-popup point-popup",
       });
 
-      // NTDC substations — click for name + PSS/E electrical attributes
-      map.on("click", "ntdc-subs", (e) => {
-        const f = e.features?.[0];
-        if (!f) return;
+      /** Popup markup for a hovered point, in the reader's language. */
+      function pointHTML(kind: string, props: any): string {
+        const loc = localeRef.current;
+        const shown = featureName(props.name, loc);
+        const fallback = isNameFallback(props.name, loc);
+        const nameHTML =
+          `<strong>${shown || "Unnamed"}</strong>` +
+          (fallback
+            ? ` <em>(${loc === "en" ? "Urdu" : "English"}: only name on record)</em>`
+            : "");
+        if (kind === "plant") {
+          const cap =
+            props.capacity_mw == null
+              ? "capacity not recorded"
+              : `${Number(props.capacity_mw).toLocaleString("en-PK")} MW`;
+          return `${nameHTML}<br/>${String(props.fuel ?? "")} · ${cap}` +
+            `<br/><em>click for detail</em>`;
+        }
+        if (kind === "substation") {
+          return nameHTML +
+            (props.voltage_kv ? ` · ${props.voltage_kv} kV` : "") +
+            (props.status && props.status !== "existing"
+              ? `<br/>${props.status}`
+              : "") +
+            `<br/><em>click for detail</em>`;
+        }
+        const modelled = props.method !== "mtlf_measured";
+        return nameHTML +
+          (props.kv ? ` · ${props.kv} kV` : "") +
+          `<br/>${props.disco} · ${Number(props.mw).toLocaleString("en-PK")} MW peak` +
+          (modelled ? " <em>(modelled)</em>" : "") +
+          (props.coord_tier !== "kmz_measured"
+            ? "<br/><em>approximate location</em>"
+            : "");
+      }
+
+      map.on("mousemove", (e) => {
+        const p = pickPoint(e.point);
+        if (!p) {
+          pointPopup.remove();
+          return;
+        }
+        // A point under the cursor always wins the tooltip: the province fill
+        // handler stands down (pointAt), and only one popup is ever open, so
+        // nothing can cover anything else.
+        provincePopup.remove();
+        map.getCanvas().style.cursor = "pointer";
+        pointPopup
+          .setLngLat(e.lngLat)
+          .setHTML(pointHTML(p.kind, p.feature.properties as any))
+          .addTo(map);
+      });
+      map.on("mouseout", () => pointPopup.remove());
+
+      map.on("click", (e) => {
+        const p = pickPoint(e.point);
+        if (!p) return;
+        const f = p.feature;
         const coords = (f.geometry as any).coordinates as [number, number];
         const props = f.properties as Record<string, unknown>;
         const num = (v: unknown) => (v == null ? undefined : Number(v));
         const str = (v: unknown) => (v == null ? undefined : String(v));
-        onSelect({
-          kind: "substation",
-          name: String(props.name || "Unnamed station"),
-          voltage_kv: props.voltage_kv == null ? null : Number(props.voltage_kv),
-          status: String(props.status ?? "existing"),
-          lon: coords[0],
-          lat: coords[1],
-          elecStatus: str(props.elec_status),
-          matchConfidence: str(props.match_confidence),
-          psseBus: num(props.psse_bus),
-          psseBusName: str(props.psse_bus_name),
-          psseKv: num(props.psse_kv),
-          transformerMva: num(props.transformer_mva),
-          transformerMvaInstalled: num(props.transformer_mva_installed),
-          genMw: num(props.gen_mw),
-          genMwInstalled: num(props.gen_mw_installed),
-          kvSource: str(props.psse_kv_source),
-          transformerSource: str(props.transformer_mva_source),
-          genSource: str(props.gen_mw_source),
-        });
+        if (p.kind === "plant") {
+          onSelect({
+            kind: "plant",
+            name: String(props.name),
+            fuel: String(props.fuel),
+            capacity_mw:
+              props.capacity_mw == null ? null : Number(props.capacity_mw),
+            lon: coords[0],
+            lat: coords[1],
+          });
+        } else if (p.kind === "substation") {
+          onSelect({
+            kind: "substation",
+            name: String(props.name || "Unnamed station"),
+            voltage_kv:
+              props.voltage_kv == null ? null : Number(props.voltage_kv),
+            status: String(props.status ?? "existing"),
+            lon: coords[0],
+            lat: coords[1],
+            elecStatus: str(props.elec_status),
+            matchConfidence: str(props.match_confidence),
+            psseBus: num(props.psse_bus),
+            psseBusName: str(props.psse_bus_name),
+            psseKv: num(props.psse_kv),
+            transformerMva: num(props.transformer_mva),
+            transformerMvaInstalled: num(props.transformer_mva_installed),
+            genMw: num(props.gen_mw),
+            genMwInstalled: num(props.gen_mw_installed),
+            kvSource: str(props.psse_kv_source),
+            transformerSource: str(props.transformer_mva_source),
+            genSource: str(props.gen_mw_source),
+          });
+        }
+        // demand stations carry no inspector panel of their own; the hover
+        // card already shows everything the MTLF layer holds for them
       });
 
       const ntdcLineIds = ["ntdc-500", "ntdc-220", "ntdc-planned"];
       for (const id of ntdcLineIds) {
         map.on("click", id, (e) => {
+          if (pointAt(e.point)) return;
           const f = e.features?.[0];
           if (!f) return;
           const props = f.properties as Record<string, unknown>;
@@ -929,6 +1158,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       }
       for (const id of lineIds) {
         map.on("click", id, (e) => {
+          if (pointAt(e.point)) return;
           const f = e.features?.[0];
           if (!f) return;
           onSelect({
@@ -1062,6 +1292,76 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         role="application"
         aria-label="Interactive map of Pakistan's electricity grid"
       />
+      {/* Find a plant or station by name. Sits where the decorative coordinate
+          readout used to: the corner is worth more as a way in than as scenery. */}
+      {status === "ready" && (
+        <div className="absolute left-3 top-3 z-[11] w-[210px] sm:w-[240px]">
+          <div className="flex items-center gap-1.5 rounded-md border border-line bg-panel/95 px-2 py-1.5 backdrop-blur-sm">
+            <Search className="h-3.5 w-3.5 shrink-0 text-muted" />
+            <input
+              value={query}
+              onChange={(e) => runSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown")
+                  setActiveHit((i) => Math.min(i + 1, hits.length - 1));
+                else if (e.key === "ArrowUp")
+                  setActiveHit((i) => Math.max(i - 1, 0));
+                else if (e.key === "Enter" && hits[activeHit])
+                  gotoHit(hits[activeHit]);
+                else if (e.key === "Escape") {
+                  setQuery("");
+                  setHits([]);
+                }
+              }}
+              placeholder="Find a power plant"
+              aria-label="Find a power plant or substation"
+              className="w-full bg-transparent text-[12px] text-fg outline-none placeholder:text-faint"
+            />
+            {query && (
+              <button
+                onClick={() => {
+                  setQuery("");
+                  setHits([]);
+                }}
+                aria-label="Clear search"
+                className="rounded p-0.5 text-muted hover:text-fg"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          {hits.length > 0 && (
+            <ul
+              aria-label="Search results"
+              className="mt-1 max-h-[220px] overflow-y-auto rounded-md border border-line bg-panel/95 py-1 backdrop-blur-sm"
+            >
+              {hits.map((h, i) => (
+                <li key={`${h.kind}-${h.name}-${h.lon}`}>
+                  <button
+                    onClick={() => gotoHit(h)}
+                    onMouseEnter={() => setActiveHit(i)}
+                    className={`block w-full px-2 py-1 text-left text-[11px] ${
+                      i === activeHit ? "bg-elevated" : ""
+                    }`}
+                  >
+                    <span className="block truncate text-fg">
+                      {featureName(h.name, locale)}
+                    </span>
+                    <span className="block truncate text-[10px] text-muted">
+                      {h.kind === "plant" ? h.sub : `${h.sub} · NTDC`}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {query.trim().length >= 2 && hits.length === 0 && (
+            <p className="mt-1 rounded-md border border-line bg-panel/95 px-2 py-1.5 text-[11px] text-muted backdrop-blur-sm">
+              No plant or station by that name.
+            </p>
+          )}
+        </div>
+      )}
       {status !== "ready" && (
         <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center px-6 text-center">
           {status === "loading" ? (

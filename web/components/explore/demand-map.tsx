@@ -1,6 +1,8 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
+import { applyLabelLanguage } from "./basemap-labels";
+import { useLocale } from "@/lib/i18n/locale-context";
 import maplibregl from "maplibre-gl";
 
 import { DISPUTED_FILL, addDisputedDepiction } from "./disputed-layer";
@@ -142,6 +144,9 @@ function fillExpr(demand: DistrictDemand, yearIdx: number): any[] {
 
 export function DemandMap() {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const locale = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const mapRef = useRef<maplibregl.Map | null>(null);
   const yearRef = useRef(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
@@ -195,6 +200,8 @@ export function DemandMap() {
     );
 
     map.on("load", async () => {
+      // basemap place labels follow the reader's language
+      applyLabelLanguage(map, localeRef.current);
       try {
         const [districts, dem, provinces, mask, corridors, bal, sw, kashmir] =
           await Promise.all([

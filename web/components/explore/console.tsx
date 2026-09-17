@@ -750,13 +750,9 @@ export function ExploreConsole() {
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[6] rounded-md ring-1 ring-inset ring-line"
             />
-            {/* Decorative coordinate readout. Hidden on phones, where it would
-                sit under the view switcher. */}
-            {view === "grid" && (
-              <div className="pointer-events-none absolute left-3 top-3 z-10 hidden rounded-md bg-panel/80 px-2 py-1 text-[11px] tabular-nums text-muted backdrop-blur-sm sm:block">
-                30.40° N · 69.30° E
-              </div>
-            )}
+            {/* The decorative coordinate readout that used to sit here is gone:
+                the grid view now puts a plant/station search in this corner,
+                which is worth more than scenery. */}
 
             {/* Floating asset inspector — on demand only: appears when an
                 asset is clicked, ✕ or Esc closes it. Slim card over the map

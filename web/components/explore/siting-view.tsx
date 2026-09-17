@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "@/components/i18n/link";
+import { applyLabelLanguage } from "./basemap-labels";
+import { useLocale } from "@/lib/i18n/locale-context";
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
 
@@ -219,6 +221,9 @@ function helpsHurtsSentence(score: SiteScore, winner: SiteOption): string {
 
 export function SitingView() {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const locale = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const narrow = useIsNarrow();
@@ -316,6 +321,8 @@ export function SitingView() {
       "top-right"
     );
     map.on("load", async () => {
+      // basemap place labels follow the reader's language
+      applyLabelLanguage(map, localeRef.current);
       try {
         const [provinces, mask, kashmir] = await Promise.all([
           fetch("/data/provinces.geojson").then((r) => r.json()),

@@ -1,6 +1,8 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
+import { applyLabelLanguage } from "./basemap-labels";
+import { useLocale } from "@/lib/i18n/locale-context";
 import maplibregl from "maplibre-gl";
 
 import { addDisputedDepiction } from "./disputed-layer";
@@ -162,6 +164,9 @@ function DaySimPanel() {
   const [sheet, setSheet] = useState<"districts" | "legend" | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const locale = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const hourRef = useRef(hour);
@@ -326,6 +331,8 @@ function DaySimPanel() {
       "bottom-left"
     );
     map.on("load", async () => {
+      // basemap place labels follow the reader's language
+      applyLabelLanguage(map, localeRef.current);
       map.resize(); // guard against a hidden/0-size container at init
       requestAnimationFrame(() => map.resize());
       const [geo, provinces, mask, kashmir] = await Promise.all([
