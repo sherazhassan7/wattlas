@@ -62,6 +62,8 @@ def evening_battery_analysis(
     after_df: pd.DataFrame,
     power_mw: float,
     duration_h: float,
+    plants_override=None,
+    dem_share_override=None,
 ) -> dict:
     """Evening curve + energy-limited dispatch + charge check.
 
@@ -99,8 +101,15 @@ def evening_battery_analysis(
     shortfall_after = {h: shortfall_before[h] - dispatch[h]
                        for h in EVENING_HOURS}
 
-    # charging feasibility vs the engine's own daytime surplus
-    avg_df = compute_regional_balance(state, "average")
+    # Charging feasibility vs the engine's own daytime surplus. The overrides
+    # matter when this battery is stacked behind other changes: a solar farm
+    # added in the same run raises the midday surplus the battery charges
+    # from, and the check is only honest if it sees it.
+    avg_df = compute_regional_balance(
+        state, "average",
+        plants_override=plants_override,
+        dem_share_override=dem_share_override,
+    )
     day_surplus_mw = sum(
         max(0.0, float(avg_df.loc[p, "balance_mw"]))
         for p in avg_df.index if p != "SYSTEM")

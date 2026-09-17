@@ -109,6 +109,8 @@ export interface ScenarioResponse {
   scenario:            string;
   scenario_label:      string;
   action_desc:         string;
+  /** one entry per change, in the order applied */
+  actions?:            AppliedAction[];
   temperature_c:       number | null;
   temp_delta_mw:       number | null;
   temp_label:          string | null;
@@ -128,6 +130,7 @@ export interface ScenarioResponse {
   corridor_model?:     string;
   /* ADD_BATTERY only: evening-window curve + solar contrast (derived) */
   battery?:            BatteryBlock | null;
+  batteries?:          BatteryBlock[];
 }
 
 /** Static fallback for the corridor layer (web/public/data/corridor_stress.json),
@@ -222,9 +225,22 @@ export interface BatteryBlock {
 }
 
 export interface ScenarioRequest {
-  action:        Action;
+  /** A stack of changes, applied cumulatively and solved once. */
+  actions?:      Action[];
+  /** One change. Kept because the backend still accepts it. */
+  action?:       Action;
   scenario:      Scenario;
   temperature_c?: number | null;
+}
+
+/** One change as the engine applied it. No MW attribution: with changes that
+    interact, a per-change number is not a well-defined quantity. */
+export interface AppliedAction {
+  index:    number;
+  type:     string;
+  province: string | null;
+  desc:     string;
+  sentence: string;
 }
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────

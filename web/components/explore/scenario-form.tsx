@@ -186,7 +186,7 @@ function AddPlantForm({
         setTempC={setTempC}
       />
 
-      <SubmitBtn loading={loading} label={`Add ${fuel} farm`} />
+      <SubmitBtn loading={loading} label={`Add ${fuel} farm to plan`} />
     </form>
   );
 }
@@ -293,7 +293,7 @@ function RetirePlantForm({
         setTempC={setTempC}
       />
 
-      <SubmitBtn loading={loading} label="Close plant" />
+      <SubmitBtn loading={loading} label="Add closure to plan" />
     </form>
   );
 }
@@ -412,7 +412,7 @@ function RaiseDemandForm({
         setTempC={setTempC}
       />
 
-      <SubmitBtn loading={loading} label="Add demand" />
+      <SubmitBtn loading={loading} label="Add demand to plan" />
     </form>
   );
 }
@@ -509,7 +509,7 @@ function AddBatteryForm({
         </p>
       </div>
 
-      <SubmitBtn loading={loading} label="Add battery" />
+      <SubmitBtn loading={loading} label="Add battery to plan" />
     </form>
   );
 }

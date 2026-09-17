@@ -23,6 +23,8 @@ import { InfoTip } from "./info-tip";
 import { PageCaveat } from "@/components/page-caveat";
 import {
   postScenario,
+  type Action,
+  type Scenario,
   type CorridorRow,
   type CorridorStressStatic,
   type ScenarioRequest,
@@ -61,6 +63,27 @@ const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
 // Map layers — plain names up front; the technical bit (voltage · source) rides
 // in `tip`. `group` buckets them; `advanced` rows hide behind a "More lines"
 // disclosure. IDs are unchanged (the map keys off them).
+/* The engine solves at most this many changes in one run (it enforces the
+   same limit and rejects more). */
+const MAX_PLAN = 10;
+
+/** A plain sentence for one pending change, before the engine has seen it. */
+function planSentence(a: Action): string {
+  switch (a.type) {
+    case "ADD_PLANT":
+      return `Add ${a.capacity_mw.toLocaleString("en-PK")} MW ${a.fuel}` +
+        (a.name?.includes("near") ? ` ${a.name.slice(a.name.indexOf("near"))}` : "");
+    case "ADD_BATTERY":
+      return `Add a ${a.power_mw.toLocaleString("en-PK")} MW / ${a.duration_h} h battery in ${a.province}`;
+    case "RETIRE_PLANT":
+      return `Close ${a.plant_ref}`;
+    case "ADD_DEMAND":
+      return `Add ${a.demand_mw.toLocaleString("en-PK")} MW of demand in ${a.province}`;
+    default:
+      return "Change";
+  }
+}
+
 const LAYER_GROUPS = ["Generation", "Stations", "Analysis", "Power lines", "Estimated"] as const;
 
 const LAYERS = [
@@ -196,6 +219,12 @@ export function ExploreConsole() {
   const [hintTool, setHintTool]       = useState<string | null>(null);
   const [loading, setLoading]         = useState(false);
   const [result, setResult]           = useState<ScenarioResponse | null>(null);
+  /* The plan: changes waiting to be run together. They are applied
+     cumulatively to one grid state and solved once, so what comes back is
+     the combined answer - not several separate runs added up. */
+  const [plan, setPlan] = useState<{ id: number; action: Action; sentence: string }[]>([]);
+  const [planScenario, setPlanScenario] = useState<Scenario>("peak");
+  const [planTempC, setPlanTempC] = useState<number | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
 
   // In-session run history (compare tool). Newest first, capped.
@@ -247,6 +276,40 @@ export function ExploreConsole() {
     setActiveTool((prev) => (prev === id ? null : id));
     setResult(null);
     setScenarioError(null);
+  }
+
+  /** The tool forms hand their change here instead of running it. */
+  function addToPlan(req: ScenarioRequest) {
+    const action = req.action;
+    if (!action) return;
+    setPlan((prev) =>
+      prev.length >= MAX_PLAN
+        ? prev
+        : [...prev, {
+            id: Date.now() + Math.random(),
+            action,
+            sentence: planSentence(action),
+          }]
+    );
+    // the scenario and temperature belong to the run, not to one change:
+    // the last one chosen wins, and the plan list says which
+    setPlanScenario(req.scenario);
+    setPlanTempC(req.temperature_c ?? null);
+    setActiveTool(null);
+    setScenarioError(null);
+  }
+
+  function removeFromPlan(id: number) {
+    setPlan((prev) => prev.filter((p) => p.id !== id));
+  }
+
+  async function runPlan() {
+    if (plan.length === 0) return;
+    await handleScenarioSubmit({
+      actions: plan.map((p) => p.action),
+      scenario: planScenario,
+      temperature_c: planTempC,
+    });
   }
 
   async function handleScenarioSubmit(req: ScenarioRequest) {
@@ -478,9 +541,68 @@ export function ExploreConsole() {
               <ScenarioForm
                 tool={activeTool}
                 color={SCENARIO_TOOLS.find((t) => t.id === activeTool)?.color ?? "#4A7AA5"}
-                onSubmit={handleScenarioSubmit}
+                onSubmit={addToPlan}
                 loading={loading}
               />
+            )}
+
+            {/* The plan: stack changes, then run them together. */}
+            {plan.length > 0 && (
+              <div className="mt-4 rounded-md border border-line bg-elevated/40 p-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-xs font-semibold text-fg">
+                    Your plan · {plan.length} change{plan.length > 1 ? "s" : ""}
+                  </p>
+                  <button
+                    onClick={() => setPlan([])}
+                    className="text-[11px] font-medium text-muted hover:text-fg"
+                  >
+                    Clear all
+                  </button>
+                </div>
+                <ol className="mt-2 space-y-1">
+                  {plan.map((p, i) => (
+                    <li
+                      key={p.id}
+                      className="flex items-start justify-between gap-2 rounded bg-panel/60 px-2 py-1.5 text-[11px]"
+                    >
+                      <span className="text-fg">
+                        <span className="text-faint">{i + 1}. </span>
+                        {p.sentence}
+                      </span>
+                      <button
+                        onClick={() => removeFromPlan(p.id)}
+                        aria-label={`Remove change ${i + 1}`}
+                        className="shrink-0 rounded p-0.5 text-faint hover:text-danger"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                <button
+                  onClick={runPlan}
+                  disabled={loading}
+                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5
+                             rounded-[3px] bg-fg px-3 py-2 text-xs font-semibold text-panel
+                             transition-opacity hover:opacity-90 disabled:cursor-not-allowed
+                             disabled:opacity-60"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Running…
+                    </>
+                  ) : (
+                    `Run ${plan.length === 1 ? "this change" : "all " + plan.length + " together"}`
+                  )}
+                </button>
+                <p className="mt-1.5 text-[10px] leading-snug text-faint">
+                  Applied in order to one grid and solved once, so changes that
+                  affect each other are accounted for.
+                  {plan.length >= MAX_PLAN && " Ten is the limit for one run."}
+                </p>
+              </div>
             )}
           </section>
 

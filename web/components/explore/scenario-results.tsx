@@ -304,7 +304,9 @@ export function ScenarioResults({
           <p className="eyebrow">Scenario result</p>
           {result && (
             <p className="mt-0.5 text-sm font-medium leading-snug text-fg">
-              {describeAction(result.action_desc).sentence}
+              {result.actions && result.actions.length > 1
+                ? `You stacked ${result.actions.length} changes.`
+                : describeAction(result.action_desc).sentence}
             </p>
           )}
         </div>
@@ -361,6 +363,27 @@ export function ScenarioResults({
             </div>
           )}
 
+          {/* What was applied, in order. No per-change MW: changes interact,
+              so a number against each one would not be a real quantity. */}
+          {result.actions && result.actions.length > 1 && (
+            <div className="rounded-md border border-line bg-elevated/40 px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+                Changes applied · {result.actions.length}, in order
+              </p>
+              <ol className="mt-1.5 space-y-0.5">
+                {result.actions.map((a) => (
+                  <li key={a.index} className="text-[11px] leading-snug text-fg">
+                    <span className="text-faint">{a.index + 1}. </span>
+                    {a.sentence.charAt(0).toUpperCase() + a.sentence.slice(1)}
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-1.5 text-[10px] leading-snug text-faint">
+                Solved as one grid, not as separate runs added together.
+              </p>
+            </div>
+          )}
+
           {/* Headline: the evening shortfall, before and after */}
           <HeadlineBlock res={result} />
 
@@ -369,7 +392,14 @@ export function ScenarioResults({
           <DistrictImpact res={result} />
 
           {/* Battery evening-window analysis — ADD_BATTERY only */}
-          {result.battery && <BatteryPanel b={result.battery} />}
+          {(result.batteries?.length
+            ? result.batteries
+            : result.battery
+            ? [result.battery]
+            : []
+          ).map((b, i) => (
+            <BatteryPanel key={i} b={b} />
+          ))}
 
           {/* Temperature label — verbatim, only if present */}
           {result.temp_label && (

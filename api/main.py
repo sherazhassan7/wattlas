@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from regional_balance import (          # noqa: E402  (after sys.path manipulation)
+    apply_regional_scenarios,
     DEMAND_SCENARIOS,
     PROVINCES,
     SCENARIO_REF_TEMP,
@@ -239,10 +240,41 @@ class ActionBody(BaseModel):
     duration_h: Optional[float] = None
 
 
+MAX_ACTIONS = 10
+
+
 class ScenarioRequest(BaseModel):
-    action: ActionBody
+    """
+    A stack of changes, applied cumulatively to one grid state and solved
+    once. `action` (singular) is kept as a one-element alias so a frontend
+    deployed before stacking keeps working unchanged.
+    """
+    actions: Optional[list[ActionBody]] = None
+    action: Optional[ActionBody] = None
     scenario: str = "peak"
     temperature_c: Optional[float] = None
+
+    def action_list(self) -> list[ActionBody]:
+        if self.actions is not None and self.action is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="Send either 'actions' (a list) or 'action' (one), not both.",
+            )
+        items = self.actions if self.actions is not None else (
+            [self.action] if self.action is not None else []
+        )
+        if not items:
+            raise HTTPException(
+                status_code=422,
+                detail="No changes given. Send at least one in 'actions'.",
+            )
+        if len(items) > MAX_ACTIONS:
+            raise HTTPException(
+                status_code=422,
+                detail=(f"{len(items)} changes requested; the limit is "
+                        f"{MAX_ACTIONS} per run."),
+            )
+        return items
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -306,47 +338,56 @@ def scenario(request: Request, req: ScenarioRequest):
     """
     _validate_scenario(req.scenario)
 
-    action_dict = req.action.model_dump(exclude_none=True)
+    action_dicts = [a.model_dump(exclude_none=True) for a in req.action_list()]
 
     baseline_nat_mw, temp_delta_mw, temp_label = _temp_baseline(
         req.scenario, req.temperature_c
     )
 
     try:
-        result: ScenarioResult = apply_regional_scenario(
+        result: ScenarioResult = apply_regional_scenarios(
             _state,
-            action_dict,
+            action_dicts,
             scenario=req.scenario,
             baseline_nat_mw=baseline_nat_mw,
         )
     except ValueError as exc:
+        # every change is validated on a throwaway copy before any is
+        # applied, so a rejection here leaves nothing half-applied
         raise HTTPException(status_code=422, detail=str(exc))
 
     # ADD_BATTERY extras: evening-window curve + energy-limited dispatch +
     # charge check (src/battery_scenario.py) and the solar contrast — the
     # same MW of solar run through the engine at the same hour. Derived.
-    battery_block = None
-    if action_dict["type"] == "ADD_BATTERY" and req.scenario == "peak":
-        power = float(action_dict["power_mw"])
-        battery_block = evening_battery_analysis(
+    batteries = []
+    for act in action_dicts:
+        if act["type"] != "ADD_BATTERY" or req.scenario != "peak":
+            continue
+        power = float(act["power_mw"])
+        # The charge check runs against the STACKED grid, so a solar farm
+        # added in the same run shows up in the midday surplus this battery
+        # charges from.
+        block = evening_battery_analysis(
             _state, result.before_prov, result.after_prov,
             power_mw=power,
-            duration_h=float(action_dict.get("duration_h", 4)),
+            duration_h=float(act.get("duration_h", 4)),
+            plants_override=result.plants_after,
+            dem_share_override=result.dem_share_after,
         )
         prov_pt = {
             "Punjab": (31.0, 72.5), "Sindh": (25.5, 68.5),
             "KPK": (34.0, 71.8), "Balochistan": (28.5, 66.0),
             "ICT": (33.7, 73.05), "AJK/GB": (34.4, 73.8),
-        }[str(action_dict["province"])]
-        solar_res = apply_regional_scenario(
+        }[str(act["province"])]
+        solar_res = apply_regional_scenarios(
             _state,
-            {"type": "ADD_PLANT", "fuel": "solar", "capacity_mw": power,
-             "lat": prov_pt[0], "lon": prov_pt[1],
-             "name": f"Contrast solar {power:.0f} MW"},
+            [{"type": "ADD_PLANT", "fuel": "solar", "capacity_mw": power,
+              "lat": prov_pt[0], "lon": prov_pt[1],
+              "name": f"Contrast solar {power:.0f} MW"}],
             scenario="peak",
             baseline_nat_mw=baseline_nat_mw,
         )
-        battery_block["solar_contrast"] = {
+        block["solar_contrast"] = {
             "capacity_mw": power,
             "battery_delta_mw": _clean(result.delta_sys),
             "solar_delta_mw": _clean(solar_res.delta_sys),
@@ -355,9 +396,20 @@ def scenario(request: Request, req: ScenarioRequest):
                      "(measured); only firm capacity moves the evening "
                      "shortfall"),
         }
+        batteries.append(block)
+    # `battery` stays singular for the pre-stacking frontend
+    battery_block = batteries[0] if batteries else None
 
     return _json_safe({
         "battery": battery_block,
+        "batteries": batteries,
+        # one entry per change, in the order applied. No per-change MW
+        # attribution: with interactions it is not a well-defined quantity.
+        "actions": [
+            {k: v for k, v in f.items() if k in
+             ("index", "type", "province", "desc", "sentence")}
+            for f in result.actions
+        ],
         "scenario": result.scenario,
         "scenario_label": DEMAND_SCENARIOS[result.scenario]["label"],
         "action_desc": result.action_desc,

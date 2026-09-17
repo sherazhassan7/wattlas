@@ -355,6 +355,13 @@ class ScenarioResult:
     delta_sys:     float
     narrative:     str
     warnings:      list[str] = field(default_factory=list)
+    # one entry per change applied, in order (stacked scenarios)
+    actions:       list = field(default_factory=list)
+    # the modified grid, so callers that need to re-solve it (the battery
+    # charge check) see what the stack actually built
+    plants_after:      Optional[pd.DataFrame] = None
+    dem_share_after:   Optional[dict] = None
+    nat_mw_after:      Optional[float] = None
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -584,316 +591,379 @@ def temp_demand_delta(scenario: str, temp_c: float) -> tuple[float, str]:
 # SCENARIO ENGINE
 # ══════════════════════════════════════════════════════════════════════════
 
-def apply_regional_scenario(
-    state: RegionalState,
-    action: dict,
+# ══════════════════════════════════════════════════════════════════════════
+# SCENARIOS — one or many changes, applied to ONE working state
+# ══════════════════════════════════════════════════════════════════════════
+#
+# Changes are applied CUMULATIVELY to a single copy of the grid, which is
+# then solved once. They are never solved separately and added up: the
+# transfer pool is proportional and non-linear, demand additions renormalise
+# every province's share, and a battery's charging headroom depends on what
+# generation the other changes added. Summed deltas would be wrong the moment
+# two changes touch each other, which is the normal case.
+
+MAX_STACKED_ACTIONS = 10
+
+# Rows the scenario itself appended. RETIRE_PLANT ignores them, so "add a
+# wind farm, then retire 'wind'" cannot retire the farm just added — which
+# it could when the retire matched against the working copy.
+SCENARIO_ROW_COL = "_scenario_added"
+
+
+@dataclass
+class _Working:
+    """The single grid state that every stacked change is applied to."""
+    state:     "RegionalState"
+    scenario:  str
+    plants:    pd.DataFrame
+    dem_share: dict
+    nat_mw:    float                    # running national demand total
+    warnings:  list = field(default_factory=list)
+
+
+def _fleet(w: _Working) -> pd.DataFrame:
+    """The original fleet only — scenario-added rows excluded."""
+    if SCENARIO_ROW_COL not in w.plants.columns:
+        return w.plants
+    return w.plants[w.plants[SCENARIO_ROW_COL] != True]  # noqa: E712
+
+
+def _append_plant(w: _Working, row: dict) -> None:
+    row = dict(row)
+    row[SCENARIO_ROW_COL] = True
+    w.plants = pd.concat([w.plants, pd.DataFrame([row])], ignore_index=True)
+
+
+# ── one change ────────────────────────────────────────────────────────────
+# Each returns a `facts` dict. Every branch variable is local to its own
+# function, so stacked changes cannot read each other's leftovers — the bug
+# that made the old single-branch narrative builder unsafe to loop.
+
+def _do_add_plant(action: dict, w: _Working) -> dict:
+    fuel   = str(action["fuel"]).lower().strip()
+    cap_mw = float(action["capacity_mw"])
+    lat    = float(action["lat"])
+    lon    = float(action["lon"])
+    name   = action.get("name", f"Proposed {cap_mw:.0f} MW {fuel}")
+    prov   = province_label(lat, lon)
+    af     = AVAIL[w.scenario].get(fuel, AVAIL[w.scenario]["unknown"])
+    solar_cf = None
+    wind_cf  = None
+    cf_note  = ""
+
+    # Resource-aware availability, unchanged from the single-action engine:
+    # wind is scaled by the nearest characterised site (never zeroed at peak,
+    # because wind blows at night); solar takes the site CF in the average
+    # scenario and stays at the scenario factor otherwise.
+    if fuel == "wind":
+        site, dist_km = nearest_wind_site(lat, lon)
+        if site is not None:
+            if dist_km > 150:
+                wind_cf = WIND_INLAND_FALLBACK_CF
+                cf_note = (f" | wind CF {wind_cf:.1%} "
+                           f"(inland regional estimate)")
+                w.warnings.append(
+                    f"No wind-characterised site within 150 km "
+                    f"(nearest: {site.site}, {dist_km:.0f} km). Using "
+                    f"the low-confidence inland estimate "
+                    f"({wind_cf:.0%}), consistent with the poor "
+                    f"non-corridor resource in the national wind "
+                    f"atlases."
+                )
+            else:
+                wind_cf = float(site.est_capacity_factor)
+                cf_note = (f" | wind CF {wind_cf:.1%} est. "
+                           f"({site.site}, {dist_km:.0f} km)")
+            af = AVAIL[w.scenario]["wind"] * (wind_cf / WIND_REF_CF)
+        else:
+            w.warnings.append(
+                "Wind resource file unavailable; fleet-average wind "
+                "factor used for this addition."
+            )
+    if fuel == "solar":
+        site, dist_km = nearest_solar_site(lat, lon)
+        if site is not None:
+            solar_cf = float(site.capacity_factor)
+            cf_note = (f" | solar CF {solar_cf:.1%} "
+                       f"({site.city}, {dist_km:.0f} km)")
+            if w.scenario == "average":
+                af = solar_cf
+            if dist_km > 150:
+                w.warnings.append(
+                    f"Nearest solar-resource site is {site.city}, "
+                    f"{dist_km:.0f} km away; its capacity factor "
+                    f"({solar_cf:.1%}) is used as a fallback for this "
+                    f"location."
+                )
+        else:
+            w.warnings.append(
+                "Solar resource file unavailable; fleet-average solar "
+                "factor used for this addition."
+            )
+
+    avail = cap_mw * af
+    if fuel == "solar" and w.scenario == "night_peak":
+        w.warnings.append(
+            f"Solar availability at night_peak = 0%. The {cap_mw:.0f} MW "
+            f"nameplate contributes 0 MW at "
+            f"{DEMAND_SCENARIOS[w.scenario]['time']}."
+        )
+    if avail == 0:
+        w.warnings.append(
+            f"Effective available MW = 0 (fuel='{fuel}', availability="
+            f"{af:.0%} at {w.scenario}). No balance change."
+        )
+
+    _append_plant(w, {
+        "name": name, "fuel": fuel, "capacity_mw": cap_mw,
+        "lat": lat, "lon": lon, "province": prov,
+        "solar_cf": solar_cf, "wind_cf": wind_cf,
+    })
+
+    return dict(
+        type="ADD_PLANT", province=prov, fuel=fuel, capacity_mw=cap_mw,
+        avail_mw=avail, af=af, lat=lat, lon=lon, name=name,
+        desc=(f"ADD_PLANT: {name} | fuel={fuel} | nameplate={cap_mw:.0f} MW "
+              f"| lat={lat}, lon={lon} → province={prov}{cf_note}"),
+        sentence=(f"added {cap_mw:.0f} MW {fuel} near ({lat}, {lon}) in {prov}, "
+                  f"{af:.0%} available at {w.scenario} → {avail:.0f} MW"),
+    )
+
+
+def _do_add_battery(action: dict, w: _Working) -> dict:
+    power_mw   = float(action["power_mw"])
+    duration_h = float(action.get("duration_h", 4))
+    prov       = str(action["province"])
+    if prov not in PROVINCES:
+        raise ValueError(f"Unknown province '{prov}'. Use: {PROVINCES}")
+    if power_mw <= 0:
+        raise ValueError("power_mw must be positive")
+    if duration_h < 1:
+        w.warnings.append(
+            f"duration {duration_h:.1f} h < 1 h: the battery cannot sustain "
+            f"its rating for the snapshot hour; treating energy as limiting "
+            f"in the evening-window analysis."
+        )
+    name = action.get(
+        "name", f"Scenario battery {power_mw:.0f} MW / "
+                f"{power_mw * duration_h:.0f} MWh ({prov})")
+
+    _append_plant(w, {
+        "name": name, "fuel": "battery", "capacity_mw": power_mw,
+        "lat": None, "lon": None, "province": prov,
+        "solar_cf": None, "wind_cf": None,
+    })
+
+    return dict(
+        type="ADD_BATTERY", province=prov, power_mw=power_mw,
+        duration_h=duration_h, energy_mwh=power_mw * duration_h, name=name,
+        desc=(f"ADD_BATTERY: {name} | power={power_mw:.0f} MW | "
+              f"energy={power_mw * duration_h:.0f} MWh "
+              f"({duration_h:.0f} h) | province={prov}"),
+        sentence=(f"added a {power_mw:.0f} MW / {power_mw * duration_h:.0f} MWh "
+                  f"battery in {prov}"),
+    )
+
+
+def _do_retire_plant(action: dict, w: _Working) -> dict:
+    ref   = action["plant_ref"]
+    fleet = _fleet(w)
+    mask  = fleet["name"].fillna("").str.contains(ref, case=False, regex=False)
+    hits  = fleet[mask]
+
+    if len(hits) == 0:
+        available = list(w.state.plants_df["name"].dropna().head(30))
+        raise ValueError(
+            f"No plant matching '{ref}'. Sample available names: {available}"
+        )
+    if len(hits) > 5:
+        raise ValueError(
+            f"'{ref}' matches {len(hits)} plants. Be more specific.\n"
+            + hits[["name", "fuel", "capacity_mw"]].to_string()
+        )
+
+    prov      = hits["province"].iloc[0] if "province" in hits.columns else "unknown"
+    total_cap = hits["capacity_mw"].sum(skipna=True)
+    af = AVAIL[w.scenario].get(
+        str(hits["fuel"].iloc[0]).lower().strip(), AVAIL[w.scenario]["unknown"]
+    )
+    # drop by identity, so appended rows are untouched whatever the index is
+    w.plants = w.plants.drop(index=hits.index)
+
+    return dict(
+        type="RETIRE_PLANT", province=prov, ref=ref, n_hits=int(len(hits)),
+        nameplate_mw=float(total_cap), avail_removed_mw=float(total_cap * af),
+        af=af,
+        desc=(f"RETIRE_PLANT: '{ref}' → {len(hits)} plant(s) | "
+              f"nameplate={total_cap:.0f} MW | province={prov}"),
+        sentence=(f"retired '{ref}' ({len(hits)} plant(s), {total_cap:.0f} MW "
+                  f"nameplate) in {prov}, removing {total_cap * af:.0f} MW "
+                  f"available"),
+    )
+
+
+def _do_add_demand(action: dict, w: _Working) -> dict:
+    delta_mw = float(action["demand_mw"])
+    if "province" in action and action["province"]:
+        target_prov = str(action["province"])
+        if target_prov not in PROVINCES:
+            raise ValueError(f"Unknown province '{target_prov}'. Use: {PROVINCES}")
+        loc_desc = target_prov
+    elif "lat" in action and "lon" in action:
+        target_prov = province_label(float(action["lat"]), float(action["lon"]))
+        loc_desc = f"({action['lat']}, {action['lon']}) → {target_prov}"
+    else:
+        raise ValueError("ADD_DEMAND needs either 'province' or 'lat'+'lon'.")
+
+    # The running national total, NOT the baseline. Stacked demand changes
+    # must compound: renormalising from the baseline each time would throw
+    # away every addition before this one.
+    old_nat = w.nat_mw
+    new_nat = old_nat + delta_mw
+    w.nat_mw = new_nat
+    for p in w.dem_share:
+        w.dem_share[p] = w.dem_share[p] * old_nat / new_nat
+    w.dem_share[target_prov] = (
+        w.dem_share.get(target_prov, 0.0) + delta_mw / new_nat
+    )
+
+    return dict(
+        type="ADD_DEMAND", province=target_prov, delta_mw=delta_mw,
+        nat_before=old_nat, nat_after=new_nat, loc_desc=loc_desc,
+        desc=f"ADD_DEMAND: +{delta_mw:.0f} MW at {loc_desc}",
+        sentence=(f"added {delta_mw:.0f} MW of demand at {loc_desc} "
+                  f"(national {old_nat:,.0f} → {new_nat:,.0f} MW)"),
+    )
+
+
+_ACTION_HANDLERS = {
+    "ADD_PLANT":    _do_add_plant,
+    "ADD_BATTERY":  _do_add_battery,
+    "RETIRE_PLANT": _do_retire_plant,
+    "ADD_DEMAND":   _do_add_demand,
+}
+
+
+def _fresh_working(state: "RegionalState", scenario: str,
+                   eff_nat: float) -> _Working:
+    plants = state.plants_df.copy()
+    if SCENARIO_ROW_COL not in plants.columns:
+        plants[SCENARIO_ROW_COL] = False
+    return _Working(
+        state=state, scenario=scenario, plants=plants,
+        dem_share=dict(state.province_dem_share), nat_mw=eff_nat,
+    )
+
+
+def _run_actions(actions: list, w: _Working) -> list:
+    """Apply every change in order to `w`. Raises ValueError naming the index."""
+    facts = []
+    for i, action in enumerate(actions):
+        if not isinstance(action, dict) or "type" not in action:
+            raise ValueError(f"Change {i + 1}: missing 'type'.")
+        atype = str(action["type"]).upper()
+        handler = _ACTION_HANDLERS.get(atype)
+        if handler is None:
+            raise ValueError(
+                f"Change {i + 1}: unknown action type '{atype}'. "
+                f"Use one of {sorted(_ACTION_HANDLERS)}."
+            )
+        try:
+            f = handler(action, w)
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"Change {i + 1} ({atype}): bad or missing field {exc}")
+        except ValueError as exc:
+            raise ValueError(f"Change {i + 1} ({atype}): {exc}")
+        f["index"] = i
+        facts.append(f)
+    return facts
+
+
+def apply_regional_scenarios(
+    state: "RegionalState",
+    actions: list,
     scenario: str = "peak",
     baseline_nat_mw: Optional[float] = None,
-) -> ScenarioResult:
+) -> "ScenarioResult":
     """
-    Apply one action to the regional model and return before/after.
+    Apply a stack of changes to ONE copy of the grid and solve it once.
 
-    action keys
-    -----------
-    ADD_PLANT   : fuel, capacity_mw, lat, lon, name (optional)
-    RETIRE_PLANT: plant_ref (name substring)
-    ADD_DEMAND  : demand_mw, plus one of: province (str) | lat+lon
-
-    baseline_nat_mw: override the scenario's default national demand MW
-    (used for temperature-adjusted demand). None → use measured scenario value.
+    Changes are applied in the order given; order matters where it should
+    (retiring a plant and adding one are different the other way round) and
+    not where it shouldn't (two additions commute). Every change is validated
+    on a throwaway copy first, so a bad change at position 3 fails the whole
+    run rather than half-applying it.
     """
-    warnings: list[str] = []
-    atype = action["type"]
+    if not isinstance(actions, list) or len(actions) == 0:
+        raise ValueError("No changes given. Send at least one.")
+    if len(actions) > MAX_STACKED_ACTIONS:
+        raise ValueError(
+            f"{len(actions)} changes requested; the limit is "
+            f"{MAX_STACKED_ACTIONS} per run."
+        )
 
-    # Effective baseline demand — may be temperature-adjusted
-    eff_nat = baseline_nat_mw if baseline_nat_mw is not None else DEMAND_SCENARIOS[scenario]["mw"]
+    eff_nat = (baseline_nat_mw if baseline_nat_mw is not None
+               else DEMAND_SCENARIOS[scenario]["mw"])
 
-    before_df  = compute_regional_balance(state, scenario, nat_mw_override=baseline_nat_mw)
+    # ── validate all before applying any ──────────────────────────────────
+    # A dry run over a scratch copy: mutation is cheap, solving is not, and
+    # this way an invalid change 3 never produces a half-applied result.
+    _run_actions(actions, _fresh_working(state, scenario, eff_nat))
+
+    # ── apply for real, then solve once ───────────────────────────────────
+    before_df  = compute_regional_balance(state, scenario,
+                                          nat_mw_override=baseline_nat_mw)
     before_sys = before_df.loc["SYSTEM", "balance_mw"]
 
-    plants_mod     = state.plants_df.copy()
-    dem_share_mod  = dict(state.province_dem_share)
-    nat_override: Optional[float] = baseline_nat_mw  # carry temp adjustment through to after
-    action_desc = ""
+    w = _fresh_working(state, scenario, eff_nat)
+    facts = _run_actions(actions, w)
 
-    # ─────────────────────────────────────────────────────────────────────
-    if atype == "ADD_PLANT":
-        fuel   = str(action["fuel"]).lower().strip()
-        cap_mw = float(action["capacity_mw"])
-        lat    = float(action["lat"])
-        lon    = float(action["lon"])
-        name   = action.get("name", f"Proposed {cap_mw:.0f} MW {fuel}")
-        prov   = province_label(lat, lon)
-        af     = AVAIL[scenario].get(fuel, AVAIL[scenario]["unknown"])
-        solar_cf = None
-        wind_cf = None
-        cf_note = ""
-        if fuel == "wind":
-            site, dist_km = nearest_wind_site(lat, lon)
-            if site is not None:
-                if dist_km > 150:
-                    # No characterised site nearby: use the LOW inland
-                    # estimate, never the corridor's strength. Inland
-                    # Pakistani wind is genuinely poor.
-                    wind_cf = WIND_INLAND_FALLBACK_CF
-                    cf_note = (f" | wind CF {wind_cf:.1%} "
-                               f"(inland regional estimate)")
-                    warnings.append(
-                        f"No wind-characterised site within 150 km "
-                        f"(nearest: {site.site}, {dist_km:.0f} km). Using "
-                        f"the low-confidence inland estimate "
-                        f"({wind_cf:.0%}), consistent with the poor "
-                        f"non-corridor resource in the national wind "
-                        f"atlases."
-                    )
-                else:
-                    wind_cf = float(site.est_capacity_factor)
-                    cf_note = (f" | wind CF {wind_cf:.1%} est. "
-                               f"({site.site}, {dist_km:.0f} km)")
-                # scale the scenario factor, do NOT zero at peak: wind
-                # blows at night, so the location effect shows at 23:00
-                af = AVAIL[scenario]["wind"] * (wind_cf / WIND_REF_CF)
-            else:
-                warnings.append(
-                    "Wind resource file unavailable; fleet-average wind "
-                    "factor used for this addition."
-                )
-        if fuel == "solar":
-            site, dist_km = nearest_solar_site(lat, lon)
-            if site is not None:
-                solar_cf = float(site.capacity_factor)
-                cf_note = (f" | solar CF {solar_cf:.1%} "
-                           f"({site.city}, {dist_km:.0f} km)")
-                if scenario == "average":
-                    af = solar_cf
-                if dist_km > 150:
-                    warnings.append(
-                        f"Nearest solar-resource site is {site.city}, "
-                        f"{dist_km:.0f} km away; its capacity factor "
-                        f"({solar_cf:.1%}) is used as a fallback for this "
-                        f"location."
-                    )
-            else:
-                warnings.append(
-                    "Solar resource file unavailable; fleet-average solar "
-                    "factor used for this addition."
-                )
-        avail  = cap_mw * af
-
-        action_desc = (
-            f"ADD_PLANT: {name} | fuel={fuel} | nameplate={cap_mw:.0f} MW "
-            f"| lat={lat}, lon={lon} → province={prov}{cf_note}"
-        )
-
-        if fuel == "solar" and scenario == "night_peak":
-            warnings.append(
-                f"Solar availability at night_peak = 0%. "
-                f"The {cap_mw:.0f} MW nameplate contributes 0 MW at "
-                f"{DEMAND_SCENARIOS[scenario]['time']}."
-            )
-        if avail == 0:
-            warnings.append(
-                f"Effective available MW = 0 (fuel='{fuel}', "
-                f"availability={af:.0%} at {scenario}). No balance change."
-            )
-
-        new_row = pd.DataFrame([{
-            "name": name, "capacity_mw": cap_mw, "fuel": fuel,
-            "lat": lat, "lon": lon, "province": prov,
-            "source": "scenario (hypothetical)",
-            "solar_cf": solar_cf,
-            "wind_cf": wind_cf,
-        }])
-        plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
-
-    # ─────────────────────────────────────────────────────────────────────
-    elif atype == "ADD_BATTERY":
-        # Battery storage: power_mw (discharge rating), duration_h (energy
-        # = power x duration), province. At the evening-peak snapshot it
-        # contributes its full power rating (AVAIL battery peak = 1.0,
-        # assumption); the MWh limit across the 21:00-02:00 window is the
-        # battery scenario analysis' job (src/battery_scenario.py). All
-        # derived.
-        power_mw   = float(action["power_mw"])
-        duration_h = float(action.get("duration_h", 4))
-        prov       = str(action["province"])
-        if prov not in PROVINCES:
-            raise ValueError(f"Unknown province '{prov}'. Use: {PROVINCES}")
-        if power_mw <= 0:
-            raise ValueError("power_mw must be positive")
-        if duration_h < 1:
-            warnings.append(
-                f"duration {duration_h:.1f} h < 1 h: the battery cannot "
-                f"sustain its rating for the snapshot hour; treating energy "
-                f"as limiting in the evening-window analysis."
-            )
-        name = action.get(
-            "name", f"Scenario battery {power_mw:.0f} MW / "
-                    f"{power_mw * duration_h:.0f} MWh ({prov})")
-        action_desc = (
-            f"ADD_BATTERY: {name} | power={power_mw:.0f} MW | "
-            f"energy={power_mw * duration_h:.0f} MWh "
-            f"({duration_h:.0f} h) | province={prov}"
-        )
-        if scenario == "average":
-            warnings.append(
-                "A battery is energy-neutral across an average day; it "
-                "shifts demand, it doesn't add supply. Availability 0 at "
-                "'average'; evaluate it at the evening peak."
-            )
-        new_row = pd.DataFrame([{
-            "name": name, "capacity_mw": power_mw, "fuel": "battery",
-            "lat": None, "lon": None, "province": prov,
-            "source": "scenario (hypothetical)",
-        }])
-        plants_mod = pd.concat([plants_mod, new_row], ignore_index=True)
-
-    # ─────────────────────────────────────────────────────────────────────
-    elif atype == "RETIRE_PLANT":
-        ref  = action["plant_ref"]
-        mask = plants_mod["name"].fillna("").str.contains(ref, case=False, regex=False)
-        hits = plants_mod[mask]
-
-        if len(hits) == 0:
-            available = list(state.plants_df["name"].dropna().head(30))
-            raise ValueError(
-                f"No plant matching '{ref}'. "
-                f"Sample available names: {available}"
-            )
-        if len(hits) > 5:
-            raise ValueError(
-                f"'{ref}' matches {len(hits)} plants. Be more specific.\n"
-                + hits[["name", "fuel", "capacity_mw"]].to_string()
-            )
-
-        prov = hits["province"].iloc[0] if "province" in hits.columns else "unknown"
-        total_cap = hits["capacity_mw"].sum(skipna=True)
-        af  = AVAIL[scenario].get(
-            str(hits["fuel"].iloc[0]).lower().strip(), AVAIL[scenario]["unknown"]
-        )
-        action_desc = (
-            f"RETIRE_PLANT: '{ref}' → {len(hits)} plant(s) | "
-            f"nameplate={total_cap:.0f} MW | province={prov}"
-        )
-        plants_mod = plants_mod[~mask].copy()
-
-    # ─────────────────────────────────────────────────────────────────────
-    elif atype == "ADD_DEMAND":
-        delta_mw = float(action["demand_mw"])
-
-        if "province" in action:
-            target_prov = action["province"]
-            if target_prov not in PROVINCES:
-                raise ValueError(
-                    f"Unknown province '{target_prov}'. Use one of: {PROVINCES}"
-                )
-            loc_desc = f"province={target_prov}"
-        elif "lat" in action and "lon" in action:
-            target_prov = province_label(float(action["lat"]), float(action["lon"]))
-            loc_desc    = f"lat={action['lat']}, lon={action['lon']} → {target_prov}"
-        else:
-            raise ValueError("ADD_DEMAND needs 'province' or 'lat'+'lon'.")
-
-        action_desc = f"ADD_DEMAND: +{delta_mw:.0f} MW at {loc_desc}"
-
-        old_nat = eff_nat          # may be temperature-adjusted baseline
-        new_nat = old_nat + delta_mw
-        nat_override = new_nat
-
-        # Renormalize: existing provinces proportional to old_nat; new delta → target_prov
-        for p in dem_share_mod:
-            dem_share_mod[p] = dem_share_mod[p] * old_nat / new_nat
-        dem_share_mod[target_prov] = (
-            dem_share_mod.get(target_prov, 0.0) + delta_mw / new_nat
-        )
-
-    else:
-        raise ValueError(
-            f"Unknown action type '{atype}'. Use ADD_PLANT, RETIRE_PLANT, or ADD_DEMAND."
-        )
-
-    # ── After ─────────────────────────────────────────────────────────────
+    nat_override = w.nat_mw if any(f["type"] == "ADD_DEMAND" for f in facts) \
+        else baseline_nat_mw
     after_df = compute_regional_balance(
         state, scenario,
-        plants_override=plants_mod,
+        plants_override=w.plants,
         nat_mw_override=nat_override,
-        dem_share_override=dem_share_mod,
+        dem_share_override=w.dem_share,
     )
     after_sys = after_df.loc["SYSTEM", "balance_mw"]
     delta_sys = after_sys - before_sys
 
-    # ── Narrative ─────────────────────────────────────────────────────────
-    sign = "improves" if delta_sys > 0 else "worsens"
-
+    # ── narrative, built from the per-change facts ────────────────────────
     def _delivered(df: pd.DataFrame, p: str) -> float:
         if p not in df.index:
             return 0.0
-        return df.loc[p, "delivered_balance_mw"] if "delivered_balance_mw" in df.columns \
-               else df.loc[p, "balance_mw"]
+        return (df.loc[p, "delivered_balance_mw"]
+                if "delivered_balance_mw" in df.columns
+                else df.loc[p, "balance_mw"])
 
-    if atype == "ADD_PLANT":
-        prov_b = _delivered(before_df, prov)
-        prov_a = _delivered(after_df,  prov)
-        narrative = (
-            f"Adding {cap_mw:.0f} MW {fuel} near ({lat}, {lon}), assigned to {prov}. "
-            f"Availability factor ({scenario}): {af:.0%} → {avail:.0f} MW available. "
-            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
-            f"(Δ {delta_sys:+,.0f} MW). "
-            f"{prov} delivered balance: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
-        )
-        if fuel == "solar":
-            night_af = AVAIL["night_peak"]["solar"]
-            narrative += (
-                f" Note: at night_peak, solar contributes {night_af:.0%} of nameplate "
-                f"({cap_mw * night_af:.0f} MW)."
-            )
-
-    elif atype == "RETIRE_PLANT":
-        prov_b = _delivered(before_df, prov)
-        prov_a = _delivered(after_df,  prov)
-        # Find which deficit provinces lose imports (their delivered balance worsens)
-        ripple = []
-        for rp in PROVINCES:
-            if rp == prov:
-                continue
-            rb = _delivered(before_df, rp)
-            ra = _delivered(after_df,  rp)
-            if abs(ra - rb) > 0.5:
-                ripple.append(f"{rp}: {rb:+,.0f} → {ra:+,.0f} MW (Δ {ra-rb:+,.0f})")
-        narrative = (
-            f"Retiring '{ref}' ({total_cap:.0f} MW nameplate, {prov}). "
-            f"Available capacity removed: {total_cap * af:.0f} MW. "
-            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
-            f"(Δ {delta_sys:+,.0f} MW). "
-            f"{prov} delivered balance: {prov_b:+,.0f} → {prov_a:+,.0f} MW."
-        )
-        if ripple:
-            narrative += " Transfer ripple → " + "; ".join(ripple) + "."
-
-    elif atype == "ADD_BATTERY":
-        prov_b = _delivered(before_df, prov)
-        prov_a = _delivered(after_df,  prov)
-        narrative = (
-            f"Adding a {power_mw:.0f} MW / {power_mw * duration_h:.0f} MWh "
-            f"battery in {prov}. At the {DEMAND_SCENARIOS[scenario]['time']} "
-            f"it discharges at rated power (assumption). "
-            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
-            f"(Δ {delta_sys:+,.0f} MW). "
-            f"{prov} delivered balance: {prov_b:+,.0f} → {prov_a:+,.0f} MW. "
-            f"The {duration_h:.0f} h energy limit binds across the evening "
-            f"window, not at this snapshot; see the evening-window curve."
-        )
-
+    sign = "improves" if delta_sys > 0 else "worsens"
+    if len(facts) == 1:
+        head = facts[0]["sentence"].capitalize() + "."
     else:
-        narrative = (
-            f"Adding {delta_mw:.0f} MW demand at {loc_desc} "
-            f"(national total: {old_nat:,.0f} → {nat_override:,.0f} MW). "
-            f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
-            f"(Δ {delta_sys:+,.0f} MW)."
+        head = (f"{len(facts)} changes applied in order: "
+                + "; ".join(f"({i + 1}) {f['sentence']}" for i, f in enumerate(facts))
+                + ".")
+    lines = [head,
+             f"System balance {sign}: {before_sys:+,.0f} → {after_sys:+,.0f} MW "
+             f"(Δ {delta_sys:+,.0f} MW)."]
+    touched = []
+    for p in PROVINCES:
+        b, a = _delivered(before_df, p), _delivered(after_df, p)
+        if abs(a - b) > 0.5:
+            touched.append(f"{p}: {b:+,.0f} → {a:+,.0f} MW (Δ {a - b:+,.0f})")
+    if touched:
+        lines.append("Delivered balance by province → " + "; ".join(touched) + ".")
+    if len(facts) > 1:
+        lines.append(
+            "Solved as one modified grid, not as separate runs added "
+            "together: the transfer pool, demand shares and availability "
+            "interact."
         )
+    narrative = " ".join(lines)
 
     return ScenarioResult(
-        action_desc=action_desc,
+        action_desc=" + ".join(f["desc"] for f in facts),
         scenario=scenario,
         before_prov=before_df,
         after_prov=after_df,
@@ -901,7 +971,23 @@ def apply_regional_scenario(
         after_sys=after_sys,
         delta_sys=delta_sys,
         narrative=narrative,
-        warnings=warnings,
+        warnings=w.warnings,
+        actions=facts,
+        plants_after=w.plants,
+        dem_share_after=dict(w.dem_share),
+        nat_mw_after=nat_override,
+    )
+
+
+def apply_regional_scenario(
+    state: "RegionalState",
+    action: dict,
+    scenario: str = "peak",
+    baseline_nat_mw: Optional[float] = None,
+) -> "ScenarioResult":
+    """One change. Thin alias for apply_regional_scenarios([action], ...)."""
+    return apply_regional_scenarios(
+        state, [action], scenario=scenario, baseline_nat_mw=baseline_nat_mw
     )
 
 
