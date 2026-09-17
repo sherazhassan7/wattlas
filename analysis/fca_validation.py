@@ -27,7 +27,7 @@ HEADLINE = "analysis/headline_numbers.json"
 
 # Wind capacity denominators (SIR-2025 as-on-30-June, measured) — same as
 # wind_seasonal_diurnal.py. Solar 680 MW constant.
-WIND_CAP = {2024: 1838.0, 2025: 1847.0}
+WIND_CAP = {2024: 1838.0, 2025: 1838.0}  # SOIR 2025 p.39 SS3.2, both dates
 
 NONGEN = ["Energy Generated", "Previous Adjustment", "Sale to IPPs",
           "Transmission Losses", "Net Delivered to DISCOs", "Supplemental Charges"]
@@ -278,8 +278,8 @@ w("## V2 — wind seasonality, FCA pooled monthly shape vs NPCC monthly CF")
 w("")
 w("FCA: mean wind GWh per calendar month pooled across all available years")
 w("(n_years varies by month — coverage is uneven, which is acceptable for shape).")
-w("NPCC: mean hourly wind CF per calendar month, capacity denominators 1,838 MW")
-w("(FY2024) / 1,847 MW (FY2025) (measured SIR; +9 MW FY25 date assumption as before).")
+w("NPCC: mean hourly wind CF per calendar month, capacity denominator 1,838 MW")
+w("for both fiscal years (measured; SOIR 2025 p.39 SS3.2, checked 2026-09-02).")
 w("")
 tab = pooled.copy()
 tab["npcc_cf_fy2024"] = cf_by_month[2024].reindex(tab.index)

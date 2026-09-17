@@ -89,23 +89,23 @@ Per-fuel anomalies, and which side has the problem:
 
 FCA: mean wind GWh per calendar month pooled across all available years
 (n_years varies by month — coverage is uneven, which is acceptable for shape).
-NPCC: mean hourly wind CF per calendar month, capacity denominators 1,838 MW
-(FY2024) / 1,847 MW (FY2025) (measured SIR; +9 MW FY25 date assumption as before).
+NPCC: mean hourly wind CF per calendar month, capacity denominator 1,838 MW
+for both fiscal years (measured; SOIR 2025 p.39 SS3.2, checked 2026-09-02).
 
 |   mnum |   gwh_mean |   n_years |   npcc_cf_fy2024 |   npcc_cf_fy2025 |
 |-------:|-----------:|----------:|-----------------:|-----------------:|
-|      1 |    106.427 |     6.000 |            0.093 |            0.157 |
+|      1 |    106.427 |     6.000 |            0.093 |            0.158 |
 |      2 |     88.244 |     5.000 |            0.084 |            0.140 |
-|      3 |    159.840 |     9.000 |            0.149 |            0.167 |
-|      4 |    182.865 |     6.000 |            0.217 |            0.360 |
-|      5 |    313.981 |     9.000 |            0.326 |            0.315 |
-|      6 |    433.299 |     7.000 |            0.390 |            0.393 |
-|      7 |    261.007 |     4.000 |            0.402 |            0.327 |
-|      8 |    393.020 |     9.000 |            0.589 |            0.291 |
-|      9 |    211.721 |     8.000 |            0.309 |            0.298 |
-|     10 |    131.029 |     9.000 |            0.140 |            0.138 |
-|     11 |     64.390 |     4.000 |            0.111 |            0.073 |
-|     12 |    145.571 |     7.000 |            0.109 |            0.190 |
+|      3 |    159.840 |     9.000 |            0.149 |            0.168 |
+|      4 |    182.865 |     6.000 |            0.217 |            0.362 |
+|      5 |    313.981 |     9.000 |            0.326 |            0.317 |
+|      6 |    433.299 |     7.000 |            0.390 |            0.395 |
+|      7 |    261.007 |     4.000 |            0.402 |            0.329 |
+|      8 |    393.020 |     9.000 |            0.589 |            0.292 |
+|      9 |    211.721 |     8.000 |            0.309 |            0.299 |
+|     10 |    131.029 |     9.000 |            0.140 |            0.139 |
+|     11 |     64.390 |     4.000 |            0.111 |            0.074 |
+|     12 |    145.571 |     7.000 |            0.109 |            0.191 |
 
 Correlations of the monthly shapes (derived):
 
@@ -155,9 +155,9 @@ NPCC monthly wind CF (measured), with counterfactual factors (derived):
 
 | quantity | FY2024 | FY2025 |
 |---|---|---|
-| annual CF | 0.244 | 0.238 |
-| July CF | 0.402 | 0.327 |
-| August CF | 0.589 | 0.291 |
+| annual CF | 0.244 | 0.239 |
+| July CF | 0.402 | 0.329 |
+| August CF | 0.589 | 0.292 |
 | factor if peak month = August | 2.414 | 1.222 |
 | factor if peak month = July | 1.646 | 1.377 |
 
@@ -182,7 +182,7 @@ weaken.** Two things happened between FY2024 and FY2025, and the bigger one is
 weather, not peak migration:
 
 1. **The monsoon wind itself halved.** August CF fell 0.589 -> 0.291 (ratio
-   0.494, measured NPCC). The FCA data independently corroborates it:
+   0.496, measured NPCC). The FCA data independently corroborates it:
    ex-WAPDA wind purchases fell 804.7 GWh (Aug 2023) -> 398.3 GWh (Aug 2024),
    ratio 0.495 — the two sources agree to three decimals.
 2. **The peak month did move Aug -> Jul, but within FY2025 July was the WINDIER
