@@ -686,22 +686,10 @@ html[lang="ur"] .wb-route__desc {
   background: var(--ink-soft);
 }
 
-/* Greyed, not hidden. The user has to be able to see their geyser was
-   considered and left out of a June bill, rather than wonder whether the form
-   lost it. */
-.wb-bar--out-of-season {
-  opacity: 0.55;
-}
-
-.wb-bar__season {
-  margin-inline-start: 0.375rem;
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  white-space: nowrap;
-}
+/* `.wb-bar--out-of-season` and `.wb-bar__season` lived here. They greyed an
+   appliance the season had zeroed and labelled it "not in this month". Nothing
+   is zeroed any more: a geyser in July and an air conditioner in January are
+   both counted in full, because the household said they run them. */
 
 /* --- actions ------------------------------------------------------------- */
 
@@ -3646,3 +3634,195 @@ html[lang="ur"] .wb-rail__promises li { line-height: 1.9; }
    as a word beside the figure. Chat renders provenance as a dotted underline
    and a tooltip now (see .wb-chatnum), so nothing emits a general chip and the
    rule was styling an element that no longer exists. */
+
+/* ============================================================================
+   The household's own appliances, and the folded size chips.
+
+   The catalogue covers fifteen families and misses plenty. What it misses is
+   often the heaviest thing in the house, and with nowhere to put it the
+   coverage meter simply read low and told the reader their own answers did not
+   add up.
+   ========================================================================= */
+
+/* The chip that opens the rest of a long axis, and the one that asks for a
+   size the catalogue does not carry. Quieter than a real option, because
+   neither of them IS one: they reveal, they do not select. */
+.wb-app3__opt--more {
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+
+.wb-app3__other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.wb-app3__tons {
+  inline-size: 6rem;
+}
+
+.wb-custom__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.wb-custom__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
+
+/* The name earns the width. Everything else is a number or three chips, and a
+   number box wide enough for four digits is wide enough. */
+.wb-custom__field--name {
+  flex: 1 1 14rem;
+}
+
+.wb-custom__field--n {
+  inline-size: 5.5rem;
+}
+
+.wb-custom__watts {
+  inline-size: 7rem;
+  margin-top: 0.35rem;
+}
+
+.wb-custom__remove,
+.wb-custom__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: var(--fs-micro);
+  cursor: pointer;
+}
+
+.wb-custom__add {
+  margin-top: 0.25rem;
+  border-style: dashed;
+  padding: 0.55rem 0.9rem;
+  font-size: var(--fs-small);
+}
+
+.wb-custom__remove:hover,
+.wb-custom__add:hover {
+  border-color: var(--ink-faint);
+  color: var(--ink);
+}
+
+/* One field per line on a phone. Five controls side by side at 390px is five
+   controls too narrow to use. */
+@media (max-width: 34rem) {
+  .wb-custom__field--name,
+  .wb-custom__field--n {
+    flex: 1 1 100%;
+    inline-size: auto;
+  }
+}
+
+/* ============================================================================
+   Less on the page.
+
+   The results page was nine hundred words before a first-time reader had
+   decided whether to trust it. Almost none of it was wrong; almost all of it
+   was unwanted right then. These three rules are what the trimming leans on.
+   ========================================================================= */
+
+/* Everything a section wants to say past its first line. Quiet enough to
+   ignore, obvious enough to find. */
+.wb-more {
+  margin-top: 0.625rem;
+}
+
+.wb-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0;
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: var(--fs-micro);
+  cursor: pointer;
+  list-style: none;
+}
+
+.wb-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A caret that turns, rather than a word that changes. */
+.wb-more > summary::before {
+  content: '';
+  inline-size: 0;
+  block-size: 0;
+  border-block: 0.25rem solid transparent;
+  border-inline-start: 0.35rem solid currentColor;
+  transition: transform 0.15s ease;
+}
+
+.wb-more[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.wb-more > summary:hover {
+  color: var(--ink);
+}
+
+.wb-more__body {
+  padding-block-start: 0.5rem;
+}
+
+.wb-more__body > p {
+  margin: 0 0 0.5rem;
+}
+
+/* One line at the foot, where fourteen badges used to be beside the figures. */
+.wb-legend {
+  margin: 1.25rem 0 0;
+  color: var(--ink-faint);
+  font-family: var(--sans);
+  font-size: var(--fs-micro);
+}
+
+/* The words the page cannot avoid. See components/term.tsx. */
+.wb-term {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  cursor: help;
+}
+
+/* The coverage meter says whether the list is done, in words. The percentage
+   read as an error the moment it went over a hundred. */
+.wb-app3__cover {
+  margin: 0.35rem 0 0;
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: var(--fs-small);
+}
+
+/* One muted line where three bullet points used to be. */
+.wb-rail__promise {
+  margin: 0.75rem 0 0;
+  color: var(--ink-faint);
+  font-family: var(--sans);
+  font-size: var(--fs-micro);
+  cursor: help;
+}

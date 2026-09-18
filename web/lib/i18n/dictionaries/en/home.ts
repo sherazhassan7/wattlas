@@ -123,7 +123,7 @@ export const home = {
 };
 
 /* No `as const`. It would make every value its own literal type, so the Urdu
-   file could not assign a different string to the same key — the check would
+   file could not assign a different string to the same key, the check would
    demand a translation identical to the English. The shape is what needs
    locking, not the words. */
 export type Home = typeof home;

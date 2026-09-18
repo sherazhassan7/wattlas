@@ -48,6 +48,27 @@ function fill(template: string, values: Record<string, string | number>): string
  * A slot with no value is left as its literal `{name}`, which is visible and
  * therefore fixable, rather than silently dropped.
  */
+/**
+ * Everything a section wants to say past its first line.
+ *
+ * The page was four minutes of reading. Almost none of it was wrong and almost
+ * all of it was unwanted on a first visit: a reader who has just been told
+ * their air conditioner is 60% of the bill does not, in that second, want the
+ * paragraph on how the slab model was chosen. It is still there, one press
+ * away, for the reader who does.
+ *
+ * `<details>` rather than state, so it needs no JavaScript, keeps working when
+ * the page is printed or searched, and is reachable by keyboard for free.
+ */
+function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <details className="wb-more">
+      <summary>{label}</summary>
+      <div className="wb-more__body">{children}</div>
+    </details>
+  );
+}
+
 function Slotted({
   template,
   values,
@@ -218,7 +239,6 @@ function Grandfathering({ g, t }: { g: GrandfatheringLoss; t: T }) {
       <p className="wb-figure wb-figure--cliff" style={{ margin: '0.25rem 0 0' }}>
         {rs(g.annualLossPkr)}
         <span className="wb-forfeit__unit">{t.perYear}</span>
-        <Prov p={g.provenance} />
       </p>
       <dl className="wb-spec">
         <dt>{t.rateNow}</dt>
@@ -310,7 +330,7 @@ function Battery({
     <section className="wb-section">
       <h2>{t.batteryHead}</h2>
 
-      {(ur ? b.misconceptionsUr : b.misconceptions).map((m, i) => (
+      {(ur ? b.misconceptionsUr : b.misconceptions).slice(0, 1).map((m, i) => (
         <p className="wb-correction" key={i}>
           {m}
         </p>
@@ -342,7 +362,6 @@ function Battery({
         <dt>{t.costs}</dt>
         <dd>
           {fill(t.rangeTo, { from: rs(b.upfrontCostPkr[0]), to: rs(b.upfrontCostPkr[1]) })}
-          <Prov p="estimated" />
         </dd>
         <dt>{t.saves}</dt>
         <dd>{fill(t.perYearValue, { amount: rs(b.annualValuePkr) })}</dd>
@@ -365,13 +384,20 @@ function Battery({
       </dl>
 
       <ul className="wb-assumptions">
-        {(ur ? b.reasonsToBuyUr : b.reasonsToBuy).map((r, i) => (
-          <li key={`r${i}`}>{r}</li>
-        ))}
-        {(ur ? b.caveatsUr : b.caveats).map((cv, i) => (
-          <li key={`c${i}`}>{cv}</li>
-        ))}
       </ul>
+      <Detail label={t.moreDetail}>
+        <ul className="wb-assumptions">
+          {(ur ? b.reasonsToBuyUr : b.reasonsToBuy).map((r, i) => (
+            <li key={`r${i}`}>{r}</li>
+          ))}
+          {(ur ? b.caveatsUr : b.caveats).map((cv, i) => (
+            <li key={`c${i}`}>{cv}</li>
+          ))}
+          {(ur ? b.misconceptionsUr : b.misconceptions).slice(1).map((m, i) => (
+            <li key={`m${i}`}>{m}</li>
+          ))}
+        </ul>
+      </Detail>
     </section>
   );
 }
@@ -415,7 +441,6 @@ function TouSplit({
           <dd>
             {fill(t.touUnits, { n: tou.offPeakUnits })}
             <span className="wb-tou__amount">Rs {Math.round(tou.offPeakChargePkr).toLocaleString('en-PK')}</span>
-            <Prov p="derived" />
           </dd>
         </div>
         <div className="wb-tou__row wb-tou__row--peak">
@@ -425,7 +450,6 @@ function TouSplit({
           <dd>
             {fill(t.touUnits, { n: tou.peakUnits })}
             <span className="wb-tou__amount">Rs {Math.round(tou.peakChargePkr).toLocaleString('en-PK')}</span>
-            <Prov p="derived" />
           </dd>
         </div>
       </dl>
@@ -437,17 +461,16 @@ function TouSplit({
             amount: <strong key="a">Rs {tou.shiftValuePkrPerUnit.toFixed(2)}</strong>,
           }}
         />
-        <Prov p="derived" />
       </p>
-      <p className="wb-hint">
-        {fill(t.touBlended, { rate: tou.blendedRatePkrPerUnit.toFixed(2) })}
-        <Prov p="derived" />
-      </p>
-      {(ur ? tou.caveatsUr : tou.caveats).map((c, i) => (
-        <p className="wb-hint" key={i}>
-          {c}
-        </p>
-      ))}
+
+      <Detail label={t.moreDetail}>
+        <p className="wb-hint">{fill(t.touBlended, { rate: tou.blendedRatePkrPerUnit.toFixed(2) })}</p>
+        {(ur ? tou.caveatsUr : tou.caveats).map((c, i) => (
+          <p className="wb-hint" key={i}>
+            {c}
+          </p>
+        ))}
+      </Detail>
     </div>
   );
 }
@@ -683,7 +706,6 @@ export default function Results({
             {/* Measured ONLY when the reader took it off their document and
                 nobody edited it afterwards. Typed in, it is their own figure -
                 true, and theirs, but not a measurement. */}
-            <Prov p={request.unitsFromDocument ? 'measured' : 'stated'} />
           </p>
           {effective && (
             <p className="wb-hint" style={{ marginTop: '0.5rem' }}>
@@ -703,7 +725,6 @@ export default function Results({
                   makes this the most grounded figure here - but dividing one
                   by the other is a calculation, so it is not "measured", and
                   it is not from the tariff either. It gets its own words. */}
-              <Prov p="derived" title={t.provEffective} />
             </p>
           )}
         </div>
@@ -755,7 +776,6 @@ export default function Results({
                 />
               </>
             )}
-            <Prov p="derived" />
           </p>
         )}
       </section>
@@ -771,7 +791,7 @@ export default function Results({
             {breakdown.items.map((i) => (
               <li
                 key={i.id}
-                className={`wb-bar${i.seasonFactor === 0 ? ' wb-bar--out-of-season' : ''}`}
+                className="wb-bar"
               >
                 <div className="wb-bar__row">
                   <span>
@@ -779,12 +799,7 @@ export default function Results({
                         family it knows; see ApplianceSpec.labelUr. */}
                     {lang === 'ur' && i.labelUr ? i.labelUr : i.label}
                     {i.count > 1 && ` \u00d7 ${i.count}`}
-                    {/* Greyed rather than hidden, so the user can see it was
-                        considered and excluded instead of wondering whether
-                        the form lost it. */}
-                    {i.seasonFactor === 0 && (
-                      <span className="wb-bar__season">{t.notInMonth}</span>
-                    )}
+
                   </span>
                   <span className="wb-bar__kwh">
                     {fill(t.barUnits, { n: Math.round(i.monthlyKwh) })}
@@ -800,17 +815,23 @@ export default function Results({
             ))}
           </ul>
           <p className="wb-hint" style={{ marginTop: '0.625rem' }}>
-            {fill(t.breakdownTotal, {
-              estimate: Math.round(breakdown.estimatedMonthlyKwh),
-              actual: request.monthlyUnits,
-            })}
-            <Prov p="estimated" />
+            {/* One line. For a house with panels the interesting half is why
+                the list is bigger than the bill, and that is the whole of it;
+                the three paragraphs explaining net billing are in the fold. */}
+            {breakdown.solarSelfConsumedKwh > 0
+              ? fill(t.breakdownSolar, { solar: Math.round(breakdown.solarSelfConsumedKwh) })
+              : fill(t.breakdownTotal, {
+                  estimate: Math.round(breakdown.estimatedMonthlyKwh),
+                  actual: request.monthlyUnits,
+                })}
           </p>
-          {(ur ? breakdown.caveatsUr : breakdown.caveats).map((c, i) => (
-            <p className="wb-hint" key={i}>
-              {c}
-            </p>
-          ))}
+          <Detail label={t.moreDetail}>
+            {(ur ? breakdown.caveatsUr : breakdown.caveats).map((c, i) => (
+              <p className="wb-hint" key={i}>
+                {c}
+              </p>
+            ))}
+          </Detail>
         </section>
       )}
 
@@ -847,7 +868,6 @@ export default function Results({
                       from: Math.round(a.paybackMonths[0]),
                       to: Math.round(a.paybackMonths[1]),
                     })}
-                  <Prov p="estimated" />
                 </p>
                 {a.crossesBoundaryDownward && (
                   <p className="wb-action__meta" style={{ color: 'var(--cliff)', fontWeight: 600 }}>
@@ -875,11 +895,20 @@ export default function Results({
               of the echo line and the echo is dropped. */}
           <p className="wb-verdict__lede">{lang === 'ur' ? c.headlineUr : c.headline}</p>
           {lang !== 'ur' && <p className="wb-verdict__ur ur">{c.headlineUr}</p>}
-          {(ur ? c.bodyUr : c.body).map((line, i) => (
+          {(ur ? c.bodyUr : c.body).slice(0, 1).map((line, i) => (
             <p className="wb-verdict__body" key={i}>
               {line}
             </p>
           ))}
+          {(ur ? c.bodyUr : c.body).length > 1 && (
+            <Detail label={t.moreDetail}>
+              {(ur ? c.bodyUr : c.body).slice(1).map((line, i) => (
+                <p className="wb-verdict__body" key={i}>
+                  {line}
+                </p>
+              ))}
+            </Detail>
+          )}
         </div>
 
         {c.grandfathering && <Grandfathering g={c.grandfathering} t={t} />}
@@ -888,7 +917,6 @@ export default function Results({
           <>
             <p className="wb-figure wb-figure--sun">
               {rec.kwp} kW
-              <Prov p="estimated" />
             </p>
             <dl className="wb-spec">
               <dt>{t.paysBackIn}</dt>
@@ -1016,8 +1044,10 @@ export default function Results({
           attached to the figures themselves is the claim, and the claim is the
           first sentence. Cutting it entirely because it appears elsewhere would
           be the one edit on this page that is not allowed. */}
+      <p className="wb-legend">{t.sourceLegend}</p>
+
       <p className="wb-disclaimer">
-        <strong>{t.disclaimerHead}</strong> {t.disclaimerBody}
+        {t.disclaimerHead}
       </p>
     </div>
     </Copy.Provider>

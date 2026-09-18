@@ -12,6 +12,7 @@ import { OccupancyField, SolarField } from './BillFields';
 import type { DocumentResult } from './readDocument';
 import { CITIES } from './cities';
 import Results from './Results';
+import Term from '@/components/term';
 import { SHOW_WELCOME } from './Welcome';
 import type { Bill } from '@/lib/i18n/dictionaries/en/bill';
 
@@ -730,7 +731,9 @@ export default function BillForm({ t }: { t: Bill }) {
           >
             <label className="wb-field">
               <span className="wb-label">
-                <span>{t.q.load.label}</span>
+                <span>
+                  <Term meaning={t.terms.sanctionedLoad}>{t.q.load.label}</Term>
+                </span>
               </span>
               <input
                 className="wb-input wb-input--lead"
@@ -889,7 +892,11 @@ export default function BillForm({ t }: { t: Bill }) {
                 household has no slabs at all. */}
             <fieldset className="wb-field" style={{ border: 0, padding: 0, margin: '0 0 1.25rem' }}>
               <legend className="wb-label" style={{ padding: 0, marginBottom: '0.375rem' }}>
-                <span>{t.q.extras.meterLabel}</span>
+                <span>
+                  {/* "time-of-use" is unavoidable: it is what the tariff calls
+                      itself. What it means fits on one line. */}
+                  <Term meaning={t.terms.tou}>{t.q.extras.meterLabel}</Term>
+                </span>
               </legend>
               <div className="wb-choice">
                 <input

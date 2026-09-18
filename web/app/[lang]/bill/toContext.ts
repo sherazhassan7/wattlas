@@ -38,6 +38,8 @@ export function contextFromRequest(
     billMonth: req.billMonth,
     billAmountPkr: req.billAmountPkr,
     inventory: req.inventory,
+    // Carried across so the assistant counts the same appliances the page did.
+    ...(req.customAppliances?.length ? { customAppliances: req.customAppliances } : {}),
     hasTouMeter: req.hasTouMeter,
     daysElapsed: req.daysElapsed,
     daysInCycle: req.daysInCycle,

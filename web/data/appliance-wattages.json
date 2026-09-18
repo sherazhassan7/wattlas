@@ -33,6 +33,246 @@
   "_dutyCycleNote": "watts is instantaneous draw. hoursPerDay for a compressor appliance is COMPRESSOR RUN TIME, not door-closed time. A refrigerator is plugged in 24 hours but its compressor runs perhaps 8. Getting this wrong is the most common error in appliance estimators.",
   "appliances": [
     {
+      "id": "ac_1ton",
+      "label": "Air conditioner, 1 ton",
+      "labelUr": "اے سی، 1 ٹن",
+      "watts": 1263,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_1ton_heat",
+      "label": "Air conditioner, 1 ton (heating)",
+      "labelUr": "اے سی، 1 ٹن، ہیٹنگ",
+      "watts": 1263,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_1ton_inverter",
+      "label": "Air conditioner, 1 ton inverter",
+      "labelUr": "اے سی، 1 ٹن انورٹر",
+      "watts": 646,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_1ton_inverter_heat",
+      "label": "Air conditioner, 1 ton inverter (heating)",
+      "labelUr": "اے سی، 1 ٹن انورٹر، ہیٹنگ",
+      "watts": 646,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_1_5ton",
+      "label": "Air conditioner, 1.5 ton",
+      "labelUr": "اے سی، 1.5 ٹن",
+      "watts": 1895,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_1_5ton_heat",
+      "label": "Air conditioner, 1.5 ton (heating)",
+      "labelUr": "اے سی، 1.5 ٹن، ہیٹنگ",
+      "watts": 1895,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_1_5ton_inverter",
+      "label": "Air conditioner, 1.5 ton inverter",
+      "labelUr": "اے سی، 1.5 ٹن انورٹر",
+      "watts": 969,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_1_5ton_inverter_heat",
+      "label": "Air conditioner, 1.5 ton inverter (heating)",
+      "labelUr": "اے سی، 1.5 ٹن انورٹر، ہیٹنگ",
+      "watts": 969,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2ton",
+      "label": "Air conditioner, 2 ton",
+      "labelUr": "اے سی، 2 ٹن",
+      "watts": 2526,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2ton_heat",
+      "label": "Air conditioner, 2 ton (heating)",
+      "labelUr": "اے سی، 2 ٹن، ہیٹنگ",
+      "watts": 2526,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2ton_inverter",
+      "label": "Air conditioner, 2 ton inverter",
+      "labelUr": "اے سی، 2 ٹن انورٹر",
+      "watts": 1292,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2ton_inverter_heat",
+      "label": "Air conditioner, 2 ton inverter (heating)",
+      "labelUr": "اے سی، 2 ٹن انورٹر، ہیٹنگ",
+      "watts": 1292,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2_5ton",
+      "label": "Air conditioner, 2.5 ton",
+      "labelUr": "اے سی، 2.5 ٹن",
+      "watts": 3158,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2_5ton_heat",
+      "label": "Air conditioner, 2.5 ton (heating)",
+      "labelUr": "اے سی، 2.5 ٹن، ہیٹنگ",
+      "watts": 3158,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2_5ton_inverter",
+      "label": "Air conditioner, 2.5 ton inverter",
+      "labelUr": "اے سی، 2.5 ٹن انورٹر",
+      "watts": 1615,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_2_5ton_inverter_heat",
+      "label": "Air conditioner, 2.5 ton inverter (heating)",
+      "labelUr": "اے سی، 2.5 ٹن انورٹر، ہیٹنگ",
+      "watts": 1615,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_3ton",
+      "label": "Air conditioner, 3 ton",
+      "labelUr": "اے سی، 3 ٹن",
+      "watts": 3789,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_3ton_heat",
+      "label": "Air conditioner, 3 ton (heating)",
+      "labelUr": "اے سی، 3 ٹن، ہیٹنگ",
+      "watts": 3789,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_3ton_inverter",
+      "label": "Air conditioner, 3 ton inverter",
+      "labelUr": "اے سی، 3 ٹن انورٹر",
+      "watts": 1938,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_3ton_inverter_heat",
+      "label": "Air conditioner, 3 ton inverter (heating)",
+      "labelUr": "اے سی، 3 ٹن انورٹر، ہیٹنگ",
+      "watts": 1938,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_4ton",
+      "label": "Air conditioner, 4 ton",
+      "labelUr": "اے سی، 4 ٹن",
+      "watts": 5053,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_4ton_heat",
+      "label": "Air conditioner, 4 ton (heating)",
+      "labelUr": "اے سی، 4 ٹن، ہیٹنگ",
+      "watts": 5053,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_4ton_inverter",
+      "label": "Air conditioner, 4 ton inverter",
+      "labelUr": "اے سی، 4 ٹن انورٹر",
+      "watts": 2585,
+      "typicalHoursPerDay": 6,
+      "season": "summer",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
+      "id": "ac_4ton_inverter_heat",
+      "label": "Air conditioner, 4 ton inverter (heating)",
+      "labelUr": "اے سی، 4 ٹن انورٹر، ہیٹنگ",
+      "watts": 2585,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "DERIVED"
+    },
+    {
       "id": "fan_ceiling_old",
       "label": "Ceiling fan, older type",
       "labelUr": "پرانا پنکھا",
@@ -62,126 +302,6 @@
       "season": "summer",
       "usageModel": "simultaneous",
       "_source": "SOURCED. NEECA MEPS 5-star band is 45 to 50 W with an AC inverter or DC motor."
-    },
-    {
-      "id": "ac_1ton",
-      "label": "Air conditioner, 1 ton",
-      "labelUr": "اے سی ۱ ٹن",
-      "watts": 1263,
-      "typicalHoursPerDay": 6,
-      "season": "summer",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. (1 * 12000) / 9.5 EER."
-    },
-    {
-      "id": "ac_1ton_inverter",
-      "label": "Air conditioner, 1 ton inverter",
-      "labelUr": "انورٹر اے سی ۱ ٹن",
-      "watts": 646,
-      "typicalHoursPerDay": 6,
-      "season": "summer",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. (1 * 12000) / 13.0 EER, times 0.7 modulation factor."
-    },
-    {
-      "id": "ac_1_5ton",
-      "label": "Air conditioner, 1.5 ton",
-      "labelUr": "اے سی ۱.۵ ٹن",
-      "watts": 1895,
-      "typicalHoursPerDay": 6,
-      "season": "summer",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. (1.5 * 12000) / 9.5 EER."
-    },
-    {
-      "id": "ac_1_5ton_inverter",
-      "label": "Air conditioner, 1.5 ton inverter",
-      "labelUr": "انورٹر اے سی ۱.۵ ٹن",
-      "watts": 969,
-      "typicalHoursPerDay": 6,
-      "season": "summer",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. (1.5 * 12000) / 13.0 EER, times 0.7 modulation factor."
-    },
-    {
-      "id": "ac_2ton",
-      "label": "Air conditioner, 2 ton",
-      "labelUr": "اے سی ۲ ٹن",
-      "watts": 2526,
-      "typicalHoursPerDay": 6,
-      "season": "summer",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. (2 * 12000) / 9.5 EER."
-    },
-    {
-      "id": "ac_2ton_inverter",
-      "label": "Air conditioner, 2 ton inverter",
-      "labelUr": "انورٹر اے سی ۲ ٹن",
-      "watts": 1292,
-      "typicalHoursPerDay": 6,
-      "season": "summer",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. (2 * 12000) / 13.0 EER, times 0.7 modulation factor."
-    },
-    {
-      "id": "ac_1ton_heat",
-      "label": "Air conditioner heating, 1 ton",
-      "labelUr": "اے سی ۱ ٹن (ہیٹنگ)",
-      "watts": 1263,
-      "typicalHoursPerDay": 4,
-      "season": "winter",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
-    },
-    {
-      "id": "ac_1ton_inverter_heat",
-      "label": "Air conditioner heating, 1 ton inverter",
-      "labelUr": "انورٹر اے سی ۱ ٹن (ہیٹنگ)",
-      "watts": 646,
-      "typicalHoursPerDay": 4,
-      "season": "winter",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
-    },
-    {
-      "id": "ac_1_5ton_heat",
-      "label": "Air conditioner heating, 1.5 ton",
-      "labelUr": "اے سی ۱.۵ ٹن (ہیٹنگ)",
-      "watts": 1895,
-      "typicalHoursPerDay": 4,
-      "season": "winter",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
-    },
-    {
-      "id": "ac_1_5ton_inverter_heat",
-      "label": "Air conditioner heating, 1.5 ton inverter",
-      "labelUr": "انورٹر اے سی ۱.۵ ٹن (ہیٹنگ)",
-      "watts": 969,
-      "typicalHoursPerDay": 4,
-      "season": "winter",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
-    },
-    {
-      "id": "ac_2ton_heat",
-      "label": "Air conditioner heating, 2 ton",
-      "labelUr": "اے سی ۲ ٹن (ہیٹنگ)",
-      "watts": 2526,
-      "typicalHoursPerDay": 4,
-      "season": "winter",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
-    },
-    {
-      "id": "ac_2ton_inverter_heat",
-      "label": "Air conditioner heating, 2 ton inverter",
-      "labelUr": "انورٹر اے سی ۲ ٹن (ہیٹنگ)",
-      "watts": 1292,
-      "typicalHoursPerDay": 4,
-      "season": "winter",
-      "usageModel": "simultaneous",
-      "_source": "DERIVED. Same rated input as the cooling figure for this unit; see _heatingDerivation."
     },
     {
       "id": "cooler_air",
@@ -334,6 +454,17 @@
       "season": "all",
       "usageModel": "count",
       "_source": "PLACEHOLDER"
+    },
+    {
+      "id": "room_heater",
+      "label": "Room heater",
+      "labelUr": "روم ہیٹر",
+      "watts": 1500,
+      "typicalHoursPerDay": 4,
+      "season": "winter",
+      "usageModel": "simultaneous",
+      "_source": "PLACEHOLDER",
+      "_note": "A 1.5 kW element is the common bar or fan heater. Blowers and oil-filled radiators sit either side of it."
     }
   ],
   "_upgrades": [
@@ -440,6 +571,66 @@
       "label": "Replace a non-inverter AC with an inverter model",
       "_note": "The same swap, priced against the winter heating hours. Without this row a household whose air conditioner is their heater got the inverter recommendation on a July bill and nothing at all on a January one, for the same unit and the same saving. The cost is the same because it is the same purchase - the upgrade is counted once per bill, and a December bill zeroes the cooling row the way a June bill zeroes this one.",
       "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
+    },
+    {
+      "from": "ac_2_5ton",
+      "to": "ac_2_5ton_inverter",
+      "costPkr": [
+        150000,
+        260000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
+    },
+    {
+      "from": "ac_2_5ton_heat",
+      "to": "ac_2_5ton_inverter_heat",
+      "costPkr": [
+        150000,
+        260000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
+    },
+    {
+      "from": "ac_3ton",
+      "to": "ac_3ton_inverter",
+      "costPkr": [
+        150000,
+        260000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
+    },
+    {
+      "from": "ac_3ton_heat",
+      "to": "ac_3ton_inverter_heat",
+      "costPkr": [
+        150000,
+        260000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
+    },
+    {
+      "from": "ac_4ton",
+      "to": "ac_4ton_inverter",
+      "costPkr": [
+        200000,
+        340000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
+    },
+    {
+      "from": "ac_4ton_heat",
+      "to": "ac_4ton_inverter_heat",
+      "costPkr": [
+        200000,
+        340000
+      ],
+      "label": "Replace a non-inverter AC with an inverter model",
+      "labelUr": "نان انورٹر AC بدل کر انورٹر AC لگائیں"
     }
   ],
   "_heatingDerivation": {
@@ -468,15 +659,22 @@
           "options": [
             "1 ton",
             "1.5 ton",
-            "2 ton"
+            "2 ton",
+            "2.5 ton",
+            "3 ton",
+            "4 ton"
           ],
           "default": "1.5 ton",
           "labelUr": "سائز",
           "optionsUr": [
             "1 ٹن",
             "1.5 ٹن",
-            "2 ٹن"
-          ]
+            "2 ٹن",
+            "2.5 ٹن",
+            "3 ٹن",
+            "4 ٹن"
+          ],
+          "showFirst": 3
         },
         {
           "key": "kind",
@@ -486,13 +684,13 @@
             "Inverter"
           ],
           "default": "Regular",
-          "help": "An inverter unit says so on the box and on the indoor unit. If you are not sure, it is probably regular.",
+          "help": "Inverter ACs say so on the box. If unsure, pick regular.",
           "labelUr": "قسم",
           "optionsUr": [
             "عام",
             "انورٹر"
           ],
-          "helpUr": "انورٹر یونٹ پر ڈبے اور اندرونی یونٹ دونوں پر لکھا ہوتا ہے۔ یقین نہ ہو تو غالباً عام ہے۔"
+          "helpUr": "انورٹر AC پر ڈبے پر لکھا ہوتا ہے۔ یقین نہ ہو تو عام چنیں۔"
         }
       ],
       "variants": [
@@ -525,6 +723,36 @@
           "id": "ac_2ton_inverter",
           "size": "2 ton",
           "kind": "Inverter"
+        },
+        {
+          "id": "ac_2_5ton",
+          "size": "2.5 ton",
+          "kind": "Regular"
+        },
+        {
+          "id": "ac_2_5ton_inverter",
+          "size": "2.5 ton",
+          "kind": "Inverter"
+        },
+        {
+          "id": "ac_3ton",
+          "size": "3 ton",
+          "kind": "Regular"
+        },
+        {
+          "id": "ac_3ton_inverter",
+          "size": "3 ton",
+          "kind": "Inverter"
+        },
+        {
+          "id": "ac_4ton",
+          "size": "4 ton",
+          "kind": "Regular"
+        },
+        {
+          "id": "ac_4ton_inverter",
+          "size": "4 ton",
+          "kind": "Inverter"
         }
       ],
       "hoursEditable": true,
@@ -543,7 +771,13 @@
       "blurbUr": "گرمیوں کے بل میں عموماً سب سے بڑی چیز۔",
       "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
       "countHintUr": "یہ نہیں کہ کتنے ہیں۔ تین یونٹ ہوں اور ایک وقت میں دو چلتے ہوں تو 2 لکھیں۔",
-      "hoursLabelUr": "گرمیوں میں روزانہ کتنے گھنٹے"
+      "hoursLabelUr": "گرمیوں میں روزانہ کتنے گھنٹے",
+      "tonFormula": {
+        "eerRegular": 9.5,
+        "eerInverter": 13,
+        "inverterDutyFactor": 0.7,
+        "_note": "inputWatts = tons * 12000 / EER, times the duty factor for an inverter. Identical to _acDerivation; carried on the family so the form can price a size the catalogue does not list."
+      }
     },
     {
       "id": "fan",
@@ -564,14 +798,14 @@
             "DC or inverter"
           ],
           "default": "Older type",
-          "help": "Choose older type unless you bought it in the last two years. The efficiency standard applies to fans sold, not fans already hanging, so most fans in Pakistani homes are the older kind and they draw more than twice what a DC fan does.",
+          "help": "Not sure? Pick older type. DC fans are usually newer and use about half the power.",
           "labelUr": "کون سا؟",
           "optionsUr": [
             "پرانا",
             "اسٹار ریٹڈ",
             "ڈی سی یا انورٹر"
           ],
-          "helpUr": "پچھلے دو سال میں خریدا نہ ہو تو \"پرانا\" چنیں۔ کارکردگی کا معیار بکنے والے پنکھوں پر لاگو ہوتا ہے، پہلے سے لگے ہوئوں پر نہیں، اس لیے پاکستانی گھروں کے زیادہ تر پنکھے پرانی قسم کے ہیں اور ڈی سی پنکھے سے دگنی سے زیادہ بجلی لیتے ہیں۔"
+          "helpUr": "یقین نہ ہو تو پرانی قسم چنیں۔ DC پنکھے عموماً نئے ہوتے ہیں اور تقریباً آدھی بجلی لیتے ہیں۔"
         }
       ],
       "variants": [
@@ -601,7 +835,7 @@
       "label": "Electric geyser",
       "labelUr": "الیکٹرک گیزر",
       "group": "heat",
-      "blurb": "Winter only, and heavy while it runs.",
+      "blurb": "Heavy while it runs. Counted in any month you add it.",
       "usageModel": "simultaneous",
       "countLabel": "How many run at the same time?",
       "axes": [],
@@ -613,7 +847,7 @@
       "hoursEditable": true,
       "hoursLabel": "Hours a day",
       "hoursMax": 24,
-      "blurbUr": "صرف سردیوں میں، اور جب تک چلے بھاری رہتا ہے۔",
+      "blurbUr": "جب تک چلے بھاری رہتا ہے۔ جس مہینے بھی شامل کریں، شمار ہوتا ہے۔",
       "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
       "hoursLabelUr": "روزانہ کتنے گھنٹے"
     },
@@ -750,14 +984,14 @@
             "Filament bulb"
           ],
           "default": "LED",
-          "help": "If they are the long white tubes in old fittings, or the round yellow bulbs that get hot, they are not LED. Add a second row if you have a mix.",
+          "help": "Long white tubes or yellow bulbs aren't LED.",
           "labelUr": "کون سی؟",
           "optionsUr": [
             "ایل ای ڈی",
             "پرانی ٹیوب لائٹ",
             "فلامنٹ بلب"
           ],
-          "helpUr": "اگر پرانے فٹنگ میں لمبی سفید ٹیوبیں ہیں، یا گول پیلے بلب جو گرم ہو جاتے ہیں، تو وہ ایل ای ڈی نہیں۔ ملی جلی ہوں تو دوسری قطار شامل کر لیں۔"
+          "helpUr": "لمبی سفید ٹیوبیں یا پیلے بلب LED نہیں ہوتے۔"
         }
       ],
       "variants": [
@@ -873,6 +1107,27 @@
       ],
       "hoursEditable": false,
       "countLabelUr": "آپ کے پاس کتنے ہیں؟"
+    },
+    {
+      "id": "room_heater",
+      "label": "Room heater",
+      "labelUr": "روم ہیٹر",
+      "group": "heat",
+      "blurb": "Heavy while it runs. Counted in any month you add it.",
+      "blurbUr": "جب تک چلے بھاری رہتا ہے۔ جس مہینے بھی شامل کریں، شمار ہوتا ہے۔",
+      "usageModel": "simultaneous",
+      "countLabel": "How many run at the same time?",
+      "countLabelUr": "ایک وقت میں کتنے چلتے ہیں؟",
+      "axes": [],
+      "variants": [
+        {
+          "id": "room_heater"
+        }
+      ],
+      "hoursEditable": true,
+      "hoursLabel": "Hours a day",
+      "hoursLabelUr": "روزانہ کتنے گھنٹے",
+      "hoursMax": 24
     }
   ]
 }

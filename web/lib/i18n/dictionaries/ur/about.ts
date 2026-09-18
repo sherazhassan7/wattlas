@@ -43,7 +43,7 @@ export const about: About = {
       // "Honest about uncertainty" has no crisp Urdu noun phrase; said
       // plainly, it becomes "what is not certain, we say so".
       title: 'جو یقینی نہیں، ہم وہ بتا دیتے ہیں',
-      body: 'ہم گرڈ کا ڈیٹا خود سے نہیں گھڑتے۔ کوئی عدد ماپا گیا ہو، اخذ کردہ ہو یا پیش گوئی — اس پر لیبل لگا ہوتا ہے تاکہ آپ فرق کر سکیں۔',
+      body: 'ہم گرڈ کا ڈیٹا خود سے نہیں گھڑتے۔ کوئی عدد ماپا گیا ہو، اخذ کردہ ہو یا پیش گوئی, اس پر لیبل لگا ہوتا ہے تاکہ آپ فرق کر سکیں۔',
     },
     methods: {
       title: 'پہلے پاور سسٹم کے طریقے، پھر سافٹ ویئر',

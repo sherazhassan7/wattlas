@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Check, Minus, Plus, X } from 'lucide-react';
 
 import appliancesJson from '@/data/appliance-wattages.json';
@@ -11,6 +11,8 @@ import { trueConsumptionFromMeter } from '@/lib/solar/existingOffset';
 import { toCityResource, toLoadShapes } from '@/lib/solar/loadSolarData';
 import type { DaytimeOccupancy } from '@/lib/solar/types';
 import { useLocale } from '@/lib/i18n/locale-context';
+import { POWER_PRESETS, sanitiseCustom } from '@/lib/bill/customAppliances';
+import type { CustomAppliance } from '@/lib/bill/customAppliances';
 import type { Bill } from '@/lib/i18n/dictionaries/en/bill';
 
 /**
@@ -64,9 +66,41 @@ type Axis = {
   readonly default: string;
   readonly help?: string;
   readonly helpUr?: string;
+  /**
+   * How many options to show before folding the rest behind one more chip.
+   *
+   * Absent means show them all, which is right for a two-option axis. Air
+   * conditioners have six sizes and every one is a thing somebody owns, but six
+   * chips plus the type chips wraps to three lines on a phone. See `AxisChips`.
+   */
+  readonly showFirst?: number;
 };
 
 type Variant = { readonly id: string } & Record<string, string>;
+
+type TonFormula = {
+  readonly eerRegular: number;
+  readonly eerInverter: number;
+  readonly inverterDutyFactor: number;
+};
+
+/**
+ * An air conditioner in a size the catalogue does not carry.
+ *
+ * The catalogue has six sizes and somebody always has a 5 ton, or a 0.75. The
+ * wattage is not a lookup, it is arithmetic: one ton of cooling is 12,000 BTU
+ * per hour by definition, so input power falls straight out of the tonnage and
+ * an assumed efficiency. That is the same formula the six listed sizes were
+ * generated with, carried on the family so this cannot drift from them.
+ *
+ * It becomes a custom appliance rather than a seventh variant, because a
+ * variant needs an id that the upgrade table and the breakdown both know, and
+ * a size nobody anticipated has neither.
+ */
+export function wattsForTons(tons: number, inverter: boolean, f: TonFormula): number {
+  const w = (tons * 12000) / (inverter ? f.eerInverter : f.eerRegular);
+  return Math.round(inverter ? w * f.inverterDutyFactor : w);
+}
 
 type Heating = {
   readonly label: string;
@@ -98,6 +132,8 @@ type Family = {
   readonly hoursMax?: number;
   readonly heating?: Heating;
   readonly nameplate?: boolean;
+  /** Present on the air conditioner family. See `wattsForTons`. */
+  readonly tonFormula?: TonFormula;
 };
 
 type Spec = {
@@ -212,6 +248,33 @@ export default function ApplianceStep({
   const lang = useLocale();
   const ur = lang === 'ur';
   const [state, setState] = useState<Record<string, FamilyState>>({});
+  /* Appliances the catalogue does not have. Held here beside the families
+     rather than inside `state`, because they have no family, no variants and
+     no axes; the only thing they share is that they end up in the same
+     inventory. See lib/bill/customAppliances.ts. */
+  const [customs, setCustoms] = useState<CustomAppliance[]>([]);
+
+  /* A size the catalogue does not list becomes one of the household's own
+     appliances rather than a seventh variant. A variant needs an id the
+     upgrade table and the breakdown both recognise, and a tonnage nobody
+     anticipated has neither; the wattage, on the other hand, is just
+     arithmetic. See `wattsForTons`. */
+  const addOtherSize = useCallback(
+    (tons: number, inverter: boolean, f: TonFormula) => {
+      const rounded = Math.round(tons * 10) / 10;
+      setCustoms((prev) => [
+        ...prev,
+        {
+          name: `Air conditioner, ${rounded} ton${inverter ? ' inverter' : ''}`,
+          watts: wattsForTons(rounded, inverter, f),
+          count: 1,
+          hoursPerDay: 6,
+          when: 'evening',
+        },
+      ]);
+    },
+    [],
+  );
 
   const nameOf = (f: Family) => (ur ? f.labelUr : f.label);
 
@@ -241,7 +304,21 @@ export default function ApplianceStep({
     return rows;
   }, [state, billMonth]);
 
-  const totalKwh = priced.reduce((sum, r) => sum + r.kwh, 0);
+  /* The household's own appliances count toward the coverage meter too.
+     Leaving them out would show the list as reading low and tell the reader
+     their answers do not add up, which is the exact complaint that adding them
+     was meant to fix. Same arithmetic as the engine: watts x hours x count x
+     30, and no season factor, because we have no season for a thing we have
+     never heard of. */
+  const customKwh = useMemo(
+    () =>
+      sanitiseCustom(customs).reduce(
+        (sum, c) => sum + (c.watts * c.hoursPerDay * c.count * 30) / 1000,
+        0,
+      ),
+    [customs],
+  );
+  const totalKwh = priced.reduce((sum, r) => sum + r.kwh, 0) + customKwh;
   const kwhOf = (famId: string) =>
     priced.filter((r) => r.famId === famId).reduce((sum, r) => sum + r.kwh, 0);
 
@@ -385,6 +462,7 @@ export default function ApplianceStep({
                     onRemove={() => remove(family)}
                     onSplit={(v) => setSplit(family, v)}
                     onEntry={(i, change) => patchEntry(family.id, i, change)}
+                    onOther={addOtherSize}
                   />
                 );
               })}
@@ -392,6 +470,9 @@ export default function ApplianceStep({
           </section>
         );
       })}
+
+      {/* --- the household's own appliances ------------------------------ */}
+      <CustomAppliances items={customs} ur={ur} t={t} onChange={setCustoms} />
 
       {/* What gets submitted. Indexed by row rather than named after the
           appliance: two entries can legitimately resolve to the same engine id,
@@ -417,6 +498,160 @@ export default function ApplianceStep({
         })}
       </div>
     </div>
+  );
+}
+
+/**
+ * Appliances the catalogue does not have.
+ *
+ * The fifteen families cover most of a Pakistani house and miss plenty: a
+ * sewing machine, a shop freezer, a welding set, an aquarium pump. Those are
+ * often the thing the household most wants counted, and with nowhere to put
+ * them the coverage meter simply read low and the reader was told their own
+ * answers did not add up.
+ *
+ * Four questions, because a fifth would stop people finishing. Power is the
+ * only one anybody hesitates over, so it takes either a number off the sticker
+ * or one of three sizes, and the sizes are deliberately coarse: the difference
+ * between 100 W and 500 W changes the answer, the difference between 100 W and
+ * 120 W does not.
+ */
+function CustomAppliances({
+  items,
+  ur,
+  t,
+  onChange,
+}: {
+  items: readonly CustomAppliance[];
+  ur: boolean;
+  t: Bill['appliances'];
+  onChange: (next: CustomAppliance[]) => void;
+}) {
+  const patch = (i: number, change: Partial<CustomAppliance>) =>
+    onChange(items.map((c, n) => (n === i ? { ...c, ...change } : c)));
+
+  const WHEN: { key: CustomAppliance['when']; label: string }[] = [
+    { key: 'day', label: t.customDay },
+    { key: 'evening', label: t.customEvening },
+    { key: 'night', label: t.customNight },
+  ];
+
+  return (
+    <section className="wb-app3__group wb-custom">
+      <h3 className="wb-app3__grouphead">{t.customHead}</h3>
+      <p className="wb-app3__grouplede">{t.customLede}</p>
+
+      {items.map((c, i) => (
+        <div className="wb-custom__row" key={i}>
+          <label className="wb-custom__field wb-custom__field--name">
+            <span className="wb-app3__axislabel">{t.customName}</span>
+            <input
+              className="wb-input"
+              value={c.name}
+              maxLength={40}
+              placeholder={t.customNamePlaceholder}
+              onChange={(e) => patch(i, { name: e.target.value })}
+            />
+          </label>
+
+          <div className="wb-custom__field">
+            <span className="wb-app3__axislabel">{t.customPower}</span>
+            <span className="wb-app3__opts">
+              {POWER_PRESETS.map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  className={c.watts === preset.watts ? 'wb-app3__opt is-on' : 'wb-app3__opt'}
+                  onClick={() => patch(i, { watts: preset.watts })}
+                >
+                  {preset.key === 'small' ? t.customSmall : preset.key === 'medium' ? t.customMedium : t.customLarge}
+                </button>
+              ))}
+            </span>
+            <input
+              className="wb-input wb-custom__watts"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={15000}
+              value={c.watts || ''}
+              placeholder={t.customWattsPlaceholder}
+              aria-label={t.customWatts}
+              onChange={(e) => patch(i, { watts: Number(e.target.value) || 0 })}
+            />
+          </div>
+
+          <label className="wb-custom__field wb-custom__field--n">
+            <span className="wb-app3__axislabel">{t.customCount}</span>
+            <input
+              className="wb-input" type="number" inputMode="numeric" min={1} max={50}
+              value={c.count}
+              onChange={(e) => patch(i, { count: Math.max(1, Number(e.target.value) || 1) })}
+            />
+          </label>
+
+          <label className="wb-custom__field wb-custom__field--n">
+            <span className="wb-app3__axislabel">{t.customHours}</span>
+            <input
+              className="wb-input" type="number" inputMode="decimal" min={0} max={24} step="0.5"
+              value={c.hoursPerDay}
+              onChange={(e) => patch(i, { hoursPerDay: Number(e.target.value) || 0 })}
+            />
+          </label>
+
+          <div className="wb-custom__field">
+            <span className="wb-app3__axislabel">{t.customWhen}</span>
+            <span className="wb-app3__opts">
+              {WHEN.map((w) => (
+                <button
+                  key={w.key}
+                  type="button"
+                  className={c.when === w.key ? 'wb-app3__opt is-on' : 'wb-app3__opt'}
+                  onClick={() => patch(i, { when: w.key })}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="wb-custom__remove"
+            onClick={() => onChange(items.filter((_, n) => n !== i))}
+          >
+            <Minus size={14} strokeWidth={2.6} aria-hidden="true" />
+            {t.customRemove}
+          </button>
+
+          {/* Submitted the same way the catalogue rows are: indexed, because
+              FormData returns one value per name. */}
+          <div hidden>
+            <input type="hidden" name={`custom_${i}_name`} value={c.name} />
+            <input type="hidden" name={`custom_${i}_watts`} value={c.watts} />
+            <input type="hidden" name={`custom_${i}_count`} value={c.count} />
+            <input type="hidden" name={`custom_${i}_hours`} value={c.hoursPerDay} />
+            <input type="hidden" name={`custom_${i}_when`} value={c.when} />
+          </div>
+        </div>
+      ))}
+
+      {items.length < 12 && (
+        <button
+          type="button"
+          className="wb-custom__add"
+          onClick={() =>
+            onChange([
+              ...items,
+              { name: '', watts: POWER_PRESETS[1]!.watts, count: 1, hoursPerDay: 2, when: 'evening' },
+            ])
+          }
+        >
+          <Plus size={15} strokeWidth={2.6} aria-hidden="true" />
+          {t.customAdd}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -460,6 +695,7 @@ function ApplianceRow({
   onRemove,
   onSplit,
   onEntry,
+  onOther,
 }: {
   family: Family;
   name: string;
@@ -473,6 +709,8 @@ function ApplianceRow({
   onRemove: () => void;
   onSplit: (v: boolean) => void;
   onEntry: (index: number, change: Partial<Entry>) => void;
+  /** Passed through to the size axis. See `wattsForTons`. */
+  onOther?: (tons: number, inverter: boolean, f: TonFormula) => void;
 }) {
   const on = count > 0 && state !== null;
   const hoursMax = family.hoursMax ?? 24;
@@ -510,6 +748,7 @@ function ApplianceRow({
               billMonth={billMonth}
               ur={ur}
               t={t}
+              onOther={onOther}
               onChange={(change) => onEntry(i, change)}
             />
           ))}
@@ -533,11 +772,120 @@ function ApplianceRow({
 }
 
 /** The settings for one configuration: which kind, how long, and the extras. */
+/**
+ * One axis as a row of chips, with the long tail folded away.
+ *
+ * Air conditioners now come in six sizes and every one of them is a real thing
+ * somebody owns, but six chips plus the type chips wraps to three lines on a
+ * phone and buries the row that matters. So an axis may declare `showFirst`,
+ * and everything past it sits behind one more chip until asked for.
+ *
+ * The fold opens by itself when the current value is inside it, which is what
+ * makes it safe on a revisit: somebody who picked 4 ton last time sees 4 ton
+ * selected, not a collapsed row that looks like it forgot.
+ */
+function AxisChips({
+  axis,
+  value,
+  ur,
+  t,
+  onPick,
+  onOther,
+}: {
+  axis: Axis;
+  value: string;
+  ur: boolean;
+  t: Bill['appliances'];
+  onPick: (value: string) => void;
+  /** Present on the size axis only: a tonnage the catalogue does not list. */
+  onOther?: (tons: number) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const fold = axis.showFirst ?? 0;
+  const hidden = fold > 0 ? axis.options.slice(fold) : [];
+  const [open, setOpen] = useState(false);
+  const showAll = open || hidden.length === 0 || hidden.includes(value);
+  const shown = showAll ? axis.options : axis.options.slice(0, fold);
+
+  return (
+    <span className="wb-app3__axis">
+      <span className="wb-app3__axislabel">{ur ? axis.labelUr : axis.label}</span>
+      <span className="wb-app3__opts">
+        {shown.map((opt) => {
+          const i = axis.options.indexOf(opt);
+          return (
+            <button
+              key={opt}
+              type="button"
+              className={value === opt ? 'wb-app3__opt is-on' : 'wb-app3__opt'}
+              onClick={() => onPick(opt)}
+            >
+              {/* The VALUE stays the English option: that is what resolves
+                  to a variant id. Only the label is translated. */}
+              {ur ? (axis.optionsUr[i] ?? opt) : opt}
+            </button>
+          );
+        })}
+        {!showAll && (
+          <button
+            type="button"
+            className="wb-app3__opt wb-app3__opt--more"
+            onClick={() => setOpen(true)}
+          >
+            {t.moreSizes}
+          </button>
+        )}
+        {showAll && onOther && (
+          <button
+            type="button"
+            className={asking ? 'wb-app3__opt is-on' : 'wb-app3__opt wb-app3__opt--more'}
+            onClick={() => setAsking((v) => !v)}
+          >
+            {t.otherSize}
+          </button>
+        )}
+      </span>
+      {asking && onOther && (
+        <span className="wb-app3__other">
+          <input
+            className="wb-input wb-app3__tons"
+            type="number"
+            inputMode="decimal"
+            min={0.5}
+            max={20}
+            step="0.5"
+            placeholder="5"
+            aria-label={t.otherTons}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              const tons = Number((e.target as HTMLInputElement).value);
+              if (tons > 0) {
+                onOther(tons);
+                setAsking(false);
+              }
+            }}
+            onBlur={(e) => {
+              const tons = Number(e.target.value);
+              if (tons > 0) {
+                onOther(tons);
+                setAsking(false);
+              }
+            }}
+          />
+          <span className="wb-hint">{t.otherTonsHint}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function EntryFields({
   family,
   entry,
   index,
   numbered,
+  onOther,
   hoursMax,
   billMonth,
   ur,
@@ -553,6 +901,8 @@ function EntryFields({
   ur: boolean;
   t: Bill['appliances'];
   onChange: (change: Partial<Entry>) => void;
+  /** Size the catalogue does not carry. See `wattsForTons`. */
+  onOther?: (tons: number, inverter: boolean, f: TonFormula) => void;
 }) {
   const variant = resolveVariant(family, entry.axis);
   const spec = variant ? SPEC_BY_ID.get(variant.id) : undefined;
@@ -577,23 +927,20 @@ function EntryFields({
 
       <div className="wb-app3__controls">
         {family.axes.map((axis) => (
-          <span key={axis.key} className="wb-app3__axis">
-            <span className="wb-app3__axislabel">{ur ? axis.labelUr : axis.label}</span>
-            <span className="wb-app3__opts">
-              {axis.options.map((opt, i) => (
-                <button
-                  key={opt}
-                  type="button"
-                  className={entry.axis[axis.key] === opt ? 'wb-app3__opt is-on' : 'wb-app3__opt'}
-                  onClick={() => setAxis(axis.key, opt)}
-                >
-                  {/* The VALUE stays the English option: that is what resolves
-                      to a variant id. Only the label is translated. */}
-                  {ur ? (axis.optionsUr[i] ?? opt) : opt}
-                </button>
-              ))}
-            </span>
-          </span>
+          <AxisChips
+            key={axis.key}
+            axis={axis}
+            value={entry.axis[axis.key] ?? ''}
+            ur={ur}
+            t={t}
+            onPick={(v) => setAxis(axis.key, v)}
+            {...(axis.key === 'size' && family.tonFormula && onOther
+              ? {
+                  onOther: (tons: number) =>
+                    onOther(tons, entry.axis.kind === 'Inverter', family.tonFormula!),
+                }
+              : {})}
+          />
         ))}
 
         {family.hoursEditable && (
@@ -783,6 +1130,15 @@ function CoverageMeter({
     : state === 'high' ? t.meterHigh
     : t.meterGood;
 
+  /* A percentage told the reader to check arithmetic nobody asked them to do,
+     and 106% read as an error rather than as "close enough". */
+  const cover =
+    pct === null ? null
+    : pct > 120 ? t.coverOver
+    : pct >= 90 ? t.coverAll
+    : pct >= 60 ? t.coverMost
+    : t.coverSome;
+
   return (
     <div className={`wb-app3__meter is-${state}`}>
       <p className="wb-app3__meterfig">
@@ -790,12 +1146,14 @@ function CoverageMeter({
           {Math.round(total).toLocaleString('en-PK')}
         </span>
         <span className="wb-app3__meterlabel">
+          {/* The figures are still here, small, for anyone who wants them. What
+              the reader gets told in words is whether the list is done. */}
           {usedUnits
             ? t.meterOf.replace('{units}', Math.round(usedUnits).toLocaleString('en-PK'))
             : t.meterBare}
         </span>
-        {pct !== null && <span className="wb-app3__meterpct">{Math.round(pct)}%</span>}
       </p>
+      {cover && <p className="wb-app3__cover">{cover}</p>}
       {pct !== null && (
         <div className="wb-app3__bar" role="presentation">
           <span className="wb-app3__barfill" style={{ width: `${Math.min(100, pct)}%` }} />

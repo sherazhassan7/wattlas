@@ -51,7 +51,11 @@ describe('a target on the bill is answered, not refused', () => {
     expect(p.steps.map((s) => s.monthlySavingPkr)).toEqual([1100, 900]);
     expect(p.reachable).toBe(false);
     expect(p.shortfallUnits).toBe(105);
-    expect(p.caveats.join(' ')).toMatch(/do not close the whole gap/i);
+    /* The plan used to say so in a caveat paragraph. It says so in the shape
+        of the answer now: `reachesTarget` is what the reply is built from, and
+        a plan that falls short reports how close it gets instead of
+        apologising at length. */
+    expect(p.reachesTarget).toBe(false);
   });
 
   it('stops walking the list once the target is met', () => {
@@ -80,8 +84,206 @@ describe('a target on the bill is answered, not refused', () => {
        stated rather than left for the household to discover. */
     const p = planToTarget({ ...base, actions: [] });
     expect(p.provenance).toBe('estimated');
-    expect(p.caveats.join(' ')).toMatch(/at or below this estimate/i);
-    expect(p.caveats.join(' ')).toMatch(/plan for the units, not a promise/i);
+    /* It no longer SAYS this in every reply. Five identical caveats on every
+       answer taught the reader to skip the end of every answer, which is where
+       the plan's real limits were written. The direction of the error is
+       unchanged and is documented on `allInRatePkrPerUnit`; what changed is
+       that it stopped being boilerplate. */
+    expect(p.caveats).toEqual([]);
+  });
+
+  it('spreads the plan instead of gutting one appliance', () => {
+    /* The reply that caused this: "run the air conditioner 10.7 fewer hours a
+       day, down from 14 to about 3.3". Arithmetically fine, and nobody alive
+       will do it. No lever may now take more than about a third of what an
+       appliance runs, and the plan reaches for other levers instead. */
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 83_000,
+      targetBillPkr: 60_000,
+      currentUnits: 1600,
+      actions: [],
+      planAppliances: [
+        { id: 'ac_1_5ton', label: 'Air conditioner, 1.5 ton', labelUr: 'اے سی', count: 1, monthlyKwh: 600, hoursPerDay: 14 },
+        { id: 'ac_1ton', label: 'Air conditioner, 1 ton', labelUr: 'اے سی', count: 1, monthlyKwh: 380, hoursPerDay: 12 },
+        { id: 'fan_ceiling_old', label: 'Ceiling fan, older type', labelUr: 'پنکھا', count: 4, monthlyKwh: 180, hoursPerDay: 16 },
+        { id: 'light_bulb', label: 'Light bulb', labelUr: 'بلب', count: 8, monthlyKwh: 90, hoursPerDay: 17 },
+        { id: 'geyser_electric', label: 'Geyser', labelUr: 'گیزر', count: 1, monthlyKwh: 120, hoursPerDay: 6 },
+      ],
+    });
+
+    expect(p.levers.length).toBeGreaterThanOrEqual(3);
+    expect(p.levers.length).toBeLessThanOrEqual(5);
+
+    // No hours lever cuts more than a third.
+    for (const lever of p.levers) {
+      if (lever.kind !== 'hours') continue;
+      const m = /for ([\d.]+) hours a day instead of ([\d.]+)/.exec(lever.label);
+      expect(m, `unparsable hours label: ${lever.label}`).not.toBeNull();
+      const after = Number(m![1]);
+      const before = Number(m![2]);
+      expect(after / before, lever.label).toBeGreaterThanOrEqual(0.66);
+    }
+
+    // And it is not four variations on one idea.
+    expect(new Set(p.levers.map((l) => l.kind)).size).toBeGreaterThan(1);
+  });
+
+  it('reaches for the free levers a house with air conditioning has', () => {
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 83_000,
+      targetBillPkr: 60_000,
+      currentUnits: 1600,
+      actions: [],
+      planAppliances: [
+        { id: 'ac_1_5ton', label: 'Air conditioner, 1.5 ton', labelUr: 'اے سی', count: 3, monthlyKwh: 900, hoursPerDay: 12 },
+        { id: 'geyser_electric', label: 'Geyser', labelUr: 'گیزر', count: 1, monthlyKwh: 120, hoursPerDay: 6 },
+      ],
+    });
+    const kinds = p.levers.map((l) => l.kind);
+    expect(kinds).toContain('thermostat');
+    // More than one idea, not four variations on cutting hours.
+    expect(new Set(kinds).size).toBeGreaterThan(1);
+  });
+
+  it('will not replace an appliance and cut its hours in the same plan', () => {
+    /* Seen live: "replace the 1.5 ton air conditioner" as step one and "run the
+       1.5 ton air conditioner 9.3 hours instead of 14" as step four, in one
+       plan, with both savings added into the total. The claim was being made
+       against the ACTION's id rather than the appliance's, so it matched
+       nothing and blocked nothing. */
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 83_000,
+      targetBillPkr: 20_000,
+      currentUnits: 1600,
+      actions: [
+        {
+          id: 'upgrade_ac_1_5ton_ac_1_5ton_inverter',
+          applianceId: 'ac_1_5ton',
+          kind: 'investment',
+          label: 'Replace a non-inverter AC with an inverter model',
+          labelUr: 'انورٹر AC',
+          unitsSavedPerMonth: 200,
+          monthlySavingPkr: 18_000,
+          costPkr: [120_000, 220_000],
+          paybackMonths: [7, 13],
+          crossesBoundaryDownward: false,
+          provenance: 'estimated',
+        },
+      ],
+      planAppliances: [
+        { id: 'ac_1_5ton', label: 'Air conditioner, 1.5 ton', labelUr: 'اے سی', count: 1, monthlyKwh: 600, hoursPerDay: 14 },
+      ],
+    });
+    const acLevers = p.levers.filter((l) => l.claims.includes('ac_1_5ton'));
+    expect(acLevers.length, acLevers.map((l) => l.kind).join(',')).toBeLessThanOrEqual(1);
+  });
+
+  it('puts the free changes before the ones that cost six figures', () => {
+    // "Replace both air conditioners, about Rs 340,000" is not step one of a
+    // plan to find Rs 23,000 a month.
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 83_000,
+      targetBillPkr: 60_000,
+      currentUnits: 1600,
+      actions: [
+        {
+          id: 'upgrade_ac_1ton_ac_1ton_inverter',
+          applianceId: 'ac_1ton',
+          kind: 'investment',
+          label: 'Replace a non-inverter AC with an inverter model',
+          labelUr: 'انورٹر AC',
+          unitsSavedPerMonth: 300,
+          monthlySavingPkr: 30_000,
+          costPkr: [100_000, 180_000],
+          paybackMonths: [4, 6],
+          crossesBoundaryDownward: false,
+          provenance: 'estimated',
+        },
+      ],
+      planAppliances: [
+        { id: 'ac_1_5ton', label: 'Air conditioner, 1.5 ton', labelUr: 'اے سی', count: 1, monthlyKwh: 600, hoursPerDay: 14 },
+        { id: 'ac_1ton', label: 'Air conditioner, 1 ton', labelUr: 'اے سی', count: 1, monthlyKwh: 380, hoursPerDay: 12 },
+      ],
+    });
+    // Even though the swap saves the most, something free leads.
+    expect(p.levers[0]!.kind).not.toBe('swap');
+  });
+
+  it('never spends the same appliance twice', () => {
+    /* "Run the geyser four hours instead of six" and "put the geyser on a
+       timer" are the same units counted twice, and a plan claiming both has
+       inflated its own total. */
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 83_000,
+      targetBillPkr: 20_000,
+      currentUnits: 1600,
+      actions: [],
+      planAppliances: [
+        { id: 'geyser_electric', label: 'Geyser', labelUr: 'گیزر', count: 1, monthlyKwh: 300, hoursPerDay: 8 },
+        { id: 'water_motor', label: 'Water motor', labelUr: 'موٹر', count: 1, monthlyKwh: 60, hoursPerDay: 2 },
+      ],
+    });
+    const claimed = p.levers.flatMap((l) => l.claims);
+    expect(claimed.length, claimed.join(',')).toBe(new Set(claimed).size);
+  });
+
+  it('offers moving the hour, not only cutting it, on a time-of-use meter', () => {
+    /* The lever that saves money without saving a single unit. A plan
+       denominated in units cannot see it, which is why the plan is built in
+       rupees now. */
+    const appliances = [
+      { id: 'iron', label: 'Iron', labelUr: 'استری', count: 1, monthlyKwh: 60, hoursPerDay: 1 },
+      { id: 'washing_machine', label: 'Washing machine', labelUr: 'واشنگ مشین', count: 1, monthlyKwh: 40, hoursPerDay: 1 },
+    ];
+    const flat = planToTarget({ ...base, actions: [], planAppliances: appliances });
+    const tou = planToTarget({
+      ...base,
+      actions: [],
+      planAppliances: appliances,
+      context: { touShiftValuePkrPerUnit: 12.32 },
+    });
+    expect(flat.levers.map((l) => l.kind)).not.toContain('shift_peak');
+    expect(tou.levers.map((l) => l.kind)).toContain('shift_peak');
+    // It moves units rather than removing them, so it saves none.
+    expect(tou.levers.find((l) => l.kind === 'shift_peak')!.unitsSavedPerMonth).toBe(0);
+  });
+
+  it('offers midday running only to a house with panels', () => {
+    const appliances = [
+      { id: 'washing_machine', label: 'Washing machine', labelUr: 'واشنگ مشین', count: 1, monthlyKwh: 60, hoursPerDay: 1 },
+    ];
+    const none = planToTarget({ ...base, actions: [], planAppliances: appliances });
+    const solar = planToTarget({
+      ...base,
+      actions: [],
+      planAppliances: appliances,
+      context: { solarKwp: 5, exportCreditPkrPerUnit: 11 },
+    });
+    expect(none.levers.map((l) => l.kind)).not.toContain('shift_solar');
+    expect(solar.levers.map((l) => l.kind)).toContain('shift_solar');
+  });
+
+  it('says how close it gets when the target is out of reach', () => {
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 83_000,
+      targetBillPkr: 20_000,
+      currentUnits: 1600,
+      actions: [],
+      planAppliances: [
+        { id: 'fan_ceiling_old', label: 'Ceiling fan, older type', labelUr: 'پنکھا', count: 2, monthlyKwh: 90, hoursPerDay: 14 },
+      ],
+    });
+    expect(p.reachesTarget).toBe(false);
+    // The useful half: not "cannot", but "here is where you land".
+    expect(p.reachedBillPkr).toBeLessThan(83_000);
+    expect(p.reachedBillPkr).toBeGreaterThan(20_000);
+    expect(p.totalMonthlySavingPkr).toBeGreaterThan(0);
   });
 
   it('refuses nonsense rather than returning a nonsense plan', () => {
@@ -158,7 +360,7 @@ describe('the plan closes the gap instead of giving up on it', () => {
     });
     expect(p.reachable).toBe(false);
     expect(p.shortfallUnits).toBeGreaterThan(0);
-    expect(p.caveats.join(' ')).toMatch(/running everything on the list to zero/i);
+    expect(p.reachesTarget).toBe(false);
   });
 
   it('says which basis priced the hour-based steps', () => {
@@ -166,7 +368,6 @@ describe('the plan closes the gap instead of giving up on it', () => {
     // and a reader comparing the two per unit deserves to know why they differ.
     const p = planToTarget(real);
     expect(p.closingSteps.every((c) => c.pricedAt === 'all-in rate')).toBe(true);
-    expect(p.caveats.join(' ')).toMatch(/priced at your own all-in rate/i);
   });
 
   it('leaves a plan the ranked steps already close alone', () => {

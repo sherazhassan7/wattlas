@@ -48,7 +48,7 @@ export const facts: Facts = {
     notQuite: 'تھوڑا سا رہ گیا۔ ',
     avgLine: 'اوسطاً اتنا قریب · {total} میں سے {answered} کا جواب دیا',
     copied: 'کاپی ہو گیا',
-    share: 'میں نے پاکستان کے گرڈ کے اعداد کا اندازہ لگایا اور اوسطاً {avg}% تک درست رہا ({total} میں سے {answered}) — Wattlas پر۔',
+    share: 'میں نے پاکستان کے گرڈ کے اعداد کا اندازہ لگایا اور اوسطاً {avg}% تک درست رہا ({total} میں سے {answered}), Wattlas پر۔',
   },
   lvlSun: {
     title: 'سورج',

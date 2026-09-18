@@ -76,11 +76,13 @@ export default function BabaRail({
           </ol>
         )}
 
-        <ul className="wb-rail__promises">
-          <li>{t.promise1}</li>
-          <li>{t.promise2}</li>
-          <li>{t.promise3}</li>
-        </ul>
+        {/* One line, not three. A stranger meeting this page reads the
+            reassurance before they have been told what the page is for, and
+            three of them in a column is a wall before the door. The rest is a
+            hover away and written out in full further down the page. */}
+        <p className="wb-rail__promise" title={t.promiseMore}>
+          {t.promise}
+        </p>
       </div>
     </aside>
   );

@@ -143,6 +143,16 @@ export type ActionKind = 'free' | 'cheap' | 'investment';
 
 export interface RankedAction {
   readonly id: string;
+  /**
+   * The appliance this action spends, where there is one.
+   *
+   * The action `id` is the ACTION's identity - "upgrade_ac_1_5ton_ac_1_5ton_
+   * inverter" - and anything trying to work out which appliance that touches
+   * has to parse it. The target plan tried, silently failed, and offered to
+   * replace an air conditioner AND cut its hours in the same plan, pricing the
+   * same units twice. So the appliance says who it is.
+   */
+  readonly applianceId?: string;
   readonly kind: ActionKind;
   readonly label: string;
   /**
@@ -172,7 +182,12 @@ export function monthlyKwh(watts: number, hoursPerDay: number, count: number): n
 }
 
 /**
- * How much of an appliance's year lands in the billed month.
+ * How much of an appliance's year typically lands in the billed month.
+ *
+ * NO LONGER SCALES THE BREAKDOWN. `buildBreakdown` counts every appliance the
+ * household listed in full, because listing one and typing its hours is a
+ * deliberate statement that they run it and a national season curve is not
+ * entitled to overrule it. See the note there.
  *
  * Every entry in `appliance-wattages.json` has carried a `season` field from the
  * start and nothing read it, so a 2 kW water geyser was being added to a June
@@ -256,7 +271,25 @@ export function buildBreakdown(
         ? entry.watts
         : null;
     const watts = nameplate ?? spec.watts;
-    const factor = seasonFactor(spec.season, options.billMonth, options.summerWeight);
+    /* THE HOUSEHOLD TOLD US THEY RUN IT, SO WE COUNT IT.
+
+       `season` used to scale this, and at 0 it deleted the appliance from its
+       own bill. That was defensible when the form did not ask for hours and
+       the list was a guess we were sanity-checking. It is not defensible now,
+       because adding an appliance and typing its hours is a deliberate act and
+       the answer to "do you run this" is already on the screen.
+
+       And the weighting was wrong on both ends. Hot water in Gilgit in July is
+       ordinary. So is an air conditioner in Karachi in January. A national
+       summer curve cannot know which house it is looking at, and when it
+       guessed wrong it did not merely understate the appliance, it removed it,
+       and then reported the reader's own list as not adding up.
+
+       `season` survives in the data as what a thing is usually FOR, which is
+       what picks the sensible default hours, and on the air conditioner it is
+       what separates the cooling row from the heating one. It no longer
+       decides whether something exists. */
+    const factor = 1;
     items.push({
       id: spec.id,
       label: spec.label,
@@ -278,9 +311,6 @@ export function buildBreakdown(
   const total = items.reduce((s, i) => s + i.monthlyKwh, 0);
   const withShare = items
     .map((i) => ({ ...i, shareOfEstimate: total > 0 ? i.monthlyKwh / total : 0 }))
-    // Out-of-season appliances sort last but are kept, so the page can show
-    // them greyed out. Dropping them would leave the user wondering whether
-    // their geyser was forgotten or deliberately excluded.
     .sort((a, b) => b.monthlyKwh - a.monthlyKwh);
 
   const caveats = [
@@ -291,17 +321,7 @@ export function buildBreakdown(
     'ہر چیز کا ہندسہ عام پاور ریٹنگ سے لگایا گیا اندازہ ہے، آپ کی اپنی چیزوں کی پیمائش نہیں۔ ایک ہی ' +
       'سائز کے دو پنکھوں میں ایک تہائی تک فرق ہو سکتا ہے۔',
   ];
-  const outOfSeason = withShare.filter((i) => i.seasonFactor === 0);
-  if (outOfSeason.length > 0) {
-    caveats.push(
-      `Counted as zero for this month: ${outOfSeason.map((i) => i.label.toLowerCase()).join(', ')}. ` +
-        'They are listed because you own them, not because they are using anything in this bill.',
-    );
-    caveatsUr.push(
-      `اس مہینے صفر شمار کیے گئے: ${outOfSeason.map((i) => i.labelUr).join('، ')}۔ ` +
-        'یہ اس لیے دکھائے گئے ہیں کہ آپ کے پاس ہیں، اس لیے نہیں کہ اس بل میں کچھ خرچ کر رہے ہیں۔',
-    );
-  }
+
   const coverage = usedUnits !== null ? total / usedUnits : null;
 
   /* Said before the coverage warning, and often instead of it. Without this the
@@ -493,6 +513,7 @@ export function rankedActions(
     const { saving, crosses } = priceAction(ctx, saved);
     actions.push({
       id: `reduce_${biggest.id}`,
+      applianceId: biggest.id,
       kind: 'free',
       // Several labels are now of the form "Ceiling fan, older type", and
       // dropping one into the middle of a sentence leaves it hanging: "run your
@@ -514,8 +535,24 @@ export function rankedActions(
     });
   }
 
+  /* ONE UPGRADE PER PHYSICAL UNIT.
+
+     An air conditioner that also heats appears as two rows, `ac_1_5ton` and
+     `ac_1_5ton_heat`, because the two jobs draw for different hours in
+     different seasons. They are one machine. The season factor used to zero
+     one of them and the question never arose; now that a heating row counts in
+     every month, both rows are live at once and both carry the same upgrade
+     path, so the household was being offered the same air conditioner to
+     replace twice and the savings counted twice with it.
+
+     The suffix is the only thing that distinguishes them, so it is what gets
+     stripped. */
+  const baseUnit = (id: string) => id.replace(/_heat$/, '');
+  const upgraded = new Set<string>();
+
   // Cheap and investment: swap an appliance for a more efficient one.
   for (const up of upgrades) {
+    if (upgraded.has(baseUnit(up.from))) continue;
     const have = owned.get(up.from);
     const to = byId.get(up.to);
     const from = byId.get(up.from);
@@ -531,8 +568,10 @@ export function rankedActions(
     const { saving, crosses } = priceAction(ctx, saved);
     if (saving <= 0) continue;
     const cost: [number, number] = [up.costPkr[0] * have.count, up.costPkr[1] * have.count];
+    upgraded.add(baseUnit(up.from));
     actions.push({
       id: `upgrade_${up.from}_${up.to}`,
+      applianceId: up.from,
       kind: cost[1] <= 15000 ? 'cheap' : 'investment',
       label: `${up.label}${have.count > 1 ? ` (you have ${have.count})` : ''}`,
       labelUr: `${up.labelUr}${have.count > 1 ? ` (آپ کے پاس ${have.count} ہیں)` : ''}`,

@@ -728,20 +728,29 @@ describe('appliances are counted for the month the bill covers', () => {
   const kwhOf = (id: string, count: number, billMonth: number) =>
     buildBreakdown([{ id, count }], specs, null, { billMonth }).items.find((i) => i.id === id)!;
 
-  it('leaves a geyser out of a June bill and counts it in full in January', () => {
-    // The season field has been in the data file from the start and nothing
-    // read it, so a 2 kW geyser was being added to a summer bill.
+  it('counts a geyser in June as well as January', () => {
+    /* This used to assert the opposite, and the opposite was reported as a
+       bug: a household filling in a July bill could add their geyser, watch
+       the form take it, and find it contributing nothing. People run geysers
+       in July. `season` still says what the thing is usually for and still
+       picks the default hours; it no longer decides whether it exists. */
     const june = kwhOf('geyser_electric', 1, 6);
     const january = kwhOf('geyser_electric', 1, 1);
-    expect(june.seasonFactor).toBe(0);
-    expect(june.monthlyKwh).toBe(0);
-    expect(january.seasonFactor).toBe(1);
-    expect(january.monthlyKwh).toBeCloseTo(2000 * 2 * 30 / 1000, 6);
+    expect(june.seasonFactor).toBe(1);
+    expect(june.monthlyKwh).toBeCloseTo(2000 * 2 * 30 / 1000, 6);
+    expect(june.monthlyKwh).toBeCloseTo(january.monthlyKwh, 6);
   });
 
-  it('does the same in reverse for a summer appliance', () => {
-    expect(kwhOf('fan_ceiling_ac', 1, 1).monthlyKwh).toBe(0);
-    expect(kwhOf('fan_ceiling_ac', 1, 6).monthlyKwh).toBeGreaterThan(0);
+  it('counts a summer appliance in winter too', () => {
+    /* The mirror of the geyser case, and reported the same way. A national
+       summer curve cannot tell Karachi in January from Murree in January, and
+       when it guessed wrong it did not understate the air conditioner, it
+       deleted it and then told the reader their own list did not add up. */
+    expect(kwhOf('fan_ceiling_ac', 1, 1).monthlyKwh).toBeGreaterThan(0);
+    expect(kwhOf('fan_ceiling_ac', 1, 1).monthlyKwh).toBeCloseTo(
+      kwhOf('fan_ceiling_ac', 1, 6).monthlyKwh,
+      6,
+    );
   });
 
   it('halves a shoulder month rather than forcing it into one season', () => {
@@ -750,12 +759,13 @@ describe('appliances are counted for the month the bill covers', () => {
     expect(seasonFactor('all', 3)).toBe(1);
   });
 
-  it('keeps out-of-season appliances visible instead of dropping them', () => {
-    // The user must be able to see their geyser was considered and excluded,
-    // not wonder whether the form lost it.
-    const b = buildBreakdown([{ id: 'geyser_electric', count: 1 }], specs, 300, { billMonth: 6 });
-    expect(b.items.map((i) => i.id)).toContain('geyser_electric');
-    expect(b.caveats.join(' ')).toMatch(/Counted as zero for this month/);
+  it('no longer warns that anything was counted as zero', () => {
+    /* There is no such thing any more. Nothing the household lists is zeroed,
+       so the caveat explaining the zeroing has nothing to explain. */
+    const b = buildBreakdown([{ id: 'fan_ceiling_ac', count: 1 }], specs, 300, { billMonth: 1 });
+    expect(b.items.map((i) => i.id)).toContain('fan_ceiling_ac');
+    expect(b.items[0]!.monthlyKwh).toBeGreaterThan(0);
+    expect(b.caveats.join(' ')).not.toMatch(/Counted as zero/i);
   });
 
   it('rejects a bill month outside 1-12', () => {

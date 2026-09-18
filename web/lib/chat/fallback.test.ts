@@ -74,3 +74,36 @@ describe('tidyMarkup keeps only the markup the bubble can draw', () => {
     expect(tidyMarkup('Fan hours down.\nAC at 26.').split('\n')).toHaveLength(2);
   });
 });
+
+describe('tidyMarkup takes out dashes used as punctuation', () => {
+  /* The prompt asks for none. The model complied in four replies out of five,
+     which is exactly the kind of rule that needs a deterministic backstop. */
+
+  it('replaces an em dash with a comma', () => {
+    expect(tidyMarkup('Replace the AC—it pays back in a year.')).toBe(
+      'Replace the AC, it pays back in a year.',
+    );
+  });
+
+  it('replaces a spaced hyphen standing in for one', () => {
+    expect(tidyMarkup('Start with the geyser - one hour less is easy.')).toBe(
+      'Start with the geyser, one hour less is easy.',
+    );
+  });
+
+  it('leaves a hyphenated word alone', () => {
+    expect(tidyMarkup('Your time-of-use meter has two rates.')).toContain('time-of-use');
+  });
+
+  it('leaves a numeric range alone', () => {
+    /* The dash rule must not touch a range. "6 - 12 months" becoming
+       "6, 12 months" changes what the figure says, and these appear in every
+       payback sentence the assistant writes. */
+    expect(tidyMarkup('It pays back in 6 - 12 months.')).toContain('6 - 12 months');
+    expect(tidyMarkup('Rs 120,000 - Rs 220,000 fitted.')).toContain('120,000 - Rs 220,000');
+  });
+
+  it('leaves a minus sign alone', () => {
+    expect(tidyMarkup('The adjustment is -1.99 per unit.')).toContain('-1.99');
+  });
+});

@@ -58,7 +58,16 @@ export function BabaBanner({ t }: { t: Common["banner"] }) {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    if (pathname?.startsWith("/bill")) return;
+    /* HIDE it here, do not merely decline to show it.
+       Returning early only worked on a first load. Arriving from the home page
+       by client-side navigation, `show` was already true from the previous
+       route and nothing took it back down, so the banner announcing the bill
+       assistant sat on top of the bill assistant, in the same corner as Baba's
+       own launcher. */
+    if (pathname?.startsWith("/bill")) {
+      setShow(false);
+      return;
+    }
     let seen = true;
     try {
       seen = window.sessionStorage.getItem(SEEN_KEY) !== null;

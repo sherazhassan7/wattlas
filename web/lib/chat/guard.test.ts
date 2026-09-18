@@ -153,9 +153,15 @@ describe('the numeric guard', () => {
     expect(plain.ok).toBe(true);
     expect(plain.untraced).toHaveLength(0);
 
-    const money = guardReply('The meter rent is Rs 3 a month.', a);
+    /* Rs 7, not Rs 3. The catalogue now carries a 3 ton and a 4 ton air
+       conditioner, and the appliance LABELS are whitelisted so that "your 1.5
+       ton unit" is not treated as an untraced claim. That whitelists the bare
+       values 3 and 4 as a side effect, which is the value-collision limit this
+       guard has always had, documented on `matchesWhitelist`. It costs a chip
+       label, never a rejection. */
+    const money = guardReply('The meter rent is Rs 7 a month.', a);
     expect(money.ok).toBe(true);
-    expect(money.untraced.map((f) => f.value)).toContain(3);
+    expect(money.untraced.map((f) => f.value)).toContain(7);
   });
 
   it('passes numbers the user themselves typed', () => {

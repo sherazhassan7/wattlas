@@ -9,6 +9,8 @@ import appliancesJson from '@/data/appliance-wattages.json';
 import { loadTariff } from '@/lib/bill/loadTariff';
 import { effectiveRate, slabHeadroom, touSplit } from '@/lib/bill/rateEngine';
 import { buildBreakdown, rankedActions } from '@/lib/bill/appliances';
+import { withCustom, sanitiseCustom } from '@/lib/bill/customAppliances';
+import type { CustomAppliance } from '@/lib/bill/customAppliances';
 import type { ApplianceCount, ApplianceSpec, Upgrade } from '@/lib/bill/appliances';
 import type { ConsumerStatus, MeterType } from '@/lib/bill/types';
 import { toCityResource, toLoadShapes, toSolarCosts } from '@/lib/solar/loadSolarData';
@@ -86,6 +88,15 @@ export interface AdviceRequest {
   /** 1-12, printed on the bill as BILL MONTH. Decides which appliances count. */
   billMonth: number;
   inventory: ApplianceCount[];
+  /**
+   * Appliances the household typed in themselves.
+   *
+   * Kept separate from `inventory` only as far as the edge. `withCustom`
+   * folds them into an ordinary inventory and an ordinary spec list before
+   * anything computes with them, so every figure on the results page counts
+   * them without knowing they are different.
+   */
+  customAppliances: CustomAppliance[];
   existingSystem?: {
     kwp: number;
     path: SolarPath;
@@ -280,6 +291,7 @@ function parseRequest(form: FormData): AdviceRequest {
     daysInCycle: num('daysInCycle') ?? 30,
     billMonth,
     inventory,
+    customAppliances: readCustom(form),
     assumed,
     /* `documentUnits` is a hidden field the confirm screen carries: what the
        reader actually read. Comparing rather than trusting a boolean means
@@ -306,9 +318,35 @@ function parseRequest(form: FormData): AdviceRequest {
  *
  * Without solar the second pass is the first pass and the offset is zero.
  */
+/**
+ * The household's own appliances, off the form.
+ *
+ * Indexed field names for the same reason the appliance rows use them: a
+ * FormData returns one value per name, so a repeated field would collapse to
+ * whichever row happened to be last.
+ */
+function readCustom(form: FormData): CustomAppliance[] {
+  const raw: CustomAppliance[] = [];
+  for (let i = 0; i < 12; i++) {
+    const name = form.get(`custom_${i}_name`);
+    if (typeof name !== 'string' || !name.trim()) continue;
+    raw.push({
+      name,
+      watts: Number(form.get(`custom_${i}_watts`)),
+      count: Number(form.get(`custom_${i}_count`)),
+      hoursPerDay: Number(form.get(`custom_${i}_hours`)),
+      when: String(form.get(`custom_${i}_when`) ?? 'evening') as CustomAppliance['when'],
+    });
+  }
+  return sanitiseCustom(raw);
+}
+
 function solarAwareBreakdown(req: AdviceRequest): ReturnType<typeof buildBreakdown> {
   const kwp = req.existingSystem?.kwp ?? 0;
-  if (kwp <= 0) return buildBreakdown(req.inventory, specs, req.monthlyUnits, {
+  /* Folded in HERE, once, rather than at each call below. Everything from this
+     point treats the household's own appliances as catalogue rows. */
+  const all = withCustom(req.inventory, specs, req.customAppliances);
+  if (kwp <= 0) return buildBreakdown(all.inventory, all.specs, req.monthlyUnits, {
     billMonth: req.billMonth,
   });
 
@@ -325,7 +363,7 @@ function solarAwareBreakdown(req: AdviceRequest): ReturnType<typeof buildBreakdo
     shapes,
   });
 
-  return buildBreakdown(req.inventory, specs, req.monthlyUnits, {
+  return buildBreakdown(all.inventory, all.specs, req.monthlyUnits, {
     billMonth: req.billMonth,
     solarSelfConsumedKwh: solved.selfConsumedKwh,
   });
@@ -384,7 +422,18 @@ export async function getAdvice(_prev: unknown, form: FormData): Promise<AdviceR
         ? solarAwareBreakdown(req)
         : null;
 
-    const actions = breakdown ? rankedActions(breakdown, upgrades, specs, ctx).slice(0, 3) : [];
+    /* The household's own appliances reach the suggestions too. They have no
+       upgrade path in the catalogue, so they can never be the thing to swap;
+       they can be the thing to run less, which is the whole point of listing
+       them. */
+    const actions = breakdown
+      ? rankedActions(
+          breakdown,
+          upgrades,
+          withCustom(req.inventory, specs, req.customAppliances).specs,
+          ctx,
+        ).slice(0, 3)
+      : [];
 
     const householdInput = {
       city: req.city,

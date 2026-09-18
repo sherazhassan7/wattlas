@@ -28,7 +28,7 @@ export const bill = {
     retry: 'Try a different file',
     orType: 'or type the figures in instead',
     foundHead: 'Here is what I found',
-    foundSub: 'Check it over — you can change anything that looks wrong.',
+    foundSub: 'Check it over, you can change anything that looks wrong.',
     foundNothing: 'I could not make much out of that. Have a look and fill in what you can.',
     continue: 'Looks right, carry on',
     sent: 'Sent {size}',
@@ -63,9 +63,12 @@ export const bill = {
     confirm: 'Check what I read. Change anything that looks wrong, and leave out anything you would rather not say.',
     form: 'Answer what you know. Everything except the units can be skipped, and I will tell you what I assumed.',
     results: 'Here is where your money went. Ask me anything about it.',
-    promise1: 'Nothing is stored. Your bill is read once and thrown away.',
-    promise2: 'Every figure says where it came from.',
-    promise3: 'I do not check bills, and I will never tell you yours is wrong.',
+    /* Three promises became one line.
+       They were true and they were the first thing a stranger read, three
+       reassurances deep before being told what the page was for. The rest is
+       still on the page, in "Where your answers go", for anyone who wants it. */
+    promise: "Your bill isn't saved.",
+    promiseMore: 'Read once, then thrown away. Nothing here checks your bill or tells you it is wrong.',
   },
 
   need: {
@@ -185,6 +188,22 @@ export const bill = {
    * beside the English at the point they are decided, because they are decided
    * from the figures and a dictionary cannot see the figures.
    */
+  /**
+   * The words this page cannot avoid, in one line each.
+   *
+   * These used to be explained in paragraphs wherever they first appeared, which
+   * meant the reader who already knew what a DISCO was read the paragraph
+   * anyway. A term carries its own meaning on hover now, once, and the prose
+   * stops apologising for itself.
+   */
+  terms: {
+    disco: 'Your electricity company. LESCO, K-Electric and the rest.',
+    tou: 'A meter that charges more in the evening peak than the rest of the day.',
+    sanctionedLoad: 'The maximum power your connection is approved for, in kW. Printed on the bill as SAN LOAD.',
+    netMetering: 'An arrangement where your panels sell power back to the grid.',
+    slab: 'A band of units. Use more and the whole month can move to a dearer rate.',
+  },
+
   results: {
     // Provenance chips, as the tooltip on each one.
     provMeasured: 'Read off your own bill',
@@ -262,8 +281,7 @@ export const bill = {
     peakUr: 'مہنگے اوقات',
     touUnits: '{n} units',
     touLever: 'Every unit you move out of peak saves {amount}.',
-    touBlended:
-      'You are paying about Rs {rate} a unit overall, worked out from your own two meter rows rather than from an average.',
+    touBlended: 'About Rs {rate} a unit overall, from your own two meter rows.',
 
     // Ask-about buttons.
     askAbout: 'Ask about this',
@@ -301,19 +319,22 @@ export const bill = {
     unitsLabel: 'Units on your bill',
     unitsLabelUr: 'یونٹ',
     effectiveRate: 'Rs {rate} per unit',
-    effectiveLede:
-      'You are paying about {rate} all in, including taxes. That is your bill divided by your units, so it is the one figure on this page taken straight from your own paper.',
-    dailyBudget:
-      'With {days} days left in this cycle, staying under the next boundary means about {perDay}.',
+    effectiveLede: 'You are paying about {rate} all in.',
+    effectiveDetail:
+      'That is your bill divided by your units, so it is the one figure here taken straight off your own paper. It already includes the taxes and surcharges we do not model.',
+    dailyBudget: '{days} days left. Stay under about {perDay}.',
     dailyBudgetUnits: '{n} units a day',
     projected: 'At your current pace you will finish around {units}.',
     projectedUnits: '{n} units',
 
     // Where the units go.
     breakdownHead: 'Where your units go',
-    notInMonth: 'not in this month',
     barUnits: '{n} units',
     breakdownTotal: 'Adds up to about {estimate} units against the {actual} on your bill.',
+    /* The solar line, as one sentence. It used to run to three and explain the
+       whole of net billing to somebody who wanted to know why the numbers
+       differed. */
+    breakdownSolar: "Includes about {solar} units your panels supplied, so it is more than your bill shows.",
 
     // What is worth doing.
     actionsHead: 'What is worth doing',
@@ -342,9 +363,12 @@ export const bill = {
     handoffButton: 'Ask about these figures',
     handoffHint:
       'Opens the assistant with everything above already in it: your units, your load, your appliances. You never type them twice, and it stays in this browser tab until you close it.',
-    disclaimerHead: 'These are estimates, not a check of your bill.',
-    disclaimerBody:
-      'Built from the notified tariff and typical equipment ratings, never from a reading of your meter. If you think your bill is wrong, that is a matter for your DISCO.',
+    disclaimerHead: 'These are estimates based on typical appliances.',
+    disclaimerBody: '',
+    /* Everything a section wants to say beyond its one line. */
+    moreDetail: 'More detail',
+    /* Replaces the badge on every row. One line, once, at the foot. */
+    sourceLegend: 'Hover any figure to see where it came from.',
   },
 
   /** The floating launcher and the dock it opens. */
@@ -503,15 +527,51 @@ export const bill = {
       utility: 'Around the house',
       living: 'Living room',
     },
+    /* The custom appliance block, and the folded size chips. */
+    moreSizes: 'More sizes',
+    customHead: 'Anything else?',
+    customLede: 'If something heavy is missing from the list above, add it here.',
+    customAdd: 'Add something else',
+    customName: 'What is it?',
+    customNamePlaceholder: 'Sewing machine, water cooler, shop freezer',
+    customPower: 'How much power?',
+    customWatts: 'Watts, if the sticker says',
+    customWattsPlaceholder: 'e.g. 400',
+    customOr: 'or pick a size',
+    customSmall: 'Small',
+    customSmallHint: 'about 100W',
+    customMedium: 'Medium',
+    customMediumHint: 'about 500W',
+    customLarge: 'Large',
+    customLargeHint: '1500W or more',
+    customCount: 'How many',
+    customHours: 'Hours a day',
+    customWhen: 'Mostly used',
+    customDay: 'Daytime',
+    customEvening: 'Evening',
+    customNight: 'Night',
+    customRemove: 'Remove',
+    /* The AC size the catalogue does not carry. Typed in tons and converted
+       with the same formula the catalogue sizes use. */
+    otherSize: 'Other',
+    otherTons: 'How many tons?',
+    otherTonsHint: 'Printed on the indoor unit. One ton is 12,000 BTU.',
     addedHead: 'What you have told us',
-    meterEmpty: 'Tap what you have. Nothing here is required — skip anything you are unsure about and the answer just gets rougher.',
+    meterEmpty: 'Tap what you have. Nothing here is required, skip anything you are unsure about and the answer just gets rougher.',
     meterNoUnits: 'Go back and enter your units for the month and this will tell you how much of your bill the list explains.',
     meterLow: 'That is well under your bill, so something heavy is still missing. The usual culprits are the air conditioner, the fans and the geyser.',
     meterHigh: 'That is more than your whole bill. Check the hours, or whether they really all run at the same time.',
     meterGood: 'Close enough to your bill to work with.',
-    meterSolar: 'Your panels supply about {solar} of these units, so the meter only sees the rest — your bill shows {grid}. This list is everything you use, not everything you are billed for.',
+    meterSolar: 'Your panels supply about {solar} of these units, so the meter only sees the rest, your bill shows {grid}. This list is everything you use, not everything you are billed for.',
+    /* "871 of your 820 units, 106%" made the reader do the arithmetic and then
+       wonder whether 106% was a mistake. It is not: their list covers what they
+       use, and a few percent either way means nothing. So it says that. */
     meterOf: 'of your {units} units',
     meterBare: 'units a month',
+    coverAll: 'Your list covers about all of your usage.',
+    coverMost: 'Your list covers most of your usage.',
+    coverSome: 'Your list covers part of your usage.',
+    coverOver: 'Your list covers everything, with a little to spare.',
     rowUnits: '≈ {n} units',
     remove: 'Remove {name}',
     hoursFallback: 'Hours a day',
@@ -557,7 +617,7 @@ export const bill = {
     finish: 'Skip the rest and show my results',
     /* A placeholder string, not a function.
        This slice is handed to BillForm, which is a client component, and React
-       cannot serialise a function across that boundary — it throws at render.
+       cannot serialise a function across that boundary, it throws at render.
        Anything crossing the line has to be plain data, so the substitution
        happens in the component. */
     question: 'Question {n} of {total}',
@@ -609,7 +669,7 @@ export const bill = {
       question: 'What is your sanctioned load?',
       lede: 'Skip it if you do not know. It only sets the fixed charge, which is a small part of the bill, and we will assume 3 kW.',
       label: 'Sanctioned load',
-      hint: 'Printed on the bill as SAN LOAD, usually 1 to 5 for a home. Worth finding if you are thinking about solar, because it caps how much you may install.',
+      hint: 'Printed on the bill as SAN LOAD. Usually 1 to 5 for a home.',
       assumed: 'Assuming 3 kW, because you did not say.',
     },
     where: {
@@ -638,7 +698,7 @@ export const bill = {
       sizeHint: 'In kW. It is on the invoice, or on the inverter.',
       meterLabel: 'Do you have a green meter?',
       meterYes: 'Yes, green meter',
-      meterNo: 'No green meter — it just runs the house',
+      meterNo: 'No green meter, it just runs the house',
       meterHint: 'A green meter is the net-metering connection that lets you sell units back to your DISCO. Without one your panels only cut what you buy; nothing goes the other way.',
       installedLabel: 'When was the solar installed?',
       installedHint: 'Roughly is fine. It matters because of the buyback rate: green meters connected before 9 February 2026 are still on the old Rs 25.9 a unit, and adding panels now would move you onto Rs 11.',

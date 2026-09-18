@@ -19,6 +19,8 @@
 
 import appliancesJson from '@/data/appliance-wattages.json';
 import type { ApplianceCount } from '@/lib/bill/appliances';
+import { sanitiseCustom } from '@/lib/bill/customAppliances';
+import type { CustomAppliance } from '@/lib/bill/customAppliances';
 import type { Household } from '@/lib/solar/types';
 
 /**
@@ -41,6 +43,14 @@ export interface HouseholdContext {
   readonly billMonth: number;
   readonly billAmountPkr: number | null;
   readonly inventory: readonly ApplianceCount[];
+  /**
+   * Appliances the household typed in themselves, not from the catalogue.
+   *
+   * Carried as INPUTS like everything else here, so the chat expands them into
+   * the same breakdown the results page computed rather than being handed a
+   * result it cannot check. See lib/bill/customAppliances.ts.
+   */
+  readonly customAppliances?: readonly CustomAppliance[];
   /**
    * Derived from `household.meterType`, not asked separately: the bill answers
    * it. Kept as a field because the guard and the prompt both read it.
@@ -249,6 +259,12 @@ export function parseContext(raw: unknown): HouseholdContext | null {
     billMonth: Math.round(billMonth),
     billAmountPkr: num(r.billAmountPkr),
     inventory,
+    /* Sanitised here rather than trusted, for the same reason everything else
+       in this function is: a context arrives from a browser tab or a request
+       body, and both are outside our control. */
+    ...(Array.isArray(r.customAppliances) && r.customAppliances.length
+      ? { customAppliances: sanitiseCustom(r.customAppliances as CustomAppliance[]) }
+      : {}),
     // Derived, not trusted from the payload: the meter type is the fact and
     // this flag is a view of it. Two fields that can disagree is how a
     // household ends up being told about peak hours they do not have.
@@ -490,6 +506,14 @@ export function summariseForPrompt(ctx: HouseholdContext): string {
      why the replies read as generic. The hours matter too: the form now asks
      for them, and two houses with the same list and different hours are not the
      same house. */
+  if (ctx.customAppliances?.length) {
+    bits.push(
+      `they also told us about: ${ctx.customAppliances
+        .map((c) => `${c.count} x ${c.name} at ${c.hoursPerDay}h a day, mostly ${c.when}`)
+        .join(', ')}`,
+    );
+  }
+
   bits.push(
     ctx.inventory.length
       ? `appliances: ${ctx.inventory

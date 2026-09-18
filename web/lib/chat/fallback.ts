@@ -51,6 +51,19 @@ export function tidyMarkup(text: string): string {
       .replace(/__([\s\S]+?)__/g, '$1')
       .replace(/(^|[\s(])\*(\S(?:[^*\n]*?\S)?)\*(?=[\s).,;:!?]|$)/g, '$1$2')
       .replace(/__/g, '')
+      /* DASHES USED AS PUNCTUATION.
+         The prompt asks for none and the model mostly obliges, but "an inverter
+         model—that saves about Rs 18,361" still gets through, and a rule that
+         holds most of the time is a tendency rather than a rule. A comma sits
+         grammatically wherever an em dash does, so the swap is safe to make
+         without reading the sentence. The spaced hyphen form goes the same way.
+         Line-leading hyphens are NOT touched here; they are handled below as
+         list bullets. */
+      .replace(/\s*[—–]\s*/g, ', ')
+      /* Letters either side, never digits. "6 - 12 months" and
+         "Rs 120,000 - Rs 220,000" are ranges, and turning those into commas
+         would change what the figure says. */
+      .replace(/([a-zA-Z,.]) - ([a-zA-Z])/g, '$1, $2')
       // Headings, and list bullets at the start of a line. The dash form keeps
       // its line break so a list still reads as one.
       .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
@@ -99,7 +112,7 @@ interface FallbackCopy {
 const COPY: Record<Lang, FallbackCopy> = {
   en: {
     charges:
-      'At {units} units your energy charge is {energy} and your fixed charge is {fixed}. That is the tariff part only. It does not include GST, duty, surcharges or the TV fee, so it is not your bill total and it cannot be compared with one.',
+      'At {units} units your energy charge is {energy} and your fixed charge is {fixed}. That is the tariff part, before GST and the other levies.',
     cliff:
       'You are {to} units below the protected threshold. Crossing it moves your whole month onto the higher table.',
     boundary: 'You are {to} units below the next slab boundary.',
@@ -107,8 +120,7 @@ const COPY: Record<Lang, FallbackCopy> = {
     dailyBudget: 'To stay under, keep to about {daily} units a day.',
     actionsHead: 'The things worth doing, largest first:',
     actionLine: '- {label}: about {saving} a month.',
-    straightFromCalc:
-      'That is straight from the calculation rather than in my own words, because the wording I had did not hold up. The form on the bill page shows all of it with a source label on every figure.',
+    straightFromCalc: 'Those come straight from the calculator.',
     noAnswer:
       'I could not put that answer together in a form I can stand behind, so I am not going to guess. The form on the bill page will give you the same numbers laid out properly, with a label on each one saying where it came from.',
     formFallback:
@@ -120,7 +132,7 @@ const COPY: Record<Lang, FallbackCopy> = {
   },
   ur: {
     charges:
-      '{units} units پر آپ کا انرجی چارج {energy} اور فکسڈ چارج {fixed} بنتا ہے۔ یہ صرف ٹیرف کا حصہ ہے۔ اس میں GST، ڈیوٹی، سرچارج یا ٹی وی فیس شامل نہیں، اس لیے یہ آپ کے بل کا کل نہیں ہے اور اس سے موازنہ نہیں کیا جا سکتا۔',
+      '{units} units پر آپ کا انرجی چارج {energy} اور فکسڈ چارج {fixed} بنتا ہے۔ یہ ٹیرف کا حصہ ہے، GST اور باقی لیویز سے پہلے۔',
     cliff:
       'آپ پروٹیکٹڈ حد سے {to} units نیچے ہیں۔ یہ حد پار ہوتے ہی پورا مہینہ اوپر والے ریٹ پر چلا جاتا ہے۔',
     boundary: 'آپ اگلے سلیب سے {to} units نیچے ہیں۔',
@@ -128,8 +140,7 @@ const COPY: Record<Lang, FallbackCopy> = {
     dailyBudget: 'نیچے رہنے کے لیے روزانہ تقریباً {daily} units پر رہیں۔',
     actionsHead: 'جو کرنے کے قابل ہے، سب سے بڑے سے شروع:',
     actionLine: '- {label}: مہینے کے تقریباً {saving}۔',
-    straightFromCalc:
-      'یہ سیدھا حساب سے آیا ہے، میرے اپنے الفاظ میں نہیں، کیونکہ جو الفاظ میرے پاس تھے وہ پورے نہیں اترے۔ بل والے صفحے کا فارم یہ سب دکھاتا ہے اور ہر عدد کے ساتھ لکھا ہوتا ہے کہ وہ کہاں سے آیا۔',
+    straightFromCalc: 'یہ سیدھا کیلکولیٹر سے آئے ہیں۔',
     noAnswer:
       'میں یہ جواب اس طرح نہیں بنا سکا کہ اس پر قائم رہ سکوں، اس لیے اندازہ نہیں لگاؤں گا۔ بل والے صفحے کا فارم آپ کو وہی اعداد ترتیب سے دے گا، اور ہر ایک کے ساتھ لکھا ہوگا کہ وہ کہاں سے آیا۔',
     formFallback:

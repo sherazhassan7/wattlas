@@ -33,6 +33,7 @@ import {
   touSplit,
 } from '@/lib/bill/rateEngine';
 import { buildBreakdown, rankedActions } from '@/lib/bill/appliances';
+import { withCustom } from '@/lib/bill/customAppliances';
 import { planToTarget } from '@/lib/bill/targetPlan';
 import type { ApplianceCount, ApplianceSpec, Upgrade } from '@/lib/bill/appliances';
 import type { ConsumerStatus } from '@/lib/bill/types';
@@ -313,7 +314,11 @@ function householdInput(ctx: HouseholdContext) {
 }
 
 function breakdownOf(ctx: HouseholdContext) {
-  const inventory = ctx.inventory ?? [];
+  /* The household's own appliances become ordinary rows here, at the edge, so
+     every tool below this point counts them without knowing they exist. */
+  const merged = withCustom(ctx.inventory ?? [], specs, ctx.customAppliances);
+  const inventory = merged.inventory;
+  const allSpecs = merged.specs;
   if (inventory.length === 0) {
     throw new ToolError(
       'No appliance list on file for this household. Ask them which appliances they run, or send them to the form.',
@@ -325,7 +330,7 @@ function breakdownOf(ctx: HouseholdContext) {
      billed for 600, comparing against the bill reports the list as twice too
      big and tells them to distrust their own answers. */
   const kwp = ctx.household.existingSystem?.kwp ?? 0;
-  const base = buildBreakdown(inventory, specs, ctx.household.monthlyUnits, {
+  const base = buildBreakdown(inventory, allSpecs, ctx.household.monthlyUnits, {
     billMonth: ctx.billMonth,
     ...(kwp > 0
       ? {
@@ -534,7 +539,36 @@ function runTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
             monthlyKwh: i.monthlyKwh,
             hoursPerDay: i.hoursPerDay,
           })),
-        actions: rankedActions(forPlan, upgrades, specs, {
+        /* The same rows again, with the id and the count, for the levers.
+           Out-of-season rows stay out for the same reason as above: a plan
+           that saves a household money on their geyser in July is not a plan. */
+        planAppliances: forPlan.items
+          .filter((i) => i.monthlyKwh > 0)
+          .map((i) => ({
+            id: i.id,
+            label: i.label,
+            labelUr: i.labelUr,
+            count: i.count,
+            monthlyKwh: i.monthlyKwh,
+            hoursPerDay: i.hoursPerDay,
+          })),
+        /* Which levers this household has at all. A flat-tariff house cannot
+           shift its way to a saving and a house with no roof cannot run the
+           washing machine under its own panels; offering either would be the
+           chat contradicting the results page, which is the one thing it must
+           never do. */
+        context: {
+          ...(ctx.household.meterType === 'tou'
+            ? { touShiftValuePkrPerUnit: touSplit(computeInput(ctx)).shiftValuePkrPerUnit }
+            : {}),
+          ...(ctx.household.existingSystem?.kwp
+            ? {
+                solarKwp: ctx.household.existingSystem.kwp,
+                exportCreditPkrPerUnit: solarCosts.exportCreditPkrPerUnit,
+              }
+            : {}),
+        },
+        actions: rankedActions(forPlan, upgrades, withCustom(ctx.inventory ?? [], specs, ctx.customAppliances).specs, {
           monthlyUnits: ctx.household.monthlyUnits,
           status: ctx.household.status,
           sanctionedLoadKw: ctx.household.sanctionedLoadKw,
@@ -577,7 +611,7 @@ function runTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
       return breakdownOf(ctx);
 
     case 'rankedActions': {
-      const top = rankedActions(breakdownOf(ctx), upgrades, specs, {
+      const top = rankedActions(breakdownOf(ctx), upgrades, withCustom(ctx.inventory ?? [], specs, ctx.customAppliances).specs, {
         monthlyUnits: ctx.household.monthlyUnits,
         status: ctx.household.status,
         sanctionedLoadKw: ctx.household.sanctionedLoadKw,

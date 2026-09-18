@@ -48,6 +48,7 @@ import { costPerCall, selectProvider } from './provider';
 import type { ChatAttachment, ChatMessage, ChatProvider } from './provider';
 import { route } from './router';
 import { PAYBACK_TOOLS, SOLAR_TOOLS, TOOL_DECLARATIONS, ToolError, executeTool } from './tools';
+import { NET_BILLING_START } from '@/lib/solar/eligibility';
 import { moodFromSource, moodFromToolResults } from './mood';
 import type { Mood } from './mood';
 import { contextNumbers } from './context';
@@ -346,6 +347,14 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
 
      Failures are silent on purpose. A household that skipped the appliance step
      has no breakdown, and that is a normal state, not an error. */
+  /* Worked out BEFORE the preflight, because it changes what the preflight is
+     allowed to put in front of the model. See the rankedActions exclusion
+     below and the plan block further down. */
+  const alreadyPlanning = history.some(
+    (m) => m.role === 'user' && parseTargetBill(m.content) !== null,
+  );
+  const target = parseTargetBill(req.message, { alreadyPlanning });
+
   if (req.household) {
     const preflight: [string, Record<string, unknown>][] = [
       ['computeTariffCharges', {}],
@@ -353,7 +362,21 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
       ['slabHeadroom', {}],
     ];
     if (req.household.inventory.length > 0) {
-      preflight.push(['buildBreakdown', {}], ['rankedActions', {}]);
+      preflight.push(['buildBreakdown', {}]);
+      /* THE RANKED LIST IS WITHHELD ON A TARGET TURN.
+
+         Measured live, twice. The planner returned three levers totalling
+         Rs 32,079 against a Rs 23,000 gap, all of it correct and free of
+         overlaps. The reply listed FIVE steps: the planner's three, plus two
+         air conditioner swaps lifted from this list and placed at the top. It
+         was offering to replace an air conditioner and to run the same one
+         fewer hours, in one plan, and adding both savings to the total.
+
+         Telling it not to was in the prompt and did not hold. So on a turn
+         where a target has been named, the alternative list is not offered at
+         all. Nothing is lost: the planner has already taken what it wants from
+         the ranked actions, priced as `swap` levers with the overlaps removed. */
+      if (target === null) preflight.push(['rankedActions', {}]);
     }
     if (req.household.hasTouMeter) {
       preflight.push(['touSplit', {}], ['peakHourWindows', {}]);
@@ -443,20 +466,19 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
      text names a target, the planner runs here and the finished plan is put in
      front of it. That also puts every figure into `toolResults`, so the reply
      quoting them survives the guard. */
-  const alreadyPlanning = history.some(
-    (m) => m.role === 'user' && parseTargetBill(m.content) !== null,
-  );
-  const target = parseTargetBill(req.message, { alreadyPlanning });
   if (target !== null && req.household) {
     try {
       const plan = executeTool('planToTarget', { targetBillPkr: target }, req.household);
       toolResults.push({ name: 'planToTarget', result: plan });
       toolsCalled.push('planToTarget');
+
       system +=
         `\n\nTHE PLAN FOR THIS TURN\n\nThey have named a target of Rs ${target} a month, so the ` +
-        `planner has already been run for it and this is what it returned. Answer from this. Every ` +
-        `figure you need is in it; none of them are yours to work out, and you must not ask them for ` +
-        `anything it already contains.\n\n${JSON.stringify(plan)}`;
+        `planner has already been run for it and this is what it returned. Answer from this, and ` +
+        `from nothing else. Its levers ARE the steps: read them out in order, all of them and only ` +
+        `them, each with its own monthlySavingPkr. Do not add a step from anywhere, do not merge ` +
+        `two, and do not drop one. The savings in that list are the only ones that add up to the ` +
+        `total, because the overlaps between them have already been taken out.\n\n${JSON.stringify(plan)}`;
     } catch (e) {
       // A refusal here is informative rather than fatal - usually "I need the
       // bill total" - so it goes in as prose and the model asks for that one
@@ -467,6 +489,50 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
         `and ask for that one thing.`;
     }
   }
+  /* THE LEVER ONLY A TIME-OF-USE HOUSEHOLD HAS.
+
+     Moving the iron and the washing machine out of the peak window is money for
+     nothing: the same units at the cheaper rate. It is in the prompt, and in
+     one live run out of two the reply about saving money did not mention it at
+     all. Householders on this meter are a minority and it is their single best
+     free lever, so it is attached to the turn rather than left to chance. */
+  if (req.household?.hasTouMeter) {
+    system +=
+      `\n\nTHEY ARE ON A TIME-OF-USE METER\n\nThis is the minority of households, and it gives ` +
+      `them a lever nobody else has: the same units cost less outside the peak window. touSplit ` +
+      `says what one moved unit is worth and peakHourWindows says when their peak is. If they ask ` +
+      `anything about saving money, moving the heavy jobs out of peak belongs in the answer, in ` +
+      `one line. It costs them nothing, which is what makes it worth saying.`;
+  }
+
+  /* RULE 3, MADE STRUCTURAL.
+
+     A household whose net-metering agreement predates the net-billing cutover
+     keeps a buyback rate nobody can get today, and touching the system forfeits
+     it permanently. That is the single most expensive thing this assistant can
+     fail to mention, and it failed to mention it in two live runs out of two:
+     asked whether to add panels, it priced the expansion, recommended it, and
+     said nothing about what the recommendation would cost them.
+
+     The prompt rule stayed in, but it is backed here. When the household has a
+     pre-cutover grid-tied agreement, the reminder is attached to the turn
+     itself rather than left to be remembered. */
+  const existing = req.household?.household.existingSystem;
+  const agreement = existing?.agreementDate;
+  if (
+    agreement &&
+    (existing?.path ?? 'grid_tied') === 'grid_tied' &&
+    agreement < NET_BILLING_START
+  ) {
+    system +=
+      `\n\nTHEIR OLD BUYBACK RATE\n\nThis household signed a net metering agreement on ` +
+      `${agreement}, before the rules changed on ${NET_BILLING_START}, so they are still paid the ` +
+      `old rate for every unit they sell back. Adding panels or changing the system counts as a ` +
+      `material modification and moves them onto today's much lower rate, permanently. If your ` +
+      `answer touches adding panels or changing the system at all, including advising against it, ` +
+      `say this in one short line. Do not write a paragraph about it.`;
+  }
+
   let inputTokens = 0;
   let outputTokens = 0;
   let text: string | null = null;
