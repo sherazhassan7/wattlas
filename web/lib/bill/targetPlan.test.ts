@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { planToTarget } from './targetPlan';
+import { renderTargetPlan } from '@/lib/chat/fallback';
 import type { RankedAction } from './appliances';
 
 const action = (over: Partial<RankedAction>): RankedAction => ({
@@ -266,6 +267,132 @@ describe('a target on the bill is answered, not refused', () => {
     });
     expect(none.levers.map((l) => l.kind)).not.toContain('shift_solar');
     expect(solar.levers.map((l) => l.kind)).toContain('shift_solar');
+  });
+
+  it('stops at the target instead of sailing past it', () => {
+    /* Reported from a real bill. Asked to reach Rs 15,000 from Rs 23,233, a
+       gap of Rs 8,233, the plan returned Rs 15,166 of savings and announced
+       the bill would land at Rs 8,067. Somebody who names a target is telling
+       you where to stop. */
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 23_233,
+      targetBillPkr: 15_000,
+      currentUnits: 451,
+      actions: [],
+      planAppliances: [
+        { id: 'ac_1_5ton_inverter', label: 'Air conditioner, 1.5 ton inverter', labelUr: 'اے سی', count: 1, monthlyKwh: 552, hoursPerDay: 19 },
+        { id: 'fan_ceiling_old', label: 'Ceiling fan, older type', labelUr: 'پنکھا', count: 1, monthlyKwh: 45, hoursPerDay: 12 },
+        { id: 'iron', label: 'Iron', labelUr: 'استری', count: 1, monthlyKwh: 30, hoursPerDay: 1 },
+      ],
+    });
+    // Never more than a whisker past the number they asked for.
+    expect(p.totalMonthlySavingPkr).toBeLessThanOrEqual(p.gapPkr * 1.2);
+    expect(p.reachedBillPkr).toBeGreaterThan(14_000);
+  });
+
+  it('never cuts an appliance to a figure nobody would follow', () => {
+    // 19 hours of air conditioning down to 12.7 is arithmetic, not advice.
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 23_233,
+      targetBillPkr: 20_000,
+      currentUnits: 451,
+      actions: [],
+      planAppliances: [
+        { id: 'ac_1_5ton_inverter', label: 'Air conditioner, 1.5 ton inverter', labelUr: 'اے سی', count: 1, monthlyKwh: 552, hoursPerDay: 19 },
+      ],
+    });
+    for (const lever of p.levers) {
+      if (lever.kind !== 'hours') continue;
+      const m = /for ([\d.]+) hours a day instead of ([\d.]+)/.exec(lever.label)!;
+      expect(Number(m[1]) / Number(m[2]), lever.label).toBeGreaterThanOrEqual(0.66);
+    }
+  });
+
+  it('does not tell anybody to run their fridge fewer hours', () => {
+    /* A refrigerator's hours are a duty cycle, not a decision. The plan was
+       offering "run the refrigerator for 8.5 hours a day instead of 9". */
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 23_233,
+      targetBillPkr: 20_000,
+      currentUnits: 451,
+      actions: [],
+      planAppliances: [
+        { id: 'fridge', label: 'Refrigerator', labelUr: 'فرج', count: 1, monthlyKwh: 120, hoursPerDay: 9 },
+        { id: 'freezer', label: 'Deep freezer', labelUr: 'فریزر', count: 1, monthlyKwh: 110, hoursPerDay: 9 },
+      ],
+    });
+    for (const lever of p.levers) {
+      expect(lever.kind, lever.label).not.toBe('hours');
+    }
+  });
+
+  it('will not tell them to run the same load at midday AND at midnight', () => {
+    /* Both shift levers move the same appliances to different times, and the
+       plan was taking both and adding the savings together. */
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 23_233,
+      targetBillPkr: 12_000,
+      currentUnits: 451,
+      actions: [],
+      context: { touShiftValuePkrPerUnit: 12.32, solarKwp: 5, exportCreditPkrPerUnit: 11 },
+      planAppliances: [
+        { id: 'iron', label: 'Iron', labelUr: 'استری', count: 1, monthlyKwh: 60, hoursPerDay: 1 },
+        { id: 'washing_machine', label: 'Washing machine', labelUr: 'واشنگ مشین', count: 1, monthlyKwh: 40, hoursPerDay: 1 },
+      ],
+    });
+    const shifts = p.levers.filter((l) => l.kind === 'shift_peak' || l.kind === 'shift_solar');
+    expect(shifts.length, shifts.map((l) => l.kind).join(',')).toBeLessThanOrEqual(1);
+  });
+
+  it('names the peak window when it knows it', () => {
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 23_233,
+      targetBillPkr: 12_000,
+      currentUnits: 451,
+      actions: [],
+      context: { touShiftValuePkrPerUnit: 12.32, peakWindow: { start: '7pm', end: '11pm' } },
+      planAppliances: [
+        { id: 'iron', label: 'Iron', labelUr: 'استری', count: 1, monthlyKwh: 60, hoursPerDay: 1 },
+      ],
+    });
+    const shift = p.levers.find((l) => l.kind === 'shift_peak');
+    // "late at night" is a mood. The window is published and we have it.
+    expect(shift?.label).toContain('7pm');
+    expect(shift?.label).toContain('11pm');
+  });
+
+  it('writes the plan out so the steps add up to the total', () => {
+    /* The reply quoted the planner's correct total over a list of steps it had
+       invented. The steps are the part a household acts on, so the plan is
+       rendered from the levers rather than described to a model. */
+    const p = planToTarget({
+      ...base,
+      currentBillPkr: 23_233,
+      targetBillPkr: 15_000,
+      currentUnits: 451,
+      actions: [],
+      planAppliances: [
+        { id: 'ac_1_5ton_inverter', label: 'Air conditioner, 1.5 ton inverter', labelUr: 'اے سی', count: 1, monthlyKwh: 552, hoursPerDay: 19 },
+        { id: 'iron', label: 'Iron', labelUr: 'استری', count: 1, monthlyKwh: 30, hoursPerDay: 1 },
+      ],
+    });
+    const written = renderTargetPlan(p)!;
+    expect(written).not.toBeNull();
+
+    // Every rupee figure printed as a step saving must sum to the stated total.
+    // Array.from, not a spread: this project targets ES5 and an iterator
+    // spread does not survive the downlevel.
+    const steps = Array.from(written.matchAll(/^\d+\..*?Saves about Rs ([\d,]+)/gm)).map((m) =>
+      Number(m[1]!.replace(/,/g, '')),
+    );
+    const total = Number(/That is about Rs ([\d,]+)/.exec(written)![1].replace(/,/g, ''));
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.reduce((a, b) => a + b, 0)).toBe(total);
   });
 
   it('says how close it gets when the target is out of reach', () => {

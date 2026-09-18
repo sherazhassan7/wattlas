@@ -559,7 +559,20 @@ function runTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
            never do. */
         context: {
           ...(ctx.household.meterType === 'tou'
-            ? { touShiftValuePkrPerUnit: touSplit(computeInput(ctx)).shiftValuePkrPerUnit }
+            ? {
+                touShiftValuePkrPerUnit: touSplit(computeInput(ctx)).shiftValuePkrPerUnit,
+                // So the plan can say "before 7pm or after 11pm" rather than
+                // "late at night", which is not an instruction.
+                ...(() => {
+                  /* `peakWindowSpoken` is already "7pm to 11pm": the model is
+                     writing to a household, and 19:00 is a field rather than a
+                     sentence. Split rather than reformat, so there is one
+                     clock formatter in this file and not two. */
+                  const w = peakHourWindows(ctx) as { peakWindowSpoken?: string };
+                  const [start, end] = (w.peakWindowSpoken ?? '').split(' to ');
+                  return start && end ? { peakWindow: { start, end } } : {};
+                })(),
+              }
             : {}),
           ...(ctx.household.existingSystem?.kwp
             ? {

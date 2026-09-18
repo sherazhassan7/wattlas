@@ -107,6 +107,12 @@ interface FallbackCopy {
   readonly formFallback: string;
   readonly turnCap: string;
   readonly noProvider: string;
+  readonly planGap: string;
+  readonly planSaves: string;
+  readonly planCost: string;
+  readonly planPayback: string;
+  readonly planTotal: string;
+  readonly planTotalShort: string;
 }
 
 const COPY: Record<Lang, FallbackCopy> = {
@@ -129,6 +135,13 @@ const COPY: Record<Lang, FallbackCopy> = {
       'We have covered a lot in this conversation. Start a fresh one if you have a new question, or use the form on the bill page, which lays all of it out at once with a source label on every figure.',
     noProvider:
       'The chat is not switched on at the moment. The form on the bill page does everything the chat does, and it works entirely on this machine with no waiting.',
+    planGap: 'You need to find about {gap} a month. Here is how.',
+    planSaves: 'Saves about {amount}.',
+    planCost: 'Costs {low} to {high}.',
+    planPayback: 'Pays back in {from} to {to} months.',
+    planTotal: "That is about {total} a month, which puts you at {lands}.",
+    planTotalShort:
+      'That is about {total} a month, which gets you to {lands}. Not all the way to {target}, but a long way down.',
   },
   ur: {
     charges:
@@ -149,6 +162,13 @@ const COPY: Record<Lang, FallbackCopy> = {
       'اس گفتگو میں ہم نے کافی کچھ دیکھ لیا۔ نیا سوال ہو تو نئی گفتگو شروع کریں، یا بل والے صفحے کا فارم استعمال کریں جو یہ سب ایک ساتھ دکھا دیتا ہے اور ہر عدد کے ساتھ اس کا ماخذ لکھا ہوتا ہے۔',
     noProvider:
       'چیٹ اس وقت بند ہے۔ بل والے صفحے کا فارم وہ سب کچھ کرتا ہے جو چیٹ کرتی ہے، اور وہ پوری طرح اسی مشین پر چلتا ہے، بغیر کسی انتظار کے۔',
+    planGap: 'آپ کو مہینے میں تقریباً {gap} بچانے ہیں۔ یوں کریں۔',
+    planSaves: 'تقریباً {amount} بچت۔',
+    planCost: 'لاگت {low} سے {high}۔',
+    planPayback: '{from} سے {to} مہینوں میں لاگت پوری۔',
+    planTotal: 'یہ مہینے کے تقریباً {total} بنتے ہیں، یعنی آپ {lands} پر آ جاتے ہیں۔',
+    planTotalShort:
+      'یہ مہینے کے تقریباً {total} بنتے ہیں، یعنی آپ {lands} پر آ جاتے ہیں۔ {target} تک تو نہیں، لیکن کافی نیچے۔',
   },
 };
 
@@ -273,6 +293,81 @@ export function templateFromToolResults(
     substantive: true,
     text: parts.join('\n\n') + '\n\n' + c.straightFromCalc,
   };
+}
+
+/**
+ * The target plan, written out by us rather than by the model.
+ *
+ * WHY THIS ONE ANSWER IS NOT THE MODEL'S TO WRITE.
+ *
+ * Three attempts at instructing it failed, each in a different way. It padded
+ * the plan with air conditioner swaps lifted from the ranked list. Told not to,
+ * it rebuilt the steps out of its own earlier reply and put the same air
+ * conditioner in twice, once as "an hour less" and once as "3.6 hours less".
+ * Told that earlier answers were superseded, it quoted the planner's TOTAL,
+ * Rs 8,228, over a list of steps it had invented that did not add up to it.
+ *
+ * That last one is the worst outcome available: a correct headline over
+ * fiction. And the steps are the part a household actually acts on.
+ *
+ * So the plan is rendered here, from the planner's own levers, and the model
+ * does not get a turn on it. Every figure is the engine's, the steps are the
+ * engine's, and the total is the sum of the steps because it is computed from
+ * them. The model still answers everything else, including any follow-up about
+ * the plan; it just does not get to rewrite the arithmetic.
+ */
+export function renderTargetPlan(
+  plan: {
+    targetBillPkr: number;
+    gapPkr: number;
+    reachedBillPkr: number;
+    reachesTarget: boolean;
+    totalMonthlySavingPkr: number;
+    levers: readonly {
+      label: string;
+      labelUr: string;
+      monthlySavingPkr: number;
+      costPkr?: readonly [number, number];
+      paybackMonths?: readonly [number, number];
+    }[];
+  },
+  lang: Lang = 'en',
+): string | null {
+  if (plan.levers.length === 0) return null;
+  const c = COPY[lang];
+  const money = (n: number) => `Rs ${Math.round(n).toLocaleString('en-PK')}`;
+
+  const lines: string[] = [fill(c.planGap, { gap: money(plan.gapPkr) })];
+
+  plan.levers.forEach((lever, i) => {
+    let line = `${i + 1}. ${lang === 'ur' ? lever.labelUr : lever.label}. ` +
+      fill(c.planSaves, { amount: money(lever.monthlySavingPkr) });
+    /* Cost and payback only, on the steps that have them. This is the one
+       extra clause a step is allowed, because "replace the fan" without a
+       price is not a decision anybody can make. */
+    if (lever.costPkr) {
+      line += ' ' + fill(c.planCost, {
+        low: money(lever.costPkr[0]),
+        high: money(lever.costPkr[1]),
+      });
+      if (lever.paybackMonths) {
+        line += ' ' + fill(c.planPayback, {
+          from: Math.round(lever.paybackMonths[0]),
+          to: Math.round(lever.paybackMonths[1]),
+        });
+      }
+    }
+    lines.push(line);
+  });
+
+  lines.push(
+    fill(plan.reachesTarget ? c.planTotal : c.planTotalShort, {
+      total: money(plan.totalMonthlySavingPkr),
+      lands: money(plan.reachedBillPkr),
+      target: money(plan.targetBillPkr),
+    }),
+  );
+  return lines.join('\n');
 }
 
 /** Shown when the rate limit, the spend cap or the turn cap trips. */

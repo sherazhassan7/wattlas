@@ -25,6 +25,7 @@ import {
   RANGE_JOIN,
   buildAllowed,
   collectNumbers,
+  extractFigures,
   guardReply,
   labelFigures,
   withPercentForms,
@@ -33,6 +34,7 @@ import type { FigureProvenance, GuardResult } from './guard';
 import { configNumbers } from './configNumbers';
 import {
   fixedMessage,
+  renderTargetPlan,
   tidyMarkup,
   templateFromToolResults,
 } from './fallback';
@@ -472,13 +474,54 @@ export async function runTurn(req: TurnRequest): Promise<TurnResponse> {
       toolResults.push({ name: 'planToTarget', result: plan });
       toolsCalled.push('planToTarget');
 
+      /* THE PLAN IS RETURNED AS WRITTEN, WITHOUT ASKING THE MODEL.
+
+         Three rounds of instruction failed here, the last one worst: it quoted
+         the planner's total over a list of steps it had invented, which do not
+         add up to it. A correct headline over fiction is the one outcome this
+         whole layer exists to prevent, and the steps are the part a household
+         actually acts on.
+
+         So for the one question where the engine has already composed the
+         answer, it is the answer. The model keeps every other turn, including
+         follow-ups about this plan. See `renderTargetPlan`. */
+      const written = renderTargetPlan(
+        plan as Parameters<typeof renderTargetPlan>[0],
+        lang,
+      );
+      if (written) {
+        return {
+          reply: written,
+          source: 'template',
+          usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
+          toolsCalled,
+          mood: moodFromToolResults(toolResults),
+          figures: chips(
+            { ok: true, reasons: [], offending: [], figures: extractFigures(written), untraced: [] },
+            { derived: [...collectNumbers(plan)] },
+            written,
+          ),
+        };
+      }
+
       system +=
         `\n\nTHE PLAN FOR THIS TURN\n\nThey have named a target of Rs ${target} a month, so the ` +
         `planner has already been run for it and this is what it returned. Answer from this, and ` +
         `from nothing else. Its levers ARE the steps: read them out in order, all of them and only ` +
         `them, each with its own monthlySavingPkr. Do not add a step from anywhere, do not merge ` +
         `two, and do not drop one. The savings in that list are the only ones that add up to the ` +
-        `total, because the overlaps between them have already been taken out.\n\n${JSON.stringify(plan)}`;
+        `total, because the overlaps between them have already been taken out.\n\n` +
+        /* The transcript is also a source of steps, and it was being used as
+           one. Having already suggested "run the air conditioner one hour
+           less" earlier in the conversation, the reply put that back at the
+           top of the plan and then added the planner's own hours lever for the
+           same unit underneath it, so the household was told to cut the same
+           air conditioner twice and the two savings were added together.
+           Withholding the tool result does not withhold the conversation. */
+        `ANYTHING YOU SUGGESTED EARLIER IN THIS CONVERSATION IS SUPERSEDED. The plan below was ` +
+        `built for this target and the overlaps were removed against each other, not against what ` +
+        `you said before. Do not carry a step over from an earlier answer, even one you are sure ` +
+        `of, and do not repeat an appliance that already appears below.\n\n${JSON.stringify(plan)}`;
     } catch (e) {
       // A refusal here is informative rather than fatal - usually "I need the
       // bill total" - so it goes in as prose and the model asks for that one

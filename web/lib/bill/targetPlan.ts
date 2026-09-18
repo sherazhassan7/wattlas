@@ -193,6 +193,18 @@ const isAc = (id: string) => id.startsWith('ac_');
 const isFan = (id: string) => id.startsWith('fan_');
 const isLight = (id: string) => id.startsWith('light_');
 /** Heavy loads whose HOUR is a choice: they run when you decide to run them. */
+/**
+ * Appliances whose hours are not a choice.
+ *
+ * A refrigerator's "9 hours" is a duty cycle, not a decision: the compressor
+ * runs when the thermostat says so and the door being shut all afternoon does
+ * not turn it off. The plan offered "run the refrigerator for 8.5 hours a day
+ * instead of 9", which is not an instruction anybody can carry out. These can
+ * still be SWAPPED, which is the lever that actually applies to them.
+ */
+const isAlwaysOn = (id: string) =>
+  id === 'fridge' || id === 'freezer' || id === 'dispenser';
+
 const isShiftable = (id: string) =>
   id === 'iron' || id === 'washing_machine' || id === 'water_motor' || id === 'geyser_electric';
 /** Things a cheap mechanical timer controls well. */
@@ -244,11 +256,42 @@ export interface PlanContext {
   readonly solarKwp?: number;
   /** What an exported unit is worth, so midday running can be priced. */
   readonly exportCreditPkrPerUnit?: number;
+  /** Their own peak window, so the advice can name an hour. */
+  readonly peakWindow?: { readonly start: string; readonly end: string };
 }
 
 /** The short name, without the "…, 1.5 ton inverter" tail. */
 const shortName = (label: string) => label.split(',')[0]!.trim().toLowerCase();
+
+/** "a, b and c", not "a and b and c", which reads like a machine wrote it. */
+function listOf(parts: readonly string[], and: string): string {
+  if (parts.length <= 1) return parts[0] ?? '';
+  return `${parts.slice(0, -1).join(', ')} ${and} ${parts[parts.length - 1]}`;
+}
 const shortNameUr = (label: string) => label.split('،')[0]!.trim();
+
+/* TWO AIR CONDITIONERS MUST NOT BOTH BE "THE AIR CONDITIONER".
+   The short name drops everything after the comma, which reads well in a
+   sentence right up until a house has a 1.5 ton and a 1 ton and the plan tells
+   them to run "the air conditioner" for two different numbers of hours. Where
+   the short name is not unique, the size comes back.
+
+   Module scope because both lever builders name appliances, and a name that
+   disambiguated in one list and not the other would be worse than neither. */
+let shortCounts = new Map<string, number>();
+
+function countNames(appliances: readonly PlanAppliance[]): void {
+  shortCounts = new Map<string, number>();
+  for (const a of appliances) {
+    const n = shortName(a.label);
+    shortCounts.set(n, (shortCounts.get(n) ?? 0) + 1);
+  }
+}
+
+const nameOf = (a: PlanAppliance) =>
+  (shortCounts.get(shortName(a.label)) ?? 0) > 1 ? a.label.toLowerCase() : shortName(a.label);
+const nameUrOf = (a: PlanAppliance) =>
+  (shortCounts.get(shortName(a.label)) ?? 0) > 1 ? a.labelUr : shortNameUr(a.labelUr);
 
 /**
  * Build every lever this household actually has, priced, best first.
@@ -260,24 +303,11 @@ function buildLevers(
   appliances: readonly PlanAppliance[],
   allInRate: number,
   ctx: PlanContext,
-): PlanLever[] {
+): { fixed: PlanLever[]; acResidual: number } {
   const out: PlanLever[] = [];
   const rs = (units: number) => Math.round(units * allInRate);
+  countNames(appliances);
 
-  /* TWO AIR CONDITIONERS MUST NOT BOTH BE "THE AIR CONDITIONER".
-     The short name drops everything after the comma, which reads well in a
-     sentence right up until a house has a 1.5 ton and a 1 ton and the plan
-     tells them to run "the air conditioner" for two different numbers of
-     hours. Where the short name is not unique, the size comes back. */
-  const shortCounts = new Map<string, number>();
-  for (const a of appliances) {
-    const n = shortName(a.label);
-    shortCounts.set(n, (shortCounts.get(n) ?? 0) + 1);
-  }
-  const nameOf = (a: PlanAppliance) =>
-    (shortCounts.get(shortName(a.label)) ?? 0) > 1 ? a.label.toLowerCase() : shortName(a.label);
-  const nameUrOf = (a: PlanAppliance) =>
-    (shortCounts.get(shortName(a.label)) ?? 0) > 1 ? a.labelUr : shortNameUr(a.labelUr);
 
   /* 1. THERMOSTAT. The largest free saving in any house with an air
         conditioner, and the one nobody thinks of as a saving at all. */
@@ -314,35 +344,6 @@ function buildLevers(
     }
   }
 
-  /* 2. HOURS, capped. Largest first, and never more than a third off any one
-        thing. The cap is the whole point: this is where the old plan produced
-        an instruction nobody would follow. */
-  for (const a of [...appliances].sort((x, y) => y.monthlyKwh - x.monthlyKwh)) {
-    if (a.hoursPerDay <= 0 || a.monthlyKwh <= 0) continue;
-    // Lights come off elsewhere only if there is nothing better; they are here
-    // like everything else, just smaller.
-    // An air conditioner is priced on what the thermostat step left behind.
-    const effectiveKwh = a.monthlyKwh * (isAc(a.id) ? acResidual : 1);
-    const unitsPerHour = effectiveKwh / a.hoursPerDay;
-    const dropHours = Math.round(a.hoursPerDay * MAX_HOURS_CUT_SHARE * 10) / 10;
-    if (dropHours < 0.5) continue;
-    const saved = dropHours * unitsPerHour;
-    if (saved < 1) continue;
-    const after = Math.round((a.hoursPerDay - dropHours) * 10) / 10;
-    out.push({
-      kind: 'hours',
-      claims: [a.id],
-      label:
-        `Run the ${nameOf(a)} for ${after} hours a day instead of ` +
-        `${Math.round(a.hoursPerDay * 10) / 10}`,
-      labelUr:
-        `${nameUrOf(a)} کو ${Math.round(a.hoursPerDay * 10) / 10} کے بجائے ` +
-        `${after} گھنٹے چلائیں`,
-      unitsSavedPerMonth: Math.round(saved),
-      monthlySavingPkr: rs(saved),
-    });
-  }
-
   /* 3. MOVING THE HOUR RATHER THAN CUTTING IT.
 
         On a time-of-use meter this is money without giving anything up: the
@@ -351,15 +352,24 @@ function buildLevers(
   const shiftable = appliances.filter((a) => isShiftable(a.id) && a.monthlyKwh > 0);
   const shiftableKwh = shiftable.reduce((s, a) => s + a.monthlyKwh, 0) * SHIFTABLE_SHARE;
   if (ctx.touShiftValuePkrPerUnit && ctx.touShiftValuePkrPerUnit > 0 && shiftableKwh >= 1) {
-    const names = shiftable.map((a) => shortName(a.label)).join(' and ');
+    const names = listOf(shiftable.map((a) => shortName(a.label)), 'and');
+    /* "late at night instead of the evening" is not an instruction, it is a
+       mood. The window is published and we have it, so it gets named. */
+    const w = ctx.peakWindow;
+    const when = w ? `before ${w.start} or after ${w.end}` : 'late at night';
+    const insteadOf = w ? `between ${w.start} and ${w.end}` : 'in the evening';
     out.push({
-      // Shifting does not consume the units, it moves them, so it claims
-      // nothing: a household can shift the iron AND iron less.
       kind: 'shift_peak',
-      claims: [],
+      /* The two shift levers move the same load to two different times, so
+         only one of them can be followed. Taking both told a household to run
+         the washing machine at midday AND late at night, and counted the
+         saving twice. They share a claim so `claims` picks one.
+         Cutting hours on those appliances is still allowed alongside: moving
+         the wash and doing less washing are different things. */
+      claims: ['__shiftable'],
       label:
-        `Run the ${names} late at night instead of the evening. ` +
-        `This moves the same units to the cheaper rate, so you give up nothing`,
+        `Run the ${names} ${when}, not ${insteadOf}. ` +
+        `Same units, cheaper rate, so you give up nothing`,
       labelUr:
         `${shiftable.map((a) => shortNameUr(a.labelUr)).join(' اور ')} شام کے بجائے رات دیر سے چلائیں۔ ` +
         `اس سے وہی units سستے ریٹ پر آ جاتے ہیں، اور آپ کو کچھ چھوڑنا نہیں پڑتا`,
@@ -375,12 +385,12 @@ function buildLevers(
   if ((ctx.solarKwp ?? 0) > 0 && shiftableKwh >= 1 && allInRate > exportCredit) {
     out.push({
       kind: 'shift_solar',
-      claims: [],
+      claims: ['__shiftable'],
       label:
-        `Run the ${shiftable.map((a) => shortName(a.label)).join(' and ')} in the middle of the day ` +
+        `Run the ${listOf(shiftable.map((a) => shortName(a.label)), 'and')} in the middle of the day ` +
         `while your panels are making power, instead of after dark`,
       labelUr:
-        `${shiftable.map((a) => shortNameUr(a.labelUr)).join(' اور ')} اندھیرے کے بعد کے بجائے ` +
+        `${listOf(shiftable.map((a) => shortNameUr(a.labelUr)), 'اور')} اندھیرے کے بعد کے بجائے ` +
         `دوپہر میں چلائیں، جب آپ کے پینل بجلی بنا رہے ہوتے ہیں`,
       unitsSavedPerMonth: 0,
       monthlySavingPkr: Math.round(shiftableKwh * (allInRate - exportCredit)),
@@ -395,14 +405,90 @@ function buildLevers(
     out.push({
       kind: 'timer',
       claims: [a.id],
-      label: `Put the ${nameOf(a)} on a timer so it is not heating all day`,
+      label:
+        a.id === 'geyser_electric'
+          ? `Put the ${nameOf(a)} on a timer so it is not heating all day`
+          : `Put the ${nameOf(a)} on a timer so it is not running all day`,
       labelUr: `${nameUrOf(a)} پر ٹائمر لگا دیں تاکہ وہ سارا دن نہ چلے`,
       unitsSavedPerMonth: Math.round(saved),
       monthlySavingPkr: rs(saved),
     });
   }
 
-  return out.sort((x, y) => y.monthlySavingPkr - x.monthlySavingPkr);
+  return { fixed: out, acResidual };
+}
+
+/**
+ * Hours off the appliances, sized to what is still missing.
+ *
+ * THE BUG THIS REPLACES. Every hours lever used to take its maximum, a third
+ * off whatever it touched, whether or not a third was needed. Against a
+ * Rs 8,233 gap the plan came back with Rs 15,166 of savings, told the reader
+ * their Rs 23,233 bill would land at Rs 8,067, and opened by asking them to run
+ * their air conditioner for 12.7 hours instead of 19. Two of those three are
+ * simply false and the third is an instruction nobody follows.
+ *
+ * So the cut is derived from the shortfall rather than from a constant. What is
+ * still needed is spread across the appliances that actually run, in proportion
+ * to what each one uses, and each one is capped so no single appliance carries
+ * the whole plan. A small gap now produces "19 hours instead of 20" rather than
+ * a third off the biggest thing in the house.
+ */
+function hoursLevers(
+  appliances: readonly PlanAppliance[],
+  allInRate: number,
+  needPkr: number,
+  acResidual: number,
+  taken: ReadonlySet<string>,
+): PlanLever[] {
+  if (needPkr <= 0) return [];
+
+  const movable = appliances
+    .filter(
+      (a) => a.hoursPerDay > 0 && a.monthlyKwh > 0 && !taken.has(a.id) && !isAlwaysOn(a.id),
+    )
+    .map((a) => {
+      // An air conditioner is priced on what the thermostat step left behind.
+      const effectiveKwh = a.monthlyKwh * (isAc(a.id) ? acResidual : 1);
+      return {
+        a,
+        effectiveKwh,
+        unitsPerHour: effectiveKwh / a.hoursPerDay,
+        // The most this one appliance may ever give up.
+        capPkr: effectiveKwh * MAX_HOURS_CUT_SHARE * allInRate,
+      };
+    })
+    .filter((m) => m.unitsPerHour > 0)
+    .sort((x, y) => y.effectiveKwh - x.effectiveKwh);
+
+  const available = movable.reduce((sum, m) => sum + m.capPkr, 0);
+  if (available <= 0) return [];
+
+  /* Everybody gives up the same PROPORTION of what they can, which is what
+     spreads the plan. Taking it greedily from the biggest first is what
+     produced one huge cut and nothing else. */
+  const share = Math.min(1, needPkr / available);
+
+  const out: PlanLever[] = [];
+  for (const m of movable) {
+    const wantPkr = m.capPkr * share;
+    // Half an hour is the smallest instruction worth giving somebody.
+    const dropHours = Math.round((wantPkr / allInRate / m.unitsPerHour) * 2) / 2;
+    if (dropHours < 0.5) continue;
+    const saved = dropHours * m.unitsPerHour;
+    const before = Math.round(m.a.hoursPerDay * 10) / 10;
+    const after = Math.round((m.a.hoursPerDay - dropHours) * 10) / 10;
+    if (after >= before) continue;
+    out.push({
+      kind: 'hours',
+      claims: [m.a.id],
+      label: `Run the ${nameOf(m.a)} for ${after} hours a day instead of ${before}`,
+      labelUr: `${nameUrOf(m.a)} کو ${before} کے بجائے ${after} گھنٹے چلائیں`,
+      unitsSavedPerMonth: Math.round(saved),
+      monthlySavingPkr: Math.round(saved * allInRate),
+    });
+  }
+  return out;
 }
 
 /**
@@ -535,7 +621,8 @@ export function planToTarget(input: {
      either of them, which is why the old one could only ever say "run it
      less". */
   const gapPkr = Math.max(0, Math.round(currentBillPkr - targetBillPkr));
-  const menu = buildLevers(input.planAppliances ?? [], allInRate, input.context ?? {});
+  const built = buildLevers(input.planAppliances ?? [], allInRate, input.context ?? {});
+  const menu = built.fixed;
 
   /* Swaps come from the ranked list, which already prices them against the
      real slab position and carries the real upgrade costs. Only the ones that
@@ -570,17 +657,36 @@ export function planToTarget(input: {
     return y.monthlySavingPkr - x.monthlySavingPkr;
   });
 
-  /* Take until the gap closes, then keep going to three so the plan reads as a
-     plan rather than a single instruction. Five is the ceiling: past that the
-     reader is being handed a chore list and will do none of it. */
+  /* STOP AT THE TARGET. Do not sail past it.
+
+     Asked to reach Rs 15,000 from Rs 23,233, a gap of Rs 8,233, this returned
+     Rs 15,166 of savings and announced the bill would land at Rs 8,067. It did
+     that because it kept taking levers until it had three of them whether or
+     not the gap had already closed, and because every hours lever took its
+     maximum rather than what was needed. Somebody who asks to get to 15,000 is
+     telling you where to stop. */
   const levers: PlanLever[] = [];
   const spent = new Set<string>();
   let thermostatTaken = false;
   let found = 0;
+  /* Measured against what is STILL MISSING, not against the whole gap.
+     Against the whole gap, a Rs 978 fan swap looked reasonable next to a
+     Rs 8,233 target and was waved through to cover the last Rs 5. Some
+     overshoot is unavoidable, since a DC fan cannot be bought by halves; what
+     is avoidable is buying one to close a gap that is already closed. */
+  const OVERSHOOT_TOLERANCE = 1.5;
+
   for (const lever of menu) {
-    if (levers.length >= 5) break;
-    if (found >= gapPkr && levers.length >= 3) break;
+    if (levers.length >= 5 || found >= gapPkr) break;
     if (lever.monthlySavingPkr <= 0) continue;
+    /* Skip a lever that would carry them well past the target, IF the hours
+       can still finish the job. `hoursLevers` sizes itself to whatever is
+       left, so it can land on the number where a fixed step cannot. */
+    const stillMissing = gapPkr - found;
+    const canFillWithHours = (input.planAppliances ?? []).some(
+      (a) => a.hoursPerDay > 0 && a.monthlyKwh > 0 && !spent.has(a.id) && !isAlwaysOn(a.id),
+    );
+    if (lever.monthlySavingPkr > stillMissing * OVERSHOOT_TOLERANCE && canFillWithHours) continue;
     // One lever per appliance. See `claims`.
     if (lever.claims.some((id) => spent.has(id))) continue;
     /* A swap and the thermostat cannot both be counted on the same unit.
@@ -593,6 +699,24 @@ export function planToTarget(input: {
     for (const id of lever.claims) spent.add(id);
     if (lever.kind === 'thermostat') thermostatTaken = true;
     found += lever.monthlySavingPkr;
+  }
+
+  /* Whatever the fixed levers could not cover comes off the hours, sized to
+     the shortfall and spread across everything that runs. This is what turns
+     "run the air conditioner for 12.7 hours instead of 19" into a couple of
+     hours off several things, which is a plan somebody might actually do. */
+  if (found < gapPkr && levers.length < 5) {
+    for (const lever of hoursLevers(
+      input.planAppliances ?? [],
+      allInRate,
+      gapPkr - found,
+      built.acResidual,
+      spent,
+    )) {
+      if (levers.length >= 5) break;
+      levers.push(lever);
+      found += lever.monthlySavingPkr;
+    }
   }
 
   const totalMonthlySavingPkr = Math.round(found);
@@ -630,7 +754,12 @@ export function planToTarget(input: {
     levers,
     totalMonthlySavingPkr,
     reachedBillPkr,
-    reachesTarget: totalMonthlySavingPkr >= gapPkr,
+    /* Close enough IS there. Landing at Rs 15,005 against a Rs 15,000 target
+       is reaching it, and a plan that opens by apologising for five rupees has
+       misread what the number was for. Two percent, or fifty rupees, whichever
+       is larger. */
+    reachesTarget:
+      totalMonthlySavingPkr >= gapPkr - Math.max(50, gapPkr * 0.02),
     reachable: coveredAll >= unitsToCut - 0.5,
     shortfallUnits: Math.max(0, Math.round(remaining)),
     // Estimated, not derived. The step is measured and the tariff is notified,
