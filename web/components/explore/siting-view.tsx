@@ -377,10 +377,16 @@ export function SitingView() {
     if (narrow) setListOpen(false);
   }
 
+  /* Bare solar is not offered as an option here. It delivers 0 MW at 11pm
+     in all 8,200 cells, so its score is 0 and its cost per delivered MW is
+     undefined everywhere: a row that can never win, priced on a metric it
+     cannot answer. The finding is not dropped, since it is the reason the
+     storage option exists; it is stated once under the options instead of
+     being re-derived on every card. */
   const ranked = score
-    ? Object.entries(score.options).sort(
-        (a, b) => (b[1].composite_score ?? 0) - (a[1].composite_score ?? 0)
-      )
+    ? Object.entries(score.options)
+        .filter(([key]) => key !== "solar")
+        .sort((a, b) => (b[1].composite_score ?? 0) - (a[1].composite_score ?? 0))
     : [];
   const excludedVerdict = score?.verdict === "excluded";
   const winner = score && !excludedVerdict ? score.options[score.verdict] : null;
@@ -630,6 +636,12 @@ export function SitingView() {
             })}
           </div>
 
+          <p className="mt-2 text-[11px] leading-snug text-muted">
+            Solar on its own is not listed: it produces nothing at 11pm
+            anywhere in Pakistan, which is the whole reason the battery
+            option is here.
+          </p>
+
           {/* ── layer 3: the analytical view, collapsed ──────────────── */}
           <details className="mt-3 rounded-md border border-line">
             <summary className="cursor-pointer select-none px-2 py-1.5 text-[11px] font-semibold text-muted hover:text-fg">
@@ -730,7 +742,9 @@ export function SitingView() {
             )}
           </div>
           <div className="mt-1.5 flex gap-0.5 rounded-md bg-elevated p-0.5">
-            {Object.keys(top10.top10).map((k) => (
+            {Object.keys(top10.top10)
+              .filter((k) => k !== "solar")
+              .map((k) => (
               <button
                 key={k}
                 onClick={() => {
@@ -760,12 +774,9 @@ export function SitingView() {
               grades.length > 0 && grades.every((g) => g === grades[0]);
             return (
               <>
-                {/* per-tab subheading: bare solar is ranked on sunlight and
-                    grid access, not 11pm delivery, and says so */}
                 <p className="mt-1 px-1 text-[10px] leading-snug text-faint">
-                  {tab === "solar"
-                    ? "Pakistan's best solar land, ranked on sunlight and grid access. None of it produces at 11pm, which is why storage or wind carries the evening peak."
-                    : "Where 100 MW built buys the most power at 11pm, the hour Pakistan runs short."}
+                  Where 100 MW built buys the most power at 11pm, the hour
+                  Pakistan runs short.
                   {uniform && (
                     <span className="font-semibold text-muted">
                       {" "}
@@ -796,15 +807,9 @@ export function SitingView() {
                           </span>
                         </span>
                         <span className="mt-0.5 block text-muted">
-                          {tab === "solar"
-                            ? c.ref_100mw_annual_gwh != null
-                              ? `100 MW here ≈ ${Math.round(
-                                  c.ref_100mw_annual_gwh
-                                )} GWh/yr`
-                              : "annual energy unavailable"
-                            : `Delivers ${Math.round(
-                                c.firm_factor * 100
-                              )} of every 100 MW at the 11pm peak`}
+                          {`Delivers ${Math.round(
+                            c.firm_factor * 100
+                          )} of every 100 MW at the 11pm peak`}
                         </span>
                       </button>
                     </li>
