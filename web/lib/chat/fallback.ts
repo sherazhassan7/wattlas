@@ -139,9 +139,14 @@ const COPY: Record<Lang, FallbackCopy> = {
     planSaves: 'Saves about {amount}.',
     planCost: 'Costs {low} to {high}.',
     planPayback: 'Pays back in {from} to {to} months.',
-    planTotal: "That is about {total} a month, which puts you at {lands}.",
+    /* Two numbers, both named. "Total saving" was read as the new bill: they
+       are different quantities and only one of them is what somebody wants to
+       know. Whether the target is reached is said plainly rather than left to
+       be worked out from the two figures. */
+    planTotal:
+      'That cuts about {total} off, bringing your bill to about {lands}. That reaches your {target} target.',
     planTotalShort:
-      'That is about {total} a month, which gets you to {lands}. Not all the way to {target}, but a long way down.',
+      'That cuts about {total} off, bringing your bill to about {lands}. That does not quite reach {target}, but it is a long way down.',
   },
   ur: {
     charges:
@@ -166,9 +171,10 @@ const COPY: Record<Lang, FallbackCopy> = {
     planSaves: 'تقریباً {amount} بچت۔',
     planCost: 'لاگت {low} سے {high}۔',
     planPayback: '{from} سے {to} مہینوں میں لاگت پوری۔',
-    planTotal: 'یہ مہینے کے تقریباً {total} بنتے ہیں، یعنی آپ {lands} پر آ جاتے ہیں۔',
+    planTotal:
+      'اس سے بل تقریباً {total} کم ہو جاتا ہے، یعنی آپ کا بل تقریباً {lands} رہ جائے گا۔ یہ آپ کے {target} کے ہدف تک پہنچ جاتا ہے۔',
     planTotalShort:
-      'یہ مہینے کے تقریباً {total} بنتے ہیں، یعنی آپ {lands} پر آ جاتے ہیں۔ {target} تک تو نہیں، لیکن کافی نیچے۔',
+      'اس سے بل تقریباً {total} کم ہو جاتا ہے، یعنی آپ کا بل تقریباً {lands} رہ جائے گا۔ {target} تک تو نہیں پہنچتا، لیکن کافی نیچے آ جاتا ہے۔',
   },
 };
 

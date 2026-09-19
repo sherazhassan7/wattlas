@@ -313,6 +313,41 @@ function householdInput(ctx: HouseholdContext) {
   return ctx.household;
 }
 
+/** The peak window in words, for advice that has to name an hour. */
+function peakWindowFor(ctx: HouseholdContext) {
+  if (ctx.household.meterType !== 'tou') return undefined;
+  try {
+    const w = peakHourWindows(ctx) as { peakWindowSpoken?: string };
+    const [start, end] = (w.peakWindowSpoken ?? '').split(' to ');
+    return start && end ? { start, end } : undefined;
+  } catch {
+    // Not a time-of-use household after all. Nothing to name.
+    return undefined;
+  }
+}
+
+/**
+ * The roof, in the shape `rankedActions` needs to reason about it.
+ *
+ * Absent for the great majority who have no panels, which is what makes the
+ * solar advice appear only where it applies rather than being a paragraph
+ * every household reads past.
+ */
+function solarFor(ctx: HouseholdContext, selfConsumedKwh: number) {
+  const existing = ctx.household.existingSystem;
+  if (!existing?.kwp) return undefined;
+  return {
+    kwp: existing.kwp,
+    selfConsumedKwh,
+    exportCreditPkrPerUnit: solarCosts.exportCreditPkrPerUnit,
+    /* A system on the independent path sells nothing back, so a unit it cannot
+       use is wasted rather than credited. That doubles the value of moving a
+       load into daylight, and it is the difference between the two sentences
+       this produces. */
+    netMetered: (existing.path ?? 'grid_tied') === 'grid_tied',
+  };
+}
+
 function breakdownOf(ctx: HouseholdContext) {
   /* The household's own appliances become ordinary rows here, at the edge, so
      every tool below this point counts them without knowing they exist. */
@@ -345,6 +380,24 @@ function breakdownOf(ctx: HouseholdContext) {
         }
       : {}),
   });
+
+  /* REFUSE RATHER THAN PRICE THE IMPOSSIBLE.
+
+     Every tool below this point works off the breakdown, so a list that cannot
+     be reconciled with the meter poisons all of them at once. A reply once
+     told a household their air conditioner used 523 units in a month the meter
+     recorded 451, then ranked savings off that figure. The arithmetic was
+     fine; the input was not, and a polite answer built on it is worse than
+     asking one question.
+
+     A ToolError reaches the model as a sentence, so it asks for the meter
+     reading rather than crashing. See `inputsImplausible`. */
+  if (base.inputsImplausible) {
+    throw new ToolError(
+      `${base.inputsImplausible} Ask them to check the hours on their heaviest appliance, or to ` +
+        `read the UNITS figure off the bill again, and do not quote any saving until they have.`,
+    );
+  }
 
   /* A money column, when their bill total is on file.
      "Which appliance costs me the most" is a question about rupees, and the
@@ -594,6 +647,11 @@ function runTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
                 ...(ctx.household.mdiKw !== undefined ? { mdiKw: ctx.household.mdiKw } : {}),
               }
             : {}),
+          ...(() => {
+            const solar = solarFor(ctx, forPlan.solarSelfConsumedKwh);
+            const peakWindow = peakWindowFor(ctx);
+            return { ...(solar ? { solar } : {}), ...(peakWindow ? { peakWindow } : {}) };
+          })(),
         }),
       });
     }
@@ -637,6 +695,11 @@ function runTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
               ...(ctx.household.mdiKw !== undefined ? { mdiKw: ctx.household.mdiKw } : {}),
             }
           : {}),
+        ...(() => {
+          const solar = solarFor(ctx, breakdownOf(ctx).solarSelfConsumedKwh);
+          const peakWindow = peakWindowFor(ctx);
+          return { ...(solar ? { solar } : {}), ...(peakWindow ? { peakWindow } : {}) };
+        })(),
       }).slice(0, 3);
       /* The sum, given rather than left to be added.
          "Help me get my bill to 15k" is a natural thing to ask and the reply
@@ -645,9 +708,36 @@ function runTool(name: string, args: unknown, ctx: HouseholdContext): unknown {
          is the system working - but the household got a stonewall instead of
          an answer, and the fix for arithmetic the model keeps needing is a tool
          that returns it, not a better prompt about being careful. */
+      /* TWO NUMBERS, BOTH LABELLED.
+
+         "Total saving" was read by a household as their new bill. They are
+         different quantities and only one of them is the thing somebody wants
+         to know, so both are named and neither is left to be inferred.
+
+         Capped at the bill, because a plan cannot save more than the bill
+         costs. Uncapped, a list of overlapping suggestions could produce a
+         negative bill, which is how the arithmetic announces that the inputs
+         were wrong. */
+      const rawCombined = top.reduce((sum, x) => sum + x.monthlySavingPkr, 0);
+      const bill = ctx.billAmountPkr ?? null;
+      const goesDownBy = bill ? Math.min(rawCombined, bill) : rawCombined;
+
       return {
         actions: top,
-        combinedMonthlySavingPkr: top.reduce((sum, x) => sum + x.monthlySavingPkr, 0),
+        combinedMonthlySavingPkr: goesDownBy,
+        /* Named so a reply cannot confuse them. These are the two figures the
+           answer is required to state. */
+        billGoesDownByPkr: Math.round(goesDownBy),
+        newBillPkr: bill ? Math.round(bill - goesDownBy) : null,
+        howToSayIt: bill
+          ? `cuts about Rs ${Math.round(goesDownBy).toLocaleString('en-PK')} off, bringing the ` +
+            `bill to about Rs ${Math.round(bill - goesDownBy).toLocaleString('en-PK')}`
+          : 'no bill total on file, so only the saving can be stated, not the new bill',
+        /* Already deduplicated to one per appliance, so these may be added.
+           Before that they could not: "run the AC an hour less" and "cut the AC
+           from 18 hours to 15" were both on the list and the second contained
+           the first. */
+        savingsAreNonOverlapping: true,
         provenance: 'estimated',
         caveats: [
           /* Worded around the guard, deliberately. The obvious phrasing here is

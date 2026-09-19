@@ -122,6 +122,26 @@ export interface Breakdown {
   readonly unitsBeyondTopKVsActual: readonly number[] | null;
   readonly coveragePercent: number | null;
   readonly overOrUnderPercent: number | null;
+  /**
+   * The appliance list cannot be reconciled with the meter, so refuse.
+   *
+   * There has always been a coverage CAVEAT, and a caveat is the right answer
+   * when the list is merely rough. It is the wrong answer when the list is
+   * impossible: a reply once told a household their air conditioner alone used
+   * 523 units in a month the meter recorded 451, and then went on to price
+   * savings off it. Every figure after that point is arithmetic on a number
+   * that cannot be true, and presenting it politely does not make it less
+   * wrong.
+   *
+   * MEASURED AGAINST WHAT THEY USED, NOT WHAT THEY WERE BILLED. For a solar
+   * household those are different quantities and the list legitimately exceeds
+   * the bill: the roof supplied the difference. Checking against the bill would
+   * fail every solar house and ask it for a meter reading it had already given.
+   *
+   * Null when it is fine. A string when it is not, naming what does not add up,
+   * so the assistant can ask for the one thing that would settle it.
+   */
+  readonly inputsImplausible: string | null;
   /** Metered units the appliance list does not explain. Negative if it over-explains. */
   readonly unitsUnaccountedFor: number | null;
   /** Units this household's own panels supplied. Zero without solar. */
@@ -341,6 +361,34 @@ export function buildBreakdown(
     );
   }
 
+  /* THE LINE BETWEEN ROUGH AND IMPOSSIBLE.
+
+     A list covering 60% of the meter is rough, and a caveat is the honest
+     answer. A list covering 160% is not rough, it is wrong, and pricing
+     savings off it produces figures that cannot be true of anybody.
+
+     `usedUnits` already includes what the panels supplied, so a solar house is
+     measured against what it actually used rather than against what the grid
+     billed it. A single appliance exceeding the whole of that is checked
+     separately, because one bad hours entry - a 19-hour air conditioner - can
+     break the total on its own while the rest of the list is fine. */
+  const IMPLAUSIBLE_ABOVE = 1.5;
+  let implausible: string | null = null;
+  if (usedUnits !== null && coverage !== null && coverage > IMPLAUSIBLE_ABOVE) {
+    implausible =
+      `The appliances listed come to about ${Math.round(total)} units, but the meter says ` +
+      `${Math.round(usedUnits)}. Something in the list is running far more hours than it really ` +
+      `does, so any saving worked out from it would be wrong.`;
+  } else if (usedUnits !== null) {
+    const worst = withShare[0];
+    if (worst && worst.monthlyKwh > usedUnits) {
+      implausible =
+        `The ${worst.label.toLowerCase()} alone comes to about ${Math.round(worst.monthlyKwh)} ` +
+        `units, which is more than the ${Math.round(usedUnits)} the meter recorded for the whole ` +
+        `house. Its hours are almost certainly too high.`;
+    }
+  }
+
   if (coverage !== null && (coverage < 0.7 || coverage > 1.3)) {
     caveats.push(
       `This adds up to ${Math.round(total)} units against the ${Math.round(usedUnits!)} you used` +
@@ -410,6 +458,7 @@ export function buildBreakdown(
         : null,
     coveragePercent: coverage === null ? null : Math.round(coverage * 100),
     overOrUnderPercent: coverage === null ? null : Math.round((coverage - 1) * 100),
+    inputsImplausible: implausible,
     unitsUnaccountedFor: usedUnits !== null ? Math.round(usedUnits - total) : null,
     /** What the panels took off the meter, or zero. Quotable by the assistant. */
     solarSelfConsumedKwh: Math.round(solarSelfConsumed),
@@ -436,9 +485,61 @@ export interface ActionContext {
   readonly mdiKw?: number;
   /** @deprecated Derived from `meterType`. Kept so old callers still compile. */
   readonly hasTouMeter?: boolean;
+  /**
+   * The roof, as an input to the advice rather than a remark at the end of it.
+   *
+   * A household with panels needs different advice, and this function could not
+   * give it because it could not see them. Everything here was written for a
+   * house that buys every unit it uses: "run it less" is the only lever when
+   * every unit costs the same wherever it came from.
+   *
+   * With panels the important lever is WHEN, not how much. A unit moved into
+   * generation hours is a unit the roof covers instead of one sold back at a
+   * third of the price, and the saving is the gap between what importing costs
+   * and what exporting earns. That gap is the whole of the arithmetic and it
+   * cannot be guessed from the monthly total, which is why it is passed rather
+   * than inferred.
+   */
+  /**
+   * Their own peak window, already in words.
+   *
+   * This function has no city, and the window differs per DISCO and per
+   * season, so it cannot look one up. It used to say "your peak hours" and
+   * leave the household to find out when those were, which is a recommendation
+   * they cannot act on. Passed in by the caller, which does have the city.
+   */
+  readonly peakWindow?: { readonly start: string; readonly end: string };
+  readonly solar?: {
+    readonly kwp: number;
+    /** What the roof actually supplied this month, from the hourly overlap. */
+    readonly selfConsumedKwh: number;
+    /** What a unit sold back earns. Under net billing, far below import. */
+    readonly exportCreditPkrPerUnit: number;
+    /** True when they sell back at all. False for a system that just runs the house. */
+    readonly netMetered: boolean;
+  };
 }
 
 const isTou = (ctx: ActionContext) => ctx.meterType === 'tou';
+
+/** Loads whose HOUR is a choice: they run when somebody decides to run them. */
+const SHIFTABLE = ['iron', 'washing_machine', 'water_motor', 'geyser_electric'];
+
+/**
+ * A stand-in appliance id shared by every action that MOVES load rather than
+ * cutting it.
+ *
+ * Running the washing machine at midday and running it outside peak hours are
+ * the same instruction for most households, because midday is off-peak: the
+ * peak window is the evening. Both actions reach the same load, so listing both
+ * would recommend one thing twice and add the saving twice. They are not tied
+ * to a single appliance, so they share this instead, and the deduplication
+ * keeps whichever is worth more.
+ */
+const SHIFTED_LOAD = '__shifted_load';
+
+/** How much of a shiftable load can realistically move its hour. */
+const SHIFTABLE_SHARE = 0.6;
 
 function priceAction(ctx: ActionContext, unitsSaved: number): {
   saving: number;
@@ -487,6 +588,56 @@ function priceAction(ctx: ActionContext, unitsSaved: number): {
  * machine at night when their meter cannot tell the difference is advice that
  * costs them effort and saves them nothing.
  */
+/** "a, b and c", naming the household's own shiftable appliances. */
+function movedNames(breakdown: Breakdown): string {
+  const names = breakdown.items
+    .filter((i) => SHIFTABLE.includes(i.id) && i.monthlyKwh > 0)
+    .map((i) => i.label.split(',')[0]!.trim().toLowerCase());
+  if (names.length === 0) return '';
+  if (names.length === 1) return names[0]!;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+function movedNamesUr(breakdown: Breakdown): string {
+  const names = breakdown.items
+    .filter((i) => SHIFTABLE.includes(i.id) && i.monthlyKwh > 0)
+    .map((i) => i.labelUr.split('،')[0]!.trim());
+  if (names.length === 0) return '';
+  if (names.length === 1) return names[0]!;
+  return `${names.slice(0, -1).join('، ')} اور ${names[names.length - 1]}`;
+}
+
+/**
+ * ONE RECOMMENDATION PER APPLIANCE, and it is the strongest one.
+ *
+ * Two generators can each reach the same air conditioner. A reply listed "run
+ * the AC one hour less per day" and "cut the AC from 18 hours to 15" as two
+ * separate items and then added both savings into a total. They are the same
+ * appliance, the second contains the first, and the total was therefore larger
+ * than anything the household could actually save.
+ *
+ * Keeping the larger one is the right tie-break: it is the stronger version of
+ * the same advice, and it already includes whatever the weaker one asked for.
+ * Actions with no appliance - shifting load off peak, running under the panels
+ * - are kept as they are, because they touch the whole house rather than one
+ * machine and do not overlap each other here.
+ */
+function dedupeByAppliance(actions: readonly RankedAction[]): RankedAction[] {
+  const best = new Map<string, RankedAction>();
+  const unattached: RankedAction[] = [];
+  for (const action of actions) {
+    if (!action.applianceId) {
+      unattached.push(action);
+      continue;
+    }
+    const seen = best.get(action.applianceId);
+    if (!seen || action.monthlySavingPkr > seen.monthlySavingPkr) {
+      best.set(action.applianceId, action);
+    }
+  }
+  return [...unattached, ...Array.from(best.values())];
+}
+
 /** Close a comma-qualified name so it can sit inside a sentence. */
 function appositive(label: string): string {
   return label.includes(',') ? `${label},` : label;
@@ -605,9 +756,18 @@ export function rankedActions(
       peakUnits: Math.round(ctx.peakUnits ?? 0),
     });
     if (split.peakUnits > 0) {
-      // A quarter of the peak block is a cautious, achievable target: it is
-      // roughly one heavy appliance's worth, not a lifestyle change.
-      const shiftable = split.peakUnits * 0.25;
+      /* Priced off the household's OWN shiftable appliances, not off a flat
+         quarter of the peak block. "A quarter of peak" is a guess about a
+         house we can see: if they own an iron, a washing machine and a pump,
+         we know what those draw and how long they run, and the movable amount
+         is that, not a fraction of a total.
+
+         Capped by the peak block, because you cannot move out of peak more
+         than you used in peak. */
+      const movableKwh = breakdown.items
+        .filter((i) => SHIFTABLE.includes(i.id))
+        .reduce((sum, i) => sum + i.monthlyKwh, 0) * SHIFTABLE_SHARE;
+      const shiftable = Math.min(movableKwh > 0 ? movableKwh : split.peakUnits * 0.25, split.peakUnits);
       actions.push({
         id: 'shift_to_offpeak',
         kind: 'free',
@@ -618,9 +778,19 @@ export function rankedActions(
            it was ranking the action and declining to say when in one breath.
            The engine still names no times - it has no city and the windows are
            per-DISCO - it just stops slamming the door on the tool that does. */
+        applianceId: SHIFTED_LOAD,
+        /* The rate gap is the whole reason this works, so it is stated rather
+           than left as a number the reader has to take on trust. */
         label:
-          'Move heavy jobs, the washing machine and the iron, out of your peak hours',
-        labelUr: 'بھاری کام، واشنگ مشین اور استری، مہنگے اوقات سے باہر کریں',
+          `Move the ${movedNames(breakdown) || 'washing machine and iron'} out of your peak hours` +
+          (ctx.peakWindow ? `, which are ${ctx.peakWindow.start} to ${ctx.peakWindow.end}` : '') +
+          `. Peak costs Rs ${split.shiftValuePkrPerUnit.toFixed(2)} a unit more than off-peak, ` +
+          `so moving about ${Math.round(shiftable)} units is worth real money and costs you nothing`,
+        labelUr:
+          `${movedNamesUr(breakdown) || 'واشنگ مشین اور استری'} مہنگے اوقات سے باہر کریں` +
+          (ctx.peakWindow ? `، جو ${ctx.peakWindow.start} سے ${ctx.peakWindow.end} تک ہیں` : '') + `۔ ` +
+          `مہنگے اوقات میں فی یونٹ Rs ${split.shiftValuePkrPerUnit.toFixed(2)} زیادہ لگتا ہے، ` +
+          `تو تقریباً ${Math.round(shiftable)} units ہٹانا اصل پیسے کا فائدہ ہے اور اس کا کوئی خرچ نہیں`,
         unitsSavedPerMonth: 0,
         monthlySavingPkr: shiftable * split.shiftValuePkrPerUnit,
         costPkr: null,
@@ -631,5 +801,61 @@ export function rankedActions(
     }
   }
 
-  return actions.sort((a, b) => b.monthlySavingPkr - a.monthlySavingPkr);
+  /* THE ROOF CHANGES WHICH LEVER MATTERS.
+
+     For a house that buys every unit, the only question is how much. For a
+     house with panels the question is WHEN: a unit moved into generation hours
+     is one the roof covers instead of one sold back at a third of the price,
+     so the saving is the gap between what importing costs and what exporting
+     earns. On a system that does not sell back at all the gap is the whole
+     import rate, because the surplus was simply wasted.
+
+     This is why `solar` is an input rather than a sentence appended at the
+     end. The advice is different, not differently worded. */
+  const solar = ctx.solar;
+  if (solar && solar.kwp > 0) {
+    const movableKwh = breakdown.items
+      .filter((i) => SHIFTABLE.includes(i.id))
+      .reduce((sum, i) => sum + i.monthlyKwh, 0) * SHIFTABLE_SHARE;
+    // Cannot cover more with the roof than the roof makes spare.
+    const coverable = Math.min(movableKwh, Math.max(0, solar.selfConsumedKwh));
+    const importRate = ctx.monthlyUnits > 0 ? priceAction(ctx, 1).saving : 0;
+    /* Net metered: the unit was worth the export credit, now it is worth not
+       importing, so the gain is the difference. Not net metered: it was worth
+       nothing, so the gain is the whole import rate. */
+    const gainPerUnit = solar.netMetered
+      ? Math.max(0, importRate - solar.exportCreditPkrPerUnit)
+      : importRate;
+    if (coverable >= 1 && gainPerUnit > 0) {
+      actions.push({
+        id: 'run_under_solar',
+        applianceId: SHIFTED_LOAD,
+        kind: 'free',
+        label:
+          `Run the ${movedNames(breakdown) || 'washing machine and iron'} in the middle of the day, ` +
+          `while your ${solar.kwp} kW is generating. ` +
+          (solar.netMetered
+            ? `Each of those units is worth Rs ${importRate.toFixed(2)} used at home against ` +
+              `Rs ${solar.exportCreditPkrPerUnit.toFixed(2)} sold back, so about ` +
+              `${Math.round(coverable)} units moving is the saving`
+            : `Anything the house is not using at that moment is wasted, so about ` +
+              `${Math.round(coverable)} units moving is the saving`),
+        labelUr:
+          `${movedNamesUr(breakdown) || 'واشنگ مشین اور استری'} دوپہر میں چلائیں، جب آپ کا ` +
+          `${solar.kwp} kW بجلی بنا رہا ہوتا ہے۔ ` +
+          (solar.netMetered
+            ? `گھر میں استعمال ہونے والا ہر یونٹ Rs ${importRate.toFixed(2)} کا ہے جبکہ واپس بیچنے پر ` +
+              `Rs ${solar.exportCreditPkrPerUnit.toFixed(2)} کا، تو تقریباً ${Math.round(coverable)} units ہٹانا ہی بچت ہے`
+            : `اس وقت گھر جو استعمال نہ کرے وہ ضائع ہو جاتی ہے، تو تقریباً ${Math.round(coverable)} units ہٹانا ہی بچت ہے`),
+        unitsSavedPerMonth: 0,
+        monthlySavingPkr: coverable * gainPerUnit,
+        costPkr: null,
+        paybackMonths: null,
+        crossesBoundaryDownward: false,
+        provenance: 'estimated',
+      });
+    }
+  }
+
+  return dedupeByAppliance(actions).sort((a, b) => b.monthlySavingPkr - a.monthlySavingPkr);
 }

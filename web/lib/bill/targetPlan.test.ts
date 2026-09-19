@@ -390,9 +390,15 @@ describe('a target on the bill is answered, not refused', () => {
     const steps = Array.from(written.matchAll(/^\d+\..*?Saves about Rs ([\d,]+)/gm)).map((m) =>
       Number(m[1]!.replace(/,/g, '')),
     );
-    const total = Number(/That is about Rs ([\d,]+)/.exec(written)![1].replace(/,/g, ''));
+    // "That cuts about Rs N off, bringing your bill to about Rs M."
+    const total = Number(/cuts about Rs ([\d,]+) off/.exec(written)![1].replace(/,/g, ''));
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.reduce((a, b) => a + b, 0)).toBe(total);
+
+    /* And both numbers are named. "Total saving" was read by a household as
+       their new bill, so the line has to say which is which. */
+    expect(written).toMatch(/cuts about Rs [\d,]+ off/);
+    expect(written).toMatch(/bringing your bill to about Rs [\d,]+/);
   });
 
   it('says how close it gets when the target is out of reach', () => {

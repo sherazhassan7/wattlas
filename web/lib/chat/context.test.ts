@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTEXT_KEY,
   CONTEXT_VERSION,
+  handoffWasAskedFor,
   contextNumbers,
   contextSummaryMessage,
   greeting,
@@ -584,5 +585,40 @@ describe('the prompt is told which figures are ours, not theirs', () => {
 
   it('says nothing about assumptions when there are none', () => {
     expect(summariseForPrompt(parseContext(full)!)).not.toMatch(/NOT FROM THEM/);
+  });
+});
+
+describe('the chat panel opens only when somebody asked it to', () => {
+  /* Reported: pressing "Show me where my units go" threw the chat over the
+     results before the reader had seen a figure of their own. The results page
+     hands over its figures and a worked-out opening line the moment it
+     renders, and that was being treated as a request to open.
+
+     The figures still travel automatically. Only the opening waits. */
+
+  it('opens when the reader pressed something', () => {
+    expect(handoffWasAskedFor({ message: 'Here are my figures.' })).toBe(true);
+    expect(handoffWasAskedFor({ prefill: 'Why is my AC costing so much?' })).toBe(true);
+  });
+
+  it('does NOT open for the automatic handoff from the results page', () => {
+    // This is the exact shape Results.tsx sends on render.
+    expect(
+      handoffWasAskedFor({
+        opening: { text: '451 units in Lahore this month.', questions: ['Is solar worth it?'] },
+      }),
+    ).toBe(false);
+  });
+
+  it('does not open on an empty or missing handoff either', () => {
+    expect(handoffWasAskedFor({})).toBe(false);
+    expect(handoffWasAskedFor(null)).toBe(false);
+    expect(handoffWasAskedFor(undefined)).toBe(false);
+  });
+
+  it('treats an empty string as not asked', () => {
+    // A blank prefill is a bug upstream, not a request to open a panel.
+    expect(handoffWasAskedFor({ message: '' })).toBe(false);
+    expect(handoffWasAskedFor({ prefill: '' })).toBe(false);
   });
 });

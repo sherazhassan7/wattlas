@@ -5,7 +5,8 @@ import { ChevronUp, X } from 'lucide-react';
 
 import BijliBaba from '@/components/bijli-baba';
 import ChatPanel from './chat/ChatPanel';
-import { CONTEXT_EVENT, CONTEXT_HANDOFF } from '@/lib/chat/context';
+import { CONTEXT_EVENT, CONTEXT_HANDOFF, handoffWasAskedFor } from '@/lib/chat/context';
+import type { HandoffDetail } from '@/lib/chat/context';
 import type { Bill } from '@/lib/i18n/dictionaries/en/bill';
 
 /**
@@ -76,7 +77,31 @@ export default function ChatLauncher({
   }, []);
 
   useEffect(() => {
-    const onHandoff = () => openDock();
+    /* A HANDOFF IS NOT ALWAYS A REQUEST TO OPEN.
+
+       Two different things arrive on this event. One is the reader pressing
+       "Ask about these figures" or an "Ask about this" beside a section: they
+       asked, so the panel opens. The other is the results page quietly handing
+       over its figures and a worked-out opening line the moment it renders,
+       which nobody asked for.
+
+       Both were opening the panel, so submitting the form threw the chat over
+       the results before the reader had seen a single number of their own.
+       That is the exact behaviour the note below already forbids for a context
+       write, and there is no reason a handoff should be exempt.
+
+       So the silent one primes and waits: the opening line is buffered for
+       whenever they do press the bar, and the dot says there is something
+       there. Nothing is lost by waiting, because the panel is not where the
+       answer is. */
+    const onHandoff = (e: Event) => {
+      const detail = (e as CustomEvent<HandoffDetail>).detail;
+      if (handoffWasAskedFor(detail)) {
+        openDock();
+        return;
+      }
+      if (!openRef.current) setUnread(true);
+    };
     /* A context write while the dock is shut is the assistant learning
        something without anyone seeing it happen. The dot is the whole of the
        notification: no toast, no sound, no auto-open. Opening a panel someone

@@ -376,6 +376,25 @@ export function requestHandoff(detail: HandoffDetail): void {
   window.dispatchEvent(new CustomEvent(CONTEXT_HANDOFF, { detail }));
 }
 
+/**
+ * Did the READER ask for this, or did the page just hand something over?
+ *
+ * Two different things travel on the handoff event. Pressing "Ask about these
+ * figures", or an "Ask about this" beside a section, carries a `message` or a
+ * `prefill`: somebody asked, so the panel should open. The results page also
+ * hands over a worked-out opening line the moment it renders, carrying only
+ * `opening`, and nobody asked for that.
+ *
+ * Both used to open the panel, so submitting the form threw the chat over the
+ * results before the reader had seen a single figure of their own. The rule is
+ * named here rather than written inline in the launcher so it can be tested,
+ * and so that adding a `message` to the automatic handoff - which would bring
+ * the behaviour back - fails a test rather than shipping.
+ */
+export function handoffWasAskedFor(detail: HandoffDetail | null | undefined): boolean {
+  return !!detail?.message || !!detail?.prefill;
+}
+
 /** Claim the buffered handoff, if there is one. Reading it clears it. */
 export function takePendingHandoff(): HandoffDetail | null {
   const detail = pendingHandoff;
