@@ -366,7 +366,9 @@ export function ScenarioResults({
           <p className="eyebrow">Scenario result</p>
           {result && (
             <p className="mt-0.5 text-sm font-medium leading-snug text-fg">
-              {result.actions && result.actions.length > 1
+              {result.actions && isWorstCase(result.actions)
+                ? "You ran a worst-case climate year."
+                : result.actions && result.actions.length > 1
                 ? `You stacked ${result.actions.length} changes.`
                 : describeAction(result.action_desc).sentence}
             </p>
@@ -446,8 +448,14 @@ export function ScenarioResults({
             </div>
           )}
 
-          {/* Headline: the evening shortfall, before and after */}
-          <HeadlineBlock res={result} />
+          {/* Headline. When floods are in the stack, the honest number is
+              demand WITHOUT POWER (shortfall + demand the floods cut off):
+              otherwise disconnecting flooded homes reads as improvement. */}
+          {result.actions?.some((a) => a.type === "FLOOD_2022") ? (
+            <WithoutPowerBlock res={result} />
+          ) : (
+            <HeadlineBlock res={result} />
+          )}
 
           {/* CO2 at the scenario hour. Green only when it falls; a rise is
               red; "no change" is a real result worth saying - at a peak
@@ -747,6 +755,84 @@ function districtAlloc(
 }
 
 /* ── Headline: the evening shortfall, before and after ──────────────── */
+
+function isWorstCase(actions: { type: string }[]): boolean {
+  const t = new Set(actions.map((a) => a.type));
+  return t.has("DROUGHT") && t.has("HEATWAVE") && t.has("FLOOD_2022");
+}
+
+/* Shortfall plus flood-disconnected demand, so "worse" always reads worse. */
+function WithoutPowerBlock({ res }: { res: ScenarioResponse }) {
+  const uB = Math.max(0, -res.system_before_mw);
+  const uA = Math.max(0, -res.system_after_mw);
+  const floodCut = (res.actions ?? [])
+    .filter((a) => a.type === "FLOOD_2022")
+    .reduce((s, a) => s + (a.exposed_mw ?? 0), 0);
+  const total = uA + floodCut;
+  const worst = isWorstCase(res.actions ?? []);
+  const drought = (res.actions ?? []).find((a) => a.type === "DROUGHT");
+  const heat = (res.actions ?? []).find((a) => a.type === "HEATWAVE");
+  const when =
+    res.scenario === "peak" ? "the 11pm peak" : res.scenario_label;
+  return (
+    <div className="rounded-md border border-line bg-panel p-4">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+        Demand without power at {when}
+      </p>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-display text-2xl font-extrabold tabular-nums text-fg">
+          <span className="text-muted">{fmt(uB)}</span>
+          <span className="px-1.5 text-base font-normal text-faint"> to </span>
+          <span className={total > uB ? "text-danger" : "text-fg"}>
+            {fmt(total)}
+          </span>
+        </span>
+        <span className="text-sm font-semibold text-muted">MW</span>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+            total > uB + 0.5
+              ? "bg-danger/10 text-danger"
+              : total < uB - 0.5
+              ? "bg-ok/10 text-ok"
+              : "bg-elevated text-faint"
+          }`}
+        >
+          {total > uB
+            ? `+${fmt(total - uB)} MW`
+            : total < uB
+            ? `\u2212${fmt(uB - total)} MW`
+            : "no change"}
+        </span>
+      </div>
+      <p className="mt-2 text-sm leading-relaxed text-fg">
+        {worst
+          ? `In a worst-case climate year, about ${fmt(
+              total
+            )} MW of demand goes without power at ${when}, compared with ${fmt(
+              uB
+            )} MW today.`
+          : `With the floods counted honestly, about ${fmt(
+              total
+            )} MW of demand goes without power at ${when}: ${fmt(
+              uA
+            )} MW still short plus ${fmt(floodCut)} MW cut off by the water.`}{" "}
+        {worst && (
+          <>
+            Drought takes {fmt(drought?.hydro_lost_mw ?? 0)} MW of hydro, the
+            heatwave adds {fmt(heat?.demand_rise_mw ?? 0)} MW of demand and
+            removes {fmt(heat?.supply_fall_mw ?? 0)} MW of generation, and the
+            floods cut off {fmt(floodCut)} MW of demand.
+          </>
+        )}
+      </p>
+      <p className="mt-1.5 text-[11px] leading-snug text-muted">
+        Without power = the unserved shortfall plus the demand the floods
+        disconnect. The plain shortfall alone would fall when floods cut
+        people off, which would make the worst case look better than today.
+      </p>
+    </div>
+  );
+}
 
 function EmissionsLine({ em, when }: { em: EmissionsBlock; when: string }) {
   const d = em.delta_t_per_h;

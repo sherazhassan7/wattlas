@@ -458,7 +458,12 @@ def scenario(request: Request, req: ScenarioRequest):
         # attribution: with interactions it is not a well-defined quantity.
         "actions": [
             {k: v for k, v in f.items() if k in
-             ("index", "type", "province", "desc", "sentence")}
+             ("index", "type", "province", "desc", "sentence",
+              # per-action INPUT magnitudes (what the action changed),
+              # not output attribution - that stays undefined for stacks
+              "exposed_mw", "stations_offline", "demand_rise_mw",
+              "supply_fall_mw", "hydro_lost_mw", "delta_c",
+              "drought_year")}
             for f in result.actions
         ],
         "scenario": result.scenario,

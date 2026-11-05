@@ -15,7 +15,7 @@ import {
   Loader2,
   ChevronRight,
   Thermometer,
-ThermometerSun, Waves, CloudOff } from "lucide-react";
+ThermometerSun, Waves, CloudOff, CloudLightning } from "lucide-react";
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults, describeAction } from "./scenario-results";
@@ -140,6 +140,14 @@ const SCENARIO_TOOLS = [
     desc: "Same, on a wind profile rather than a solar one.",
     icon: Wind,
     color: "#2E9E8B",
+  },
+  {
+    id: "worst",
+    short: "Worst-case year",
+    label: "Run a worst-case climate year",
+    desc: "Drought, a 2050 heatwave and 2022-scale floods at once.",
+    icon: CloudLightning,
+    color: "#7A3B52",
   },
   {
     id: "drought",
@@ -315,19 +323,22 @@ export function ExploreConsole() {
     setScenarioError(null);
   }
 
-  /** The tool forms hand their change here instead of running it. */
+  /** The tool forms hand their change here instead of running it. The
+      worst-case tool stages several at once. */
   function addToPlan(req: ScenarioRequest) {
-    const action = req.action;
-    if (!action) return;
-    setPlan((prev) =>
-      prev.length >= MAX_PLAN
-        ? prev
-        : [...prev, {
-            id: Date.now() + Math.random(),
-            action,
-            sentence: planSentence(action),
-          }]
-    );
+    const staged = req.actions ?? (req.action ? [req.action] : []);
+    if (staged.length === 0) return;
+    setPlan((prev) => {
+      const room = MAX_PLAN - prev.length;
+      return [
+        ...prev,
+        ...staged.slice(0, Math.max(0, room)).map((action) => ({
+          id: Date.now() + Math.random(),
+          action,
+          sentence: planSentence(action),
+        })),
+      ];
+    });
     // the scenario and temperature belong to the run, not to one change:
     // the last one chosen wins, and the plan list says which
     setPlanScenario(req.scenario);

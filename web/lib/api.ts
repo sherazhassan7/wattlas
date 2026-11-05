@@ -277,6 +277,14 @@ export interface AppliedAction {
   province: string | null;
   desc:     string;
   sentence: string;
+  /** input magnitudes the action itself stated (not output attribution) */
+  exposed_mw?:      number;
+  stations_offline?: number;
+  demand_rise_mw?:  number;
+  supply_fall_mw?:  number;
+  hydro_lost_mw?:   number;
+  delta_c?:         number;
+  drought_year?:    number;
 }
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────

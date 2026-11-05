@@ -706,7 +706,40 @@ function DroughtForm({
   );
 }
 
-export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave" | "flood" | "drought";
+function WorstCaseForm({
+  onSubmit,
+  loading,
+}: {
+  onSubmit: (req: ScenarioRequest) => void;
+  loading: boolean;
+}) {
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onSubmit({
+      actions: [
+        { type: "DROUGHT" },
+        { type: "HEATWAVE", delta_c: 3, year: "2050", pathway: "ssp585" },
+        { type: "FLOOD_2022" },
+      ],
+      scenario: "peak",
+      temperature_c: null,
+    });
+  }
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      <p className="text-[11px] leading-snug text-muted">
+        Stacks the three climate scenarios in one run: hydro at its 2022
+        low, a 2050 SSP5-8.5 heatwave with a +3{"\u00b0"}C wave on top,
+        and 2022-scale floods. The result counts everyone without power
+        {" \u2014 "}the shortfall plus the demand the floods cut off
+        {" \u2014 "}so the floods cannot make the worst case look better.
+      </p>
+      <SubmitBtn loading={loading} label="Add worst-case year to plan" />
+    </form>
+  );
+}
+
+export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave" | "flood" | "drought" | "worst";
 
 export function ScenarioForm({
   tool,
@@ -739,6 +772,7 @@ export function ScenarioForm({
         {tool === "heatwave" && "Run a heatwave"}
         {tool === "flood" && "Repeat the 2022 floods"}
         {tool === "drought" && "Run a drought year"}
+        {tool === "worst" && "Run a worst-case climate year"}
       </div>
 
       {(tool === "solar" || tool === "wind") && (
@@ -761,6 +795,9 @@ export function ScenarioForm({
       )}
       {tool === "drought" && (
         <DroughtForm onSubmit={onSubmit} loading={loading} />
+      )}
+      {tool === "worst" && (
+        <WorstCaseForm onSubmit={onSubmit} loading={loading} />
       )}
     </div>
   );
