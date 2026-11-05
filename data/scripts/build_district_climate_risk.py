@@ -122,6 +122,10 @@ def main() -> None:
             flood_share=round(float(share.get(n, 0.0)), 4),
             unserved_today_mw=round(t, 1),
             added_worst_mw=round(max(0.0, w - t), 1),
+            # demand the 2022 floods disconnect in this district - used by
+            # the prepared/unprepared comparison to rank worst-hit
+            # districts on the same without-power convention
+            flood_cut_mw=round(float(flood_cut.get(n, 0.0)), 1),
         )
 
     def scale(vals: np.ndarray) -> np.ndarray:

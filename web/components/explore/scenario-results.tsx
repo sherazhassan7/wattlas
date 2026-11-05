@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { featureName } from "@/lib/i18n/feature-names";
 import { X, AlertTriangle, ChevronRight } from "lucide-react";
-import type { BatteryBlock, EmissionsBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
+import type { Action, BatteryBlock, EmissionsBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
+import { postScenario } from "@/lib/api";
 
 // ── Number formatting ─────────────────────────────────────────────────────────
 
@@ -351,10 +352,13 @@ export function ScenarioResults({
   result,
   error,
   onClear,
+  lastActions,
 }: {
   result: ScenarioResponse | null;
   error:  string | null;
   onClear: () => void;
+  /** the request actions of the shown run, for the prepared comparison */
+  lastActions?: Action[] | null;
 }) {
   if (!result && !error) return null;
 
@@ -461,6 +465,10 @@ export function ScenarioResults({
               red; "no change" is a real result worth saying - at a peak
               with a shortfall every fossil plant already runs, so clean
               additions cut load-shedding, not emissions. */}
+          {result.actions && isWorstCase(result.actions) && lastActions && (
+            <PreparedCompare base={result} baseActions={lastActions} />
+          )}
+
           {result.emissions && (
             <EmissionsLine
               em={result.emissions}
@@ -755,6 +763,285 @@ function districtAlloc(
 }
 
 /* ── Headline: the evening shortfall, before and after ──────────────── */
+
+/* ── "What if we'd prepared?" ────────────────────────────────────────
+   Reruns the same worst-case year with an illustrative preparation
+   package stacked on top and shows both side by side. Packages are
+   planning illustrations, not forecasts, and say so; costs use the
+   IRENA 2024 unit capex already cited in the siting engine. */
+
+const PKG = {
+  modest: { battery_mw: 2000, wind_mw: 1000, label: "Modest" },
+  ambitious: { battery_mw: 5000, wind_mw: 3000, label: "Ambitious" },
+};
+// IRENA Renewable Power Generation Costs in 2024 (the siting engine's
+// own constants): onshore wind 1.041 M$/MW; 4 h utility battery
+// 192 $/kWh x 4,000 kWh/MW = 0.768 M$/MW. ESTIMATED.
+const WIND_M_PER_MW = 1.041;
+const BATT_M_PER_MW = 0.768;
+
+function packageActions(batteryMw: number, windMw: number): Action[] {
+  const acts: Action[] = [];
+  if (batteryMw >= 4000) {
+    acts.push(
+      { type: "ADD_BATTERY", power_mw: Math.round(batteryMw / 2), duration_h: 4, province: "Punjab" },
+      { type: "ADD_BATTERY", power_mw: Math.round(batteryMw / 2), duration_h: 4, province: "Sindh" },
+    );
+  } else if (batteryMw > 0) {
+    acts.push({ type: "ADD_BATTERY", power_mw: batteryMw, duration_h: 4, province: "Punjab" });
+  }
+  if (windMw > 0) {
+    acts.push({
+      type: "ADD_PLANT", fuel: "wind", capacity_mw: windMw,
+      lat: 25.02, lon: 68.065,
+      name: `Preparation wind ${windMw} MW (Jhimpir corridor)`,
+    });
+  }
+  return acts;
+}
+
+function withoutPower(res: ScenarioResponse): number {
+  const uA = Math.max(0, -res.system_after_mw);
+  const flood = (res.actions ?? [])
+    .filter((a) => a.type === "FLOOD_2022")
+    .reduce((s, a) => s + (a.exposed_mw ?? 0), 0);
+  return uA + flood;
+}
+
+let floodCutCache: Record<string, number> | null = null;
+
+function worstDistricts(
+  base: BalanceBase,
+  res: ScenarioResponse,
+  floodCut: Record<string, number>
+): { name: string; mw: number }[] {
+  const alloc = districtAlloc(base, discoUnservedFrom(base, res.provinces_after));
+  const byName: Record<string, number> = {};
+  for (const d of alloc) byName[d.name] = (byName[d.name] ?? 0) + d.mw;
+  const hasFlood = (res.actions ?? []).some((a) => a.type === "FLOOD_2022");
+  if (hasFlood)
+    for (const [n, mw] of Object.entries(floodCut))
+      byName[n] = (byName[n] ?? 0) + mw;
+  return Object.entries(byName)
+    .map(([name, mw]) => ({ name, mw }))
+    .sort((a, b) => b.mw - a.mw)
+    .slice(0, 5);
+}
+
+function PreparedCompare({
+  base,
+  baseActions,
+}: {
+  base: ScenarioResponse;
+  baseActions: Action[];
+}) {
+  const [preset, setPreset] = useState<keyof typeof PKG>("modest");
+  const [batteryMw, setBatteryMw] = useState(PKG.modest.battery_mw);
+  const [windMw, setWindMw] = useState(PKG.modest.wind_mw);
+  const [running, setRunning] = useState(false);
+  const [prepared, setPrepared] = useState<ScenarioResponse | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const balBase = useBalanceBase();
+  const [floodCut, setFloodCut] = useState<Record<string, number> | null>(floodCutCache);
+  useEffect(() => {
+    if (floodCutCache) return;
+    fetch("/data/district_climate_risk.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        floodCutCache = Object.fromEntries(
+          Object.entries(j.districts as Record<string, { flood_cut_mw?: number }>)
+            .map(([n, d]) => [n, d.flood_cut_mw ?? 0])
+            .filter(([, v]) => (v as number) > 0)
+        );
+        setFloodCut(floodCutCache);
+      })
+      .catch(() => {});
+  }, []);
+
+  const costBn =
+    (batteryMw * BATT_M_PER_MW + windMw * WIND_M_PER_MW) / 1000;
+
+  function pick(k: keyof typeof PKG) {
+    setPreset(k);
+    setBatteryMw(PKG[k].battery_mw);
+    setWindMw(PKG[k].wind_mw);
+    setPrepared(null);
+  }
+
+  async function run() {
+    setRunning(true);
+    setErr(null);
+    try {
+      const res = await postScenario({
+        actions: [...baseActions, ...packageActions(batteryMw, windMw)],
+        scenario: (base.scenario as "peak") ?? "peak",
+      });
+      setPrepared(res);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const beforeTotal = withoutPower(base);
+  const afterTotal = prepared ? withoutPower(prepared) : null;
+  const chargeShort = prepared?.batteries?.filter(
+    (b) => !b.charging.sufficient
+  );
+  const fmtB = (n: number) => n.toLocaleString("en-PK", { maximumFractionDigits: 0 });
+
+  return (
+    <div className="rounded-md border border-line bg-panel p-4">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+        What if we{"\u2019"}d prepared?
+      </p>
+      <p className="mt-1 text-[11px] leading-snug text-muted">
+        Rerun the same year with a preparation package built beforehand.
+        Illustrative planning packages, not forecasts; sizes are editable.
+      </p>
+      <div className="mt-2 flex gap-1">
+        {(Object.keys(PKG) as (keyof typeof PKG)[]).map((k) => (
+          <button
+            key={k}
+            onClick={() => pick(k)}
+            aria-pressed={preset === k}
+            className={`flex-1 rounded-[3px] border px-2 py-1.5 text-[11px] ${
+              preset === k
+                ? "border-amber bg-elevated font-semibold text-fg"
+                : "border-line text-muted hover:text-fg"
+            }`}
+          >
+            {PKG[k].label}: {fmtB(PKG[k].battery_mw)} MW batteries +{" "}
+            {fmtB(PKG[k].wind_mw)} MW wind
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+          Batteries, MW (4 h{batteryMw >= 4000 ? ", split Punjab/Sindh" : ", Punjab"})
+          <input
+            type="number"
+            min={0}
+            max={8000}
+            step={500}
+            value={batteryMw}
+            onChange={(e) => { setBatteryMw(Number(e.target.value)); setPrepared(null); }}
+            className="mt-1 w-full rounded-[3px] border border-line bg-elevated px-2 py-1.5 text-xs font-normal normal-case tracking-normal text-fg"
+          />
+        </label>
+        <label className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+          Corridor wind, MW (Jhimpir)
+          <input
+            type="number"
+            min={0}
+            max={6000}
+            step={500}
+            value={windMw}
+            onChange={(e) => { setWindMw(Number(e.target.value)); setPrepared(null); }}
+            className="mt-1 w-full rounded-[3px] border border-line bg-elevated px-2 py-1.5 text-xs font-normal normal-case tracking-normal text-fg"
+          />
+        </label>
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">
+        This package costs roughly{" "}
+        <span className="font-semibold text-fg">
+          ${costBn.toFixed(1)} billion
+        </span>{" "}
+        (IRENA 2024 unit costs: wind $1.04M/MW, 4 h battery $0.77M/MW
+        {"\u2009\u2013\u2009"}estimated, excludes grid connection).
+      </p>
+      <button
+        onClick={run}
+        disabled={running || (batteryMw <= 0 && windMw <= 0)}
+        className="mt-2 inline-flex w-full items-center justify-center rounded-[3px] bg-fg px-3 py-2 text-xs font-semibold text-panel transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {running ? "Running the prepared year\u2026" : "Run the prepared year"}
+      </button>
+      {err && <p className="mt-2 text-[11px] text-danger">{err}</p>}
+
+      {prepared && afterTotal !== null && (
+        <div className="mt-3 border-t border-line pt-3">
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { title: "Unprepared", res: base, total: beforeTotal },
+              { title: "Prepared", res: prepared, total: afterTotal },
+            ].map(({ title, res, total }) => (
+              <div key={title}>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+                  {title}
+                </p>
+                <p className="mt-0.5 font-display text-xl font-extrabold tabular-nums text-fg">
+                  {fmt(total)}{" "}
+                  <span className="text-xs font-normal text-muted">
+                    MW without power
+                  </span>
+                </p>
+                <p className="text-[11px] tabular-nums text-muted">
+                  {fmt(res.emissions?.after_t_per_h ?? 0)} t CO{"\u2082"}/h
+                </p>
+                {balBase && floodCut && (
+                  <ul className="mt-1.5 space-y-0.5">
+                    {worstDistricts(balBase, res, floodCut).map((d) => (
+                      <li
+                        key={d.name}
+                        className="flex justify-between text-[11px]"
+                      >
+                        <span className="text-fg">{d.name}</span>
+                        <span className="tabular-nums text-muted">
+                          {fmt(d.mw)} MW
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] leading-snug text-fg">
+            The package closes{" "}
+            <span className="font-semibold">
+              {fmt(Math.max(0, beforeTotal - afterTotal))} MW
+            </span>{" "}
+            of the worst-case gap
+            {beforeTotal > 0
+              ? ` (${Math.round(((beforeTotal - afterTotal) / beforeTotal) * 100)}%)`
+              : ""}
+            .
+          </p>
+          {Math.max(0, -prepared.system_after_mw) < 1 &&
+            afterTotal > 0 && (
+              <p className="mt-1.5 text-[11px] leading-snug text-muted">
+                What remains is almost entirely flood-disconnected demand.
+                No amount of generation reconnects a station under water
+                {"\u2009\u2013\u2009"}closing the rest means
+                flood-proofing the distribution network, not building more
+                megawatts. That is why a bigger package stops helping here.
+              </p>
+            )}
+          {chargeShort && chargeShort.length > 0 && (
+            <p className="mt-1.5 text-[11px] leading-snug text-danger">
+              The batteries cannot fully charge in this year: drought and
+              heat shrink the midday surplus they charge from
+              {chargeShort[0]
+                ? ` (${fmt(chargeShort[0].charging.daytime_surplus_mw)} MW available vs ${fmt(chargeShort[0].charging.required_draw_mw)} MW needed)`
+                : ""}
+              . The evening delivery shown already reflects that limit only
+              at the rated hour; treat the prepared number as the optimistic
+              end.
+            </p>
+          )}
+          <p className="mt-1.5 text-[10px] leading-snug text-faint">
+            Worst-hit districts share the without-power convention: allocated
+            unserved MW plus flood-disconnected demand. District shares are
+            derived allocations, not measurements.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function isWorstCase(actions: { type: string }[]): boolean {
   const t = new Set(actions.map((a) => a.type));

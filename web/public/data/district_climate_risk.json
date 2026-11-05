@@ -1,5 +1,5 @@
 {
-"label": "DERIVED index, equal weights: 2022 flood area share (UNOSAT, measured) + unserved MW at today's 11pm peak (engine allocation) + additional MW without power in the worst-case climate year (drought + 2050 SSP5-8.5 heatwave + 2022 floods; flood-disconnected demand counted). Each component scaled by its 95th percentile. No separate heat term: only national projections exist, heat enters through the worst-case component. CAVEAT: the VIIRS water class includes monsoon-inundated rice paddies, so flood shares over-read in the Punjab rice belt (Gujranwala, Sialkot, Hafizabad).",
+"label": "DERIVED index, equal weights: 2022 flood area share (UNOSAT, measured) + unserved MW at today's 11pm peak (engine allocation) + additional MW without power in the worst-case climate year (drought + 2050 SSP5-8.5 heatwave + 2022 floods; flood-disconnected demand counted). Each component scaled by its 95th percentile. No separate heat term: only national projections exist, heat enters through the worst-case component.",
 "worst_case": [
 {
 "type": "DROUGHT"
@@ -24,6 +24,7 @@
 "flood_share": 0.0001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -31,6 +32,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -38,6 +40,7 @@
 "flood_share": 0.0291,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 1.3,
+"flood_cut_mw": 1.3,
 "index": 0.016,
 "rating": "low"
 },
@@ -45,6 +48,7 @@
 "flood_share": 0.0103,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.005,
 "rating": "low"
 },
@@ -52,6 +56,7 @@
 "flood_share": 0.6752,
 "unserved_today_mw": 1.2,
 "added_worst_mw": 27.4,
+"flood_cut_mw": 27.8,
 "index": 0.367,
 "rating": "medium"
 },
@@ -59,6 +64,7 @@
 "flood_share": 0.0013,
 "unserved_today_mw": 1.7,
 "added_worst_mw": 0.3,
+"flood_cut_mw": 0.0,
 "index": 0.004,
 "rating": "low"
 },
@@ -66,6 +72,7 @@
 "flood_share": 0.0884,
 "unserved_today_mw": 1.5,
 "added_worst_mw": 5.8,
+"flood_cut_mw": 6.3,
 "index": 0.053,
 "rating": "low"
 },
@@ -73,6 +80,7 @@
 "flood_share": 0.0075,
 "unserved_today_mw": 1.4,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.006,
 "rating": "low"
 },
@@ -80,6 +88,7 @@
 "flood_share": 0.0007,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -87,6 +96,7 @@
 "flood_share": 0.0092,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.005,
 "rating": "low"
 },
@@ -94,6 +104,7 @@
 "flood_share": 0.0008,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -101,6 +112,7 @@
 "flood_share": 0.0025,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -108,6 +120,7 @@
 "flood_share": 0.0161,
 "unserved_today_mw": 1.3,
 "added_worst_mw": 0.2,
+"flood_cut_mw": 0.6,
 "index": 0.011,
 "rating": "low"
 },
@@ -115,6 +128,7 @@
 "flood_share": 0.0001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -122,6 +136,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -129,6 +144,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -136,6 +152,7 @@
 "flood_share": 0.0091,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
+"flood_cut_mw": 0.1,
 "index": 0.005,
 "rating": "low"
 },
@@ -143,6 +160,7 @@
 "flood_share": 0.0076,
 "unserved_today_mw": 8.4,
 "added_worst_mw": 1.4,
+"flood_cut_mw": 0.1,
 "index": 0.021,
 "rating": "low"
 },
@@ -150,6 +168,7 @@
 "flood_share": 0.0001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -157,6 +176,7 @@
 "flood_share": 0.1106,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 9.5,
+"flood_cut_mw": 9.5,
 "index": 0.066,
 "rating": "low"
 },
@@ -164,6 +184,7 @@
 "flood_share": 0.1736,
 "unserved_today_mw": 1.7,
 "added_worst_mw": 22.5,
+"flood_cut_mw": 23.2,
 "index": 0.115,
 "rating": "low"
 },
@@ -171,6 +192,7 @@
 "flood_share": 0.0698,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.034,
 "rating": "low"
 },
@@ -178,6 +200,7 @@
 "flood_share": 0.0685,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.034,
 "rating": "low"
 },
@@ -185,6 +208,7 @@
 "flood_share": 0.3138,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 14.9,
+"flood_cut_mw": 14.9,
 "index": 0.172,
 "rating": "low"
 },
@@ -192,6 +216,7 @@
 "flood_share": 0.3261,
 "unserved_today_mw": 9.4,
 "added_worst_mw": 1.5,
+"flood_cut_mw": 5.2,
 "index": 0.179,
 "rating": "low"
 },
@@ -199,6 +224,7 @@
 "flood_share": 0.0001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -206,6 +232,7 @@
 "flood_share": 0.0049,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.002,
 "rating": "low"
 },
@@ -213,6 +240,7 @@
 "flood_share": 0.1598,
 "unserved_today_mw": 1.3,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.081,
 "rating": "low"
 },
@@ -220,6 +248,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -227,6 +256,7 @@
 "flood_share": 0.0321,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.5,
+"flood_cut_mw": 0.5,
 "index": 0.016,
 "rating": "low"
 },
@@ -234,6 +264,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -241,6 +272,7 @@
 "flood_share": 0.068,
 "unserved_today_mw": 49.5,
 "added_worst_mw": 212.6,
+"flood_cut_mw": 231.1,
 "index": 0.375,
 "rating": "medium"
 },
@@ -248,6 +280,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -255,6 +288,7 @@
 "flood_share": 0.0003,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -262,6 +296,7 @@
 "flood_share": 0.2507,
 "unserved_today_mw": 4.8,
 "added_worst_mw": 7.6,
+"flood_cut_mw": 9.5,
 "index": 0.141,
 "rating": "low"
 },
@@ -269,6 +304,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -276,6 +312,7 @@
 "flood_share": 0.5562,
 "unserved_today_mw": 307.3,
 "added_worst_mw": 1338.7,
+"flood_cut_mw": 1454.0,
 "index": 0.94,
 "rating": "high"
 },
@@ -283,6 +320,7 @@
 "flood_share": 0.1815,
 "unserved_today_mw": 21.7,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.129,
 "rating": "low"
 },
@@ -290,6 +328,7 @@
 "flood_share": 0.0005,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -297,6 +336,7 @@
 "flood_share": 0.0372,
 "unserved_today_mw": 1.6,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.021,
 "rating": "low"
 },
@@ -304,6 +344,7 @@
 "flood_share": 0.6972,
 "unserved_today_mw": 26.8,
 "added_worst_mw": 53.7,
+"flood_cut_mw": 63.8,
 "index": 0.446,
 "rating": "medium"
 },
@@ -311,6 +352,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -318,6 +360,7 @@
 "flood_share": 0.0668,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.9,
+"flood_cut_mw": 0.9,
 "index": 0.034,
 "rating": "low"
 },
@@ -325,6 +368,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -332,6 +376,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -339,6 +384,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -346,6 +392,7 @@
 "flood_share": 0.2743,
 "unserved_today_mw": 57.9,
 "added_worst_mw": 502.0,
+"flood_cut_mw": 524.6,
 "index": 0.574,
 "rating": "high"
 },
@@ -353,6 +400,7 @@
 "flood_share": 0.0081,
 "unserved_today_mw": 11.3,
 "added_worst_mw": 1.7,
+"flood_cut_mw": 0.0,
 "index": 0.027,
 "rating": "low"
 },
@@ -360,6 +408,7 @@
 "flood_share": 0.9786,
 "unserved_today_mw": 9.1,
 "added_worst_mw": 66.4,
+"flood_cut_mw": 70.0,
 "index": 0.428,
 "rating": "medium"
 },
@@ -367,6 +416,7 @@
 "flood_share": 0.9869,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 71.2,
+"flood_cut_mw": 71.2,
 "index": 0.418,
 "rating": "medium"
 },
@@ -374,6 +424,7 @@
 "flood_share": 0.08,
 "unserved_today_mw": 1.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.041,
 "rating": "low"
 },
@@ -381,6 +432,7 @@
 "flood_share": 0.3937,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 5.3,
+"flood_cut_mw": 5.3,
 "index": 0.2,
 "rating": "low"
 },
@@ -388,6 +440,7 @@
 "flood_share": 0.1936,
 "unserved_today_mw": 3.3,
 "added_worst_mw": 47.6,
+"flood_cut_mw": 48.8,
 "index": 0.158,
 "rating": "low"
 },
@@ -395,6 +448,7 @@
 "flood_share": 0.0607,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.03,
 "rating": "low"
 },
@@ -402,6 +456,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -409,6 +464,7 @@
 "flood_share": 0.181,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.089,
 "rating": "low"
 },
@@ -416,6 +472,7 @@
 "flood_share": 0.0021,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
+"flood_cut_mw": 0.1,
 "index": 0.001,
 "rating": "low"
 },
@@ -423,6 +480,7 @@
 "flood_share": 0.6394,
 "unserved_today_mw": 7.5,
 "added_worst_mw": 34.8,
+"flood_cut_mw": 37.7,
 "index": 0.369,
 "rating": "medium"
 },
@@ -430,6 +488,7 @@
 "flood_share": 0.0023,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
+"flood_cut_mw": 0.1,
 "index": 0.001,
 "rating": "low"
 },
@@ -437,6 +496,7 @@
 "flood_share": 0.9007,
 "unserved_today_mw": 7.8,
 "added_worst_mw": 55.3,
+"flood_cut_mw": 58.3,
 "index": 0.413,
 "rating": "medium"
 },
@@ -444,6 +504,7 @@
 "flood_share": 0.1437,
 "unserved_today_mw": 22.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.111,
 "rating": "low"
 },
@@ -451,6 +512,7 @@
 "flood_share": 0.0092,
 "unserved_today_mw": 18.4,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.038,
 "rating": "low"
 },
@@ -458,6 +520,7 @@
 "flood_share": 0.1575,
 "unserved_today_mw": 9.5,
 "added_worst_mw": 10.4,
+"flood_cut_mw": 14.2,
 "index": 0.107,
 "rating": "low"
 },
@@ -465,6 +528,7 @@
 "flood_share": 0.0766,
 "unserved_today_mw": 2.0,
 "added_worst_mw": 11.4,
+"flood_cut_mw": 12.1,
 "index": 0.055,
 "rating": "low"
 },
@@ -472,6 +536,7 @@
 "flood_share": 0.0004,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -479,6 +544,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -486,6 +552,7 @@
 "flood_share": 0.0728,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.036,
 "rating": "low"
 },
@@ -493,6 +560,7 @@
 "flood_share": 0.0034,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.002,
 "rating": "low"
 },
@@ -500,6 +568,7 @@
 "flood_share": 0.0102,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 6.6,
+"flood_cut_mw": 6.6,
 "index": 0.013,
 "rating": "low"
 },
@@ -507,6 +576,7 @@
 "flood_share": 0.0013,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -514,6 +584,7 @@
 "flood_share": 0.0051,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.003,
 "rating": "low"
 },
@@ -521,6 +592,7 @@
 "flood_share": 0.0166,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 2.0,
+"flood_cut_mw": 2.0,
 "index": 0.011,
 "rating": "low"
 },
@@ -528,6 +600,7 @@
 "flood_share": 0.0021,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -535,6 +608,7 @@
 "flood_share": 0.0055,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.003,
 "rating": "low"
 },
@@ -542,6 +616,7 @@
 "flood_share": 0.0015,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -549,6 +624,7 @@
 "flood_share": 0.0051,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.003,
 "rating": "low"
 },
@@ -556,6 +632,7 @@
 "flood_share": 0.0545,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 32.3,
+"flood_cut_mw": 32.3,
 "index": 0.065,
 "rating": "low"
 },
@@ -563,6 +640,7 @@
 "flood_share": 0.0008,
 "unserved_today_mw": 4.7,
 "added_worst_mw": 0.8,
+"flood_cut_mw": 0.1,
 "index": 0.01,
 "rating": "low"
 },
@@ -570,6 +648,7 @@
 "flood_share": 0.0001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -577,6 +656,7 @@
 "flood_share": 0.0721,
 "unserved_today_mw": 444.9,
 "added_worst_mw": 312.1,
+"flood_cut_mw": 479.0,
 "index": 0.702,
 "rating": "high"
 },
@@ -584,6 +664,7 @@
 "flood_share": 0.0147,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.007,
 "rating": "low"
 },
@@ -591,6 +672,7 @@
 "flood_share": 0.9622,
 "unserved_today_mw": 16.7,
 "added_worst_mw": 119.5,
+"flood_cut_mw": 126.1,
 "index": 0.505,
 "rating": "medium"
 },
@@ -598,6 +680,7 @@
 "flood_share": 0.0485,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.024,
 "rating": "low"
 },
@@ -605,6 +688,7 @@
 "flood_share": 0.4801,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.236,
 "rating": "low"
 },
@@ -612,6 +696,7 @@
 "flood_share": 0.1033,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.051,
 "rating": "low"
 },
@@ -619,6 +704,7 @@
 "flood_share": 0.0065,
 "unserved_today_mw": 0.7,
 "added_worst_mw": 0.2,
+"flood_cut_mw": 0.5,
 "index": 0.005,
 "rating": "low"
 },
@@ -626,6 +712,7 @@
 "flood_share": 0.0006,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -633,6 +720,7 @@
 "flood_share": 0.0226,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.011,
 "rating": "low"
 },
@@ -640,6 +728,7 @@
 "flood_share": 0.0146,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.007,
 "rating": "low"
 },
@@ -647,6 +736,7 @@
 "flood_share": 0.0668,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 30.8,
+"flood_cut_mw": 30.8,
 "index": 0.069,
 "rating": "low"
 },
@@ -654,6 +744,7 @@
 "flood_share": 0.2347,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.115,
 "rating": "low"
 },
@@ -661,6 +752,7 @@
 "flood_share": 0.0017,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
+"flood_cut_mw": 0.1,
 "index": 0.001,
 "rating": "low"
 },
@@ -668,6 +760,7 @@
 "flood_share": 0.0329,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.016,
 "rating": "low"
 },
@@ -675,6 +768,7 @@
 "flood_share": 0.0122,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.006,
 "rating": "low"
 },
@@ -682,6 +776,7 @@
 "flood_share": 0.3948,
 "unserved_today_mw": 1.9,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.198,
 "rating": "low"
 },
@@ -689,6 +784,7 @@
 "flood_share": 0.1145,
 "unserved_today_mw": 1.5,
 "added_worst_mw": 6.1,
+"flood_cut_mw": 6.7,
 "index": 0.066,
 "rating": "low"
 },
@@ -696,6 +792,7 @@
 "flood_share": 0.0041,
 "unserved_today_mw": 8.9,
 "added_worst_mw": 1.7,
+"flood_cut_mw": 0.4,
 "index": 0.02,
 "rating": "low"
 },
@@ -703,6 +800,7 @@
 "flood_share": 0.2653,
 "unserved_today_mw": 2.5,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.135,
 "rating": "low"
 },
@@ -710,6 +808,7 @@
 "flood_share": 0.0051,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
+"flood_cut_mw": 0.1,
 "index": 0.003,
 "rating": "low"
 },
@@ -717,6 +816,7 @@
 "flood_share": 0.0887,
 "unserved_today_mw": 35.3,
 "added_worst_mw": 353.4,
+"flood_cut_mw": 366.6,
 "index": 0.441,
 "rating": "medium"
 },
@@ -724,6 +824,7 @@
 "flood_share": 0.0001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -731,6 +832,7 @@
 "flood_share": 0.0005,
 "unserved_today_mw": 5.9,
 "added_worst_mw": 0.9,
+"flood_cut_mw": 0.0,
 "index": 0.012,
 "rating": "low"
 },
@@ -738,6 +840,7 @@
 "flood_share": 0.1769,
 "unserved_today_mw": 0.9,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.089,
 "rating": "low"
 },
@@ -745,6 +848,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -752,6 +856,7 @@
 "flood_share": 0.5168,
 "unserved_today_mw": 2.1,
 "added_worst_mw": 17.4,
+"flood_cut_mw": 18.2,
 "index": 0.279,
 "rating": "low"
 },
@@ -759,6 +864,7 @@
 "flood_share": 0.3311,
 "unserved_today_mw": 6.5,
 "added_worst_mw": 16.6,
+"flood_cut_mw": 19.1,
 "index": 0.194,
 "rating": "low"
 },
@@ -766,6 +872,7 @@
 "flood_share": 0.6072,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 28.4,
+"flood_cut_mw": 28.4,
 "index": 0.332,
 "rating": "medium"
 },
@@ -773,6 +880,7 @@
 "flood_share": 0.6228,
 "unserved_today_mw": 6.2,
 "added_worst_mw": 46.4,
+"flood_cut_mw": 48.8,
 "index": 0.373,
 "rating": "medium"
 },
@@ -780,6 +888,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -787,6 +896,7 @@
 "flood_share": 0.0016,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -794,6 +904,7 @@
 "flood_share": 0.0897,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.044,
 "rating": "low"
 },
@@ -801,6 +912,7 @@
 "flood_share": 0.015,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.007,
 "rating": "low"
 },
@@ -808,6 +920,7 @@
 "flood_share": 0.1048,
 "unserved_today_mw": 9.8,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.069,
 "rating": "low"
 },
@@ -815,6 +928,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -822,6 +936,7 @@
 "flood_share": 0.0229,
 "unserved_today_mw": 0.9,
 "added_worst_mw": 2.0,
+"flood_cut_mw": 2.4,
 "index": 0.015,
 "rating": "low"
 },
@@ -829,6 +944,7 @@
 "flood_share": 0.0167,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.008,
 "rating": "low"
 },
@@ -836,6 +952,7 @@
 "flood_share": 0.0365,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 85.9,
+"flood_cut_mw": 85.9,
 "index": 0.12,
 "rating": "low"
 },
@@ -843,6 +960,7 @@
 "flood_share": 0.0021,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.2,
+"flood_cut_mw": 0.2,
 "index": 0.001,
 "rating": "low"
 },
@@ -850,6 +968,7 @@
 "flood_share": 0.0008,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -857,6 +976,7 @@
 "flood_share": 0.0004,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.6,
+"flood_cut_mw": 0.6,
 "index": 0.001,
 "rating": "low"
 },
@@ -864,6 +984,7 @@
 "flood_share": 0.056,
 "unserved_today_mw": 1.1,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.03,
 "rating": "low"
 },
@@ -871,6 +992,7 @@
 "flood_share": 0.1857,
 "unserved_today_mw": 0.3,
 "added_worst_mw": 5.0,
+"flood_cut_mw": 5.2,
 "index": 0.098,
 "rating": "low"
 },
@@ -878,6 +1000,7 @@
 "flood_share": 0.0139,
 "unserved_today_mw": 282.2,
 "added_worst_mw": 89.4,
+"flood_cut_mw": 46.7,
 "index": 0.446,
 "rating": "medium"
 },
@@ -885,6 +1008,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -892,6 +1016,7 @@
 "flood_share": 0.0345,
 "unserved_today_mw": 2.2,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.021,
 "rating": "low"
 },
@@ -899,6 +1024,7 @@
 "flood_share": 0.1756,
 "unserved_today_mw": 1.9,
 "added_worst_mw": 11.0,
+"flood_cut_mw": 11.8,
 "index": 0.103,
 "rating": "low"
 },
@@ -906,6 +1032,7 @@
 "flood_share": 0.0954,
 "unserved_today_mw": 2.7,
 "added_worst_mw": 4.4,
+"flood_cut_mw": 5.3,
 "index": 0.057,
 "rating": "low"
 },
@@ -913,6 +1040,7 @@
 "flood_share": 0.4783,
 "unserved_today_mw": 1.6,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.238,
 "rating": "low"
 },
@@ -920,6 +1048,7 @@
 "flood_share": 0.0021,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -927,6 +1056,7 @@
 "flood_share": 0.0131,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.4,
+"flood_cut_mw": 0.4,
 "index": 0.007,
 "rating": "low"
 },
@@ -934,6 +1064,7 @@
 "flood_share": 0.5003,
 "unserved_today_mw": 11.5,
 "added_worst_mw": 48.6,
+"flood_cut_mw": 52.9,
 "index": 0.325,
 "rating": "medium"
 },
@@ -941,6 +1072,7 @@
 "flood_share": 0.0092,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.005,
 "rating": "low"
 },
@@ -948,6 +1080,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -955,6 +1088,7 @@
 "flood_share": 0.9683,
 "unserved_today_mw": 11.6,
 "added_worst_mw": 86.6,
+"flood_cut_mw": 91.2,
 "index": 0.457,
 "rating": "medium"
 },
@@ -962,6 +1096,7 @@
 "flood_share": 0.6188,
 "unserved_today_mw": 34.2,
 "added_worst_mw": 257.0,
+"flood_cut_mw": 269.8,
 "index": 0.671,
 "rating": "high"
 },
@@ -969,6 +1104,7 @@
 "flood_share": 0.0323,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 1.1,
+"flood_cut_mw": 1.1,
 "index": 0.017,
 "rating": "low"
 },
@@ -976,6 +1112,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -983,6 +1120,7 @@
 "flood_share": 0.8251,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 12.9,
+"flood_cut_mw": 12.9,
 "index": 0.349,
 "rating": "medium"
 },
@@ -990,6 +1128,7 @@
 "flood_share": 0.0614,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 19.4,
+"flood_cut_mw": 19.4,
 "index": 0.053,
 "rating": "low"
 },
@@ -997,6 +1136,7 @@
 "flood_share": 0.0037,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.002,
 "rating": "low"
 },
@@ -1004,6 +1144,7 @@
 "flood_share": 0.0007,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -1011,6 +1152,7 @@
 "flood_share": 0.5895,
 "unserved_today_mw": 0.4,
 "added_worst_mw": 9.1,
+"flood_cut_mw": 9.3,
 "index": 0.302,
 "rating": "medium"
 },
@@ -1018,6 +1160,7 @@
 "flood_share": 0.2325,
 "unserved_today_mw": 178.0,
 "added_worst_mw": 237.0,
+"flood_cut_mw": 306.8,
 "index": 0.719,
 "rating": "high"
 },
@@ -1025,6 +1168,7 @@
 "flood_share": 0.0881,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 61.7,
+"flood_cut_mw": 61.7,
 "index": 0.116,
 "rating": "low"
 },
@@ -1032,6 +1176,7 @@
 "flood_share": 0.0186,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 2.2,
+"flood_cut_mw": 2.2,
 "index": 0.012,
 "rating": "low"
 },
@@ -1039,6 +1184,7 @@
 "flood_share": 0.0828,
 "unserved_today_mw": 1.4,
 "added_worst_mw": 3.5,
+"flood_cut_mw": 4.1,
 "index": 0.047,
 "rating": "low"
 },
@@ -1046,6 +1192,7 @@
 "flood_share": 0.6593,
 "unserved_today_mw": 1.1,
 "added_worst_mw": 10.0,
+"flood_cut_mw": 10.4,
 "index": 0.338,
 "rating": "medium"
 },
@@ -1053,6 +1200,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 },
@@ -1060,6 +1208,7 @@
 "flood_share": 0.0977,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 6.1,
+"flood_cut_mw": 6.1,
 "index": 0.055,
 "rating": "low"
 },
@@ -1067,6 +1216,7 @@
 "flood_share": 0.0372,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.018,
 "rating": "low"
 },
@@ -1074,6 +1224,7 @@
 "flood_share": 0.3552,
 "unserved_today_mw": 0.8,
 "added_worst_mw": 9.5,
+"flood_cut_mw": 9.8,
 "index": 0.187,
 "rating": "low"
 },
@@ -1081,6 +1232,7 @@
 "flood_share": 0.0693,
 "unserved_today_mw": 0.7,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.035,
 "rating": "low"
 },
@@ -1088,6 +1240,7 @@
 "flood_share": 0.0727,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.036,
 "rating": "low"
 },
@@ -1095,6 +1248,7 @@
 "flood_share": 0.1582,
 "unserved_today_mw": 0.7,
 "added_worst_mw": 3.8,
+"flood_cut_mw": 4.1,
 "index": 0.084,
 "rating": "low"
 },
@@ -1102,6 +1256,7 @@
 "flood_share": 0.0016,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -1109,6 +1264,7 @@
 "flood_share": 0.0084,
 "unserved_today_mw": 1.3,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.006,
 "rating": "low"
 },
@@ -1116,6 +1272,7 @@
 "flood_share": 0.0014,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.001,
 "rating": "low"
 },
@@ -1123,6 +1280,7 @@
 "flood_share": 0.0093,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 2.8,
+"flood_cut_mw": 2.8,
 "index": 0.008,
 "rating": "low"
 },
@@ -1130,6 +1288,7 @@
 "flood_share": 0.0058,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.003,
 "rating": "low"
 },
@@ -1137,6 +1296,7 @@
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
 "index": 0.0,
 "rating": "low"
 }

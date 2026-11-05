@@ -270,6 +270,7 @@ export function ExploreConsole() {
      the combined answer - not several separate runs added up. */
   const [plan, setPlan] = useState<{ id: number; action: Action; sentence: string }[]>([]);
   const [planScenario, setPlanScenario] = useState<Scenario>("peak");
+  const [lastRunActions, setLastRunActions] = useState<Action[] | null>(null);
   const [planTempC, setPlanTempC] = useState<number | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
 
@@ -367,6 +368,7 @@ export function ExploreConsole() {
     setScenarioError(null);
     try {
       const res = await postScenario(req);
+      setLastRunActions(req.actions ?? (req.action ? [req.action] : []));
       setResult(res);
       setCorridorUseLive(true);   // new result takes over the corridor layer
       const entry: HistoryEntry = {
@@ -956,6 +958,7 @@ export function ExploreConsole() {
                 result={result}
                 error={scenarioError}
                 onClear={clearResults}
+                lastActions={lastRunActions}
               />
             </div>
           )}
