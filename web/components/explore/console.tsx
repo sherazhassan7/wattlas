@@ -15,7 +15,7 @@ import {
   Loader2,
   ChevronRight,
   Thermometer,
-} from "lucide-react";
+ThermometerSun } from "lucide-react";
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults, describeAction } from "./scenario-results";
@@ -78,6 +78,12 @@ function planSentence(a: Action): string {
       return `Add a ${a.power_mw.toLocaleString("en-PK")} MW / ${a.duration_h} h battery in ${a.province}`;
     case "RETIRE_PLANT":
       return `Close ${a.plant_ref}`;
+    case "HEATWAVE":
+      return `Heatwave: +${a.delta_c}\u00b0C${
+        a.year && a.year !== "today"
+          ? ` in ${a.year} (${a.pathway === "ssp585" ? "SSP5-8.5" : "SSP2-4.5"})`
+          : " today"
+      }`;
     case "ADD_DEMAND":
       return `Add ${a.demand_mw.toLocaleString("en-PK")} MW of demand in ${a.province}`;
     default:
@@ -129,6 +135,14 @@ const SCENARIO_TOOLS = [
     desc: "Same, on a wind profile rather than a solar one.",
     icon: Wind,
     color: "#2E9E8B",
+  },
+  {
+    id: "heatwave",
+    short: "Heatwave",
+    label: "Run a heatwave",
+    desc: "Heat raises demand and derates gas, solar and lines.",
+    icon: ThermometerSun,
+    color: "#C94F2E",
   },
   {
     id: "battery",

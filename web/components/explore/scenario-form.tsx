@@ -517,11 +517,11 @@ function AddBatteryForm({
 
 // ── Shared submit button ──────────────────────────────────────────────────────
 
-function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
+function SubmitBtn({ loading, label, disabled }: { loading: boolean; label: string; disabled?: boolean }) {
   return (
     <button
       type="submit"
-      disabled={loading}
+      disabled={loading || disabled}
       /* Ink fill rather than `.btn-primary`. The brand accent is burnt orange in
          light mode, which shouted over the form and read as decoration; and the
          tool colour cannot back the button either (white on the solar gold is
@@ -546,7 +546,110 @@ function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
 
 // ── Exported compound component ───────────────────────────────────────────────
 
-export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery";
+function HeatwaveForm({
+  onSubmit,
+  loading,
+}: {
+  onSubmit: (req: ScenarioRequest) => void;
+  loading: boolean;
+}) {
+  const [year, setYear] = useState<"today" | "2035" | "2050">("today");
+  const [pathway, setPathway] = useState<"ssp245" | "ssp585">("ssp245");
+  const [waveC, setWaveC] = useState(3);
+  // CMIP6 JJA tasmax anomalies vs 1995-2014 (World Bank CCKP, model
+  // median) - mirror of data/clean/climate_tasmax_projections.json
+  const BASE: Record<string, Record<string, number>> = {
+    ssp245: { "2035": 0.61, "2050": 1.3 },
+    ssp585: { "2035": 0.76, "2050": 1.78 },
+  };
+  const base = year === "today" ? 0 : BASE[pathway][year];
+  const total = base + waveC;
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onSubmit({
+      action: { type: "HEATWAVE", delta_c: waveC, year, pathway },
+      scenario: "peak",
+      temperature_c: null,
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      <div>
+        <label className={LBL}>When</label>
+        <div className="flex gap-1">
+          {(["today", "2035", "2050"] as const).map((y) => (
+            <button
+              key={y}
+              type="button"
+              onClick={() => setYear(y)}
+              aria-pressed={year === y}
+              className={`flex-1 rounded-[3px] border px-2 py-1.5 text-xs ${
+                year === y
+                  ? "border-[var(--tool)] bg-elevated font-semibold text-fg"
+                  : "border-line text-muted hover:text-fg"
+              }`}
+            >
+              {y}
+            </button>
+          ))}
+        </div>
+      </div>
+      {year !== "today" && (
+        <div>
+          <label className={LBL}>Emissions pathway</label>
+          <div className="flex gap-1">
+            {(
+              [
+                ["ssp245", "SSP2-4.5 (middle road)"],
+                ["ssp585", "SSP5-8.5 (high)"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setPathway(id)}
+                aria-pressed={pathway === id}
+                className={`flex-1 rounded-[3px] border px-2 py-1.5 text-[11px] ${
+                  pathway === id
+                    ? "border-[var(--tool)] bg-elevated font-semibold text-fg"
+                    : "border-line text-muted hover:text-fg"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div>
+        <label className={LBL}>{`Heatwave on top: +${waveC.toFixed(1)}\u00b0C`}</label>
+        <input
+          type="range"
+          min={0}
+          max={5}
+          step={0.5}
+          value={waveC}
+          onChange={(e) => setWaveC(Number(e.target.value))}
+          className="w-full accent-[var(--tool)]"
+        />
+      </div>
+      <p className="text-[11px] leading-snug text-muted">
+        {year === "today"
+          ? `+${total.toFixed(1)}\u00b0C above the 33\u00b0C summer-peak reference.`
+          : `+${total.toFixed(1)}\u00b0C total: ${base.toFixed(1)}\u00b0C of projected ${year} warming (CMIP6 median) plus the ${waveC.toFixed(1)}\u00b0C heatwave.`}
+      </p>
+      <SubmitBtn
+        loading={loading}
+        label="Add heatwave to plan"
+        disabled={total <= 0}
+      />
+    </form>
+  );
+}
+
+export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave";
 
 export function ScenarioForm({
   tool,
@@ -576,6 +679,7 @@ export function ScenarioForm({
         {tool === "retire" && "Close a power plant"}
         {tool === "demand" && "Add electricity demand"}
         {tool === "battery" && "Add battery storage"}
+        {tool === "heatwave" && "Run a heatwave"}
       </div>
 
       {(tool === "solar" || tool === "wind") && (
@@ -589,6 +693,9 @@ export function ScenarioForm({
       )}
       {tool === "battery" && (
         <AddBatteryForm onSubmit={onSubmit} loading={loading} />
+      )}
+      {tool === "heatwave" && (
+        <HeatwaveForm onSubmit={onSubmit} loading={loading} />
       )}
     </div>
   );

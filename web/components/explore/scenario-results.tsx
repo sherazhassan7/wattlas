@@ -241,6 +241,26 @@ export function describeAction(desc: string): {
   const where =
     (place ? ` near ${place}` : "") + (prov ? `, in ${prov}` : "");
 
+  if (desc.startsWith("HEATWAVE")) {
+    const dt = grab(/\+([\d.]+) degC/);
+    const label = grab(/\(([^:]+):/) ?? "today";
+    const warm = grab(/([\d.]+) warming/);
+    const wave = grab(/([\d.]+) wave/);
+    const dem = grab(/demand \+(\d+) MW/);
+    const sup = grab(/supply -(\d+) MW/);
+    const lines = grab(/lines -([\d.]+%)/);
+    return {
+      sentence: `You ran a ${label === "today" ? "" : label + " "}heatwave of +${dt}\u00b0C${
+        label === "today" ? "" : " above today"
+      }.`,
+      rows: [
+        ["Temperature rise", `+${dt}\u00b0C (${warm}\u00b0C baseline warming + ${wave}\u00b0C heatwave)`],
+        ["Demand", `+${Number(dem).toLocaleString("en-PK")} MW (377 MW per \u00b0C past 33\u00b0C, measured fit)`],
+        ["Generation", `\u2212${Number(sup).toLocaleString("en-PK")} MW (gas \u22120.6%/\u00b0C, solar \u22120.4%/\u00b0C, literature)`],
+        ["Line capacity", `\u2212${lines} (ampacity ~1%/\u00b0C; shown on corridors, not in the balance)`],
+      ],
+    };
+  }
   if (desc.startsWith("ADD_PLANT")) {
     const fuel = grab(/fuel=([a-z]+)/) ?? "generation";
     const mw = grab(/nameplate=([\d,.]+)\s*MW/);

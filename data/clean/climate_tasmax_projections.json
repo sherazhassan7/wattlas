@@ -1,0 +1,9 @@
+{
+  "label": "Pakistan JJA (summer) mean of daily maximum temperature, CMIP6 multi-model median, World Bank Climate Change Knowledge Portal API (cckpapi.worldbank.org, cmip6-x0.25 climatology, ensemble_all_mean), fetched 2026-09-18. FORECAST (model median); anomalies are vs the CMIP6 historical 1995-2014 climatology so model bias cancels. Provincial series were not available through the API (empty response) - national values only.",
+  "historical_1995_2014_jja_tasmax_c": 34.49,
+  "anomaly_c": {
+    "ssp245": {"2030s": 0.61, "2050s": 1.30},
+    "ssp585": {"2030s": 0.76, "2050s": 1.78}
+  },
+  "periods": {"2030s": "2020-2039", "2050s": "2040-2059"}
+}

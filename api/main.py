@@ -194,6 +194,30 @@ def _df_to_rows(df: pd.DataFrame) -> list[dict]:
     return rows
 
 
+def _derate_corridors(rows: list, actions: list) -> list:
+    """Hot conductors carry less. A heatwave in the stack scales corridor
+    capacity by its line derate (Bartos et al. 2016, ~1%/degC) and the
+    utilization is recomputed. Display-level: the zonal balance itself
+    carries no line limits, and the corridor label already says so."""
+    factor = 1.0
+    for f in actions or []:
+        if f.get("type") == "HEATWAVE":
+            factor *= max(0.0, 1.0 - float(f.get("line_derate", 0.0)))
+    if factor >= 0.9999:
+        return rows
+    out = []
+    for r in rows:
+        r = dict(r)
+        for k in ("capacity", "capacity_min", "capacity_max"):
+            if r.get(k) is not None:
+                r[k] = round(float(r[k]) * factor, 1)
+        if r.get("capacity"):
+            r["utilization"] = round(float(r["required_mw"]) / r["capacity"], 3)
+        r["heat_derated"] = round(1.0 - factor, 3)
+        out.append(r)
+    return out
+
+
 def _validate_scenario(scenario: str) -> None:
     if scenario not in DEMAND_SCENARIOS:
         raise HTTPException(
@@ -223,6 +247,8 @@ class ActionBody(BaseModel):
       ADD_PLANT    : type, fuel, capacity_mw, lat, lon, name (optional)
       RETIRE_PLANT : type, plant_ref
       ADD_DEMAND   : type, demand_mw, province OR lat+lon
+      HEATWAVE     : type, delta_c (0-5), year (today|2035|2050),
+                     pathway (ssp245|ssp585)
     """
     type: str
     # ADD_PLANT
@@ -236,6 +262,10 @@ class ActionBody(BaseModel):
     # ADD_DEMAND
     demand_mw: Optional[float] = None
     province: Optional[str] = None
+    # HEATWAVE
+    delta_c: Optional[float] = None
+    year: Optional[str] = None
+    pathway: Optional[str] = None
     # ADD_BATTERY (also uses province)
     power_mw: Optional[float] = None
     duration_h: Optional[float] = None
@@ -453,8 +483,9 @@ def scenario(request: Request, req: ScenarioRequest):
         "provinces_after": _df_to_rows(result.after_prov),
         "corridors_before": corridor_stress_from_balance(result.before_prov,
                                                          _corridors),
-        "corridors_after": corridor_stress_from_balance(result.after_prov,
-                                                        _corridors),
+        "corridors_after": _derate_corridors(
+            corridor_stress_from_balance(result.after_prov, _corridors),
+            result.actions),
         "zones_before": zone_balances(result.before_prov),
         "zones_after": zone_balances(result.after_prov),
         "corridor_model": CORRIDOR_MODEL_LABEL,

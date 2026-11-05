@@ -842,7 +842,113 @@ def _do_add_demand(action: dict, w: _Working) -> dict:
     )
 
 
+# Heat derating of supply, per degree C above the scenario reference.
+# ESTIMATED, from published literature:
+#  - gas turbines/CCGTs: -0.6%/degC of capacity (De Sa & Al Zubaidy 2011,
+#    Applied Thermal Engineering 31: ~1.47 MW per degC on a 265 MW GT
+#    ~ 0.55%/degC; GE application data runs 0.5-0.9%/degC)
+#  - solar PV: -0.4%/degC (crystalline-Si power temperature coefficient,
+#    typical -0.35 to -0.45%/degC; module datasheet consensus). Applied
+#    ONLY to heat above the reference - GSA PVOUT already prices normal
+#    summer temperatures into the resource layer.
+#  - transmission ampacity: -1.0%/degC ambient above design (Bartos et
+#    al. 2016, Environ. Res. Lett. 11: summertime transmission capacity
+#    falls ~2-6% for ~2-5 degC of warming). The zonal balance carries no
+#    line limits, so this reaches the corridor display, not the balance.
+HEAT_DERATE_PER_C = {"gas": 0.006, "solar": 0.004, "line": 0.010}
+_GAS_LIKE = {"gas", "oil;gas", "gas;oil"}
+
+# CMIP6 JJA tasmax anomalies for Pakistan (World Bank CCKP, multi-model
+# median vs 1995-2014). FORECAST. data/clean/climate_tasmax_projections.json
+_PROJ_PATH = "data/clean/climate_tasmax_projections.json"
+_proj_cache: Optional[dict] = None
+
+
+def warming_anomaly_c(year: str, pathway: str) -> Optional[float]:
+    """Baseline warming (degC) for 'today'/'2035'/'2050' under a pathway."""
+    global _proj_cache
+    if year in (None, "", "today"):
+        return 0.0
+    if _proj_cache is None:
+        import json as _json
+        from pathlib import Path as _Path
+        for base in (_Path(_PROJ_PATH),
+                     _Path(__file__).resolve().parent.parent / _PROJ_PATH):
+            if base.exists():
+                _proj_cache = _json.loads(base.read_text())
+                break
+        else:
+            return None
+    key = {"2035": "2030s", "2050": "2050s"}.get(str(year))
+    if key is None:
+        return None
+    return _proj_cache["anomaly_c"].get(str(pathway), {}).get(key)
+
+
+def _do_heatwave(action: dict, w: _Working) -> dict:
+    wave_c = float(action.get("delta_c", 0.0))
+    if not 0.0 <= wave_c <= 5.0:
+        raise ValueError("delta_c must be between 0 and 5 degC")
+    year = str(action.get("year", "today"))
+    pathway = str(action.get("pathway", "ssp245"))
+    if pathway not in ("ssp245", "ssp585"):
+        raise ValueError("pathway must be ssp245 or ssp585")
+    base_c = warming_anomaly_c(year, pathway)
+    if base_c is None:
+        raise ValueError(
+            f"No warming projection for year='{year}', pathway='{pathway}'. "
+            f"Use year in (today, 2035, 2050), pathway in (ssp245, ssp585).")
+    dt = base_c + wave_c
+    if dt <= 0:
+        raise ValueError("A heatwave of +0 degC in 'today' changes nothing.")
+
+    # demand: the measured slope, 377.3 MW/degC past the 33 degC reference
+    # (NPCC x REWDP regression). night_peak has no fitted slope - the
+    # regression is summer-heavy - so demand holds and a warning says so.
+    if w.scenario in SCENARIO_REF_TEMP:
+        demand_rise = TEMP_SENSITIVITY["slope_pk_mwpc"] * dt
+        w.nat_mw += demand_rise
+    else:
+        demand_rise = 0.0
+        w.warnings.append(
+            "No fitted demand-temperature slope for this scenario's season; "
+            "the heatwave derates supply only here.")
+
+    # supply: derate gas-like and solar capacity in place, counting the
+    # loss at THIS scenario's availability so the sentence matches the
+    # balance change
+    gas_f = HEAT_DERATE_PER_C["gas"] * dt
+    sol_f = HEAT_DERATE_PER_C["solar"] * dt
+    lost = 0.0
+    fuels = w.plants.fuel.astype(str).str.lower().str.strip()
+    for mask, frac in ((fuels.isin(_GAS_LIKE), gas_f),
+                       ((fuels == "solar"), sol_f)):
+        for i in w.plants.index[mask & w.plants.capacity_mw.notna()]:
+            r = w.plants.loc[i]
+            lost += float(r.capacity_mw) * frac * row_availability(r, w.scenario)
+        w.plants.loc[mask, "capacity_mw"] = (
+            w.plants.loc[mask, "capacity_mw"] * (1.0 - frac))
+
+    pathway_name = {"ssp245": "SSP2-4.5", "ssp585": "SSP5-8.5"}[pathway]
+    label = "today" if year == "today" else f"{year} {pathway_name}"
+    return dict(
+        type="HEATWAVE", province=None, delta_c=dt, wave_c=wave_c,
+        base_warming_c=base_c, year=year, pathway=pathway,
+        demand_rise_mw=round(demand_rise, 1), supply_fall_mw=round(lost, 1),
+        line_derate=HEAT_DERATE_PER_C["line"] * dt,
+        desc=(f"HEATWAVE: +{dt:.1f} degC ({label}: {base_c:.1f} warming "
+              f"+ {wave_c:.1f} wave) | demand +{demand_rise:.0f} MW | "
+              f"supply -{lost:.0f} MW | lines -{HEAT_DERATE_PER_C['line'] * dt:.1%}"),
+        sentence=((f"ran a heatwave of +{dt:.1f} degC today: "
+                   if year == "today"
+                   else f"ran a {label} heatwave of +{dt:.1f} degC: ")
+                  + f"demand up {demand_rise:,.0f} MW, generation down "
+                  f"{lost:,.0f} MW"),
+    )
+
+
 _ACTION_HANDLERS = {
+    "HEATWAVE":     _do_heatwave,
     "ADD_PLANT":    _do_add_plant,
     "ADD_BATTERY":  _do_add_battery,
     "RETIRE_PLANT": _do_retire_plant,
@@ -924,8 +1030,11 @@ def apply_regional_scenarios(
     w = _fresh_working(state, scenario, eff_nat)
     facts = _run_actions(actions, w)
 
-    nat_override = w.nat_mw if any(f["type"] == "ADD_DEMAND" for f in facts) \
-        else baseline_nat_mw
+    nat_override = (w.nat_mw
+                    if any(f["type"] in ("ADD_DEMAND", "HEATWAVE")
+                           and f.get("demand_rise_mw", 1) != 0
+                           for f in facts)
+                    else baseline_nat_mw)
     after_df = compute_regional_balance(
         state, scenario,
         plants_override=w.plants,

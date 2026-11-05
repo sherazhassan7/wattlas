@@ -206,7 +206,16 @@ export interface AddBatteryAction {
   province:   string;
 }
 
+export interface HeatwaveAction {
+  type:     "HEATWAVE";
+  /** heatwave on top of the year's baseline warming, 0-5 degC */
+  delta_c:  number;
+  year?:    "today" | "2035" | "2050";
+  pathway?: "ssp245" | "ssp585";
+}
+
 export type Action =
+  | HeatwaveAction
   | AddPlantAction
   | RetirePlantAction
   | AddDemandAction
