@@ -100,6 +100,7 @@ const LAYER_GROUPS = ["Generation", "Stations", "Analysis", "Power lines", "Esti
 const LAYERS = [
   { id: "plants",      group: "Generation",  label: "Power plants",              tip: "Every generating station, coloured by fuel · 231 plants", swatch: "#E8A13C", count: 231,   estimated: false, advanced: false },
   { id: "provinces",   group: "Analysis",    label: "Supply vs demand by province", tip: "Modelled: does each province make enough power for its own demand? Red = short, green = spare.", swatch: "#B23A2E", count: 5,  estimated: true,  advanced: false },
+  { id: "climaterisk", group: "Analysis",   label: "Climate risk by district",  tip: "Derived index, equal weights: 2022 flood share + unserved MW at today's peak + extra MW without power in a worst-case climate year.", swatch: "#B23A2E", count: 160, estimated: true, advanced: false },
   { id: "flood2022",   group: "Analysis",    label: "2022 flood exposure",       tip: "Satellite-mapped 2022 flood water (UNOSAT VIIRS, Jul-Aug 2022). 35 grid stations at surveyed locations stood in it.", swatch: "#3E7FA8", count: 35, estimated: false, advanced: false },
   { id: "corridor",    group: "Analysis",    label: "Congested power routes",    tip: "Where the power that needs to move between regions gets close to what the lines can carry.", swatch: "#2E9E8B", count: 7, estimated: false, advanced: false },
   { id: "ntdc500",     group: "Power lines", label: "Main grid lines",           tip: "500 kV, the highest-voltage national backbone · NTDC", swatch: "#B23A2E", count: 73,    estimated: false, advanced: false },
@@ -254,7 +255,7 @@ export function ExploreConsole() {
     plants: true, provinces: true, corridor: true, ntdc500: true,
     ntdc220: true, ntdcPlanned: true, subs: true, stations: true,
     "132": true, "66": true, osmhv: true, unknown: true, mv: true,
-    flood2022: false,
+    flood2022: false, climaterisk: false,
   });
 
   // Scenario state

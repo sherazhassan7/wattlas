@@ -13,7 +13,16 @@ import type maplibregl from "maplibre-gl";
  * exactly as the style had them.
  */
 export function applyLabelLanguage(map: maplibregl.Map): void {
-  const field = ["coalesce", ["get", "name_en"], ["get", "name"]];
+  // The tiles behind the style carry "name:en" (colon form, OpenMapTiles/
+  // Protomaps schema), while the CARTO style's own token says "name_en".
+  // Cover both, then the transliteration, then the local script.
+  const field = [
+    "coalesce",
+    ["get", "name_en"],
+    ["get", "name:en"],
+    ["get", "name:latin"],
+    ["get", "name"],
+  ];
 
   let layers: maplibregl.LayerSpecification[] = [];
   try {

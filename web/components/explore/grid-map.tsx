@@ -339,11 +339,15 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("corridor-n1-critical", !!cur.corridor);
     set("stations-l1", !!cur.stations);
     set("stations-l2", !!cur.stations);
-    set("province-fill", !!cur.provinces);
-    set("province-outline", !!cur.provinces);
+    // the risk choropleth answers a different question with the same
+    // canvas; both fills at once are unreadable, so provinces yield
+    set("province-fill", !!cur.provinces && !cur.climaterisk);
+    set("province-outline", !!cur.provinces && !cur.climaterisk);
     set("ntdc-subs", !!cur.subs);
     set("flood-2022-fill", !!cur.flood2022);
     set("flood-2022-line", !!cur.flood2022);
+    set("district-risk-fill", !!cur.climaterisk);
+    set("district-risk-line", !!cur.climaterisk);
     set("ntdc-subs-ring", !!cur.subs);
     // invisible click/hover targets follow their visible layer exactly, so a
     // hidden dot is never clickable
@@ -471,6 +475,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     map.on("load", async () => {
       // basemap place labels stay in English at every zoom
       applyLabelLanguage(map);
+      // debug/console handle; harmless in production
+      (window as unknown as { __gridMap?: maplibregl.Map }).__gridMap = map;
       clearTimeout(failTimer);
       map.resize(); // guard against a 0-size container at init
       requestAnimationFrame(() => map.resize());
@@ -556,6 +562,58 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         }
       } catch {
         /* flood layer missing: the toggle simply shows nothing */
+      }
+
+      const riskDataRef = { current: null as Record<string, {
+        flood_share: number; unserved_today_mw: number;
+        added_worst_mw: number; rating: string }> | null };
+      // district climate-risk choropleth (off by default). Colour by the
+      // derived low/medium/high rating; hover card carries the three
+      // components in plain words.
+      try {
+        const [riskResp, distResp] = await Promise.all([
+          fetch("/data/district_climate_risk.json"),
+          fetch("/data/pk_districts_simplified.geojson"),
+        ]);
+        if (riskResp.ok && distResp.ok) {
+          const risk = await riskResp.json();
+          const dgj = await distResp.json();
+          for (const f of dgj.features) {
+            const r = risk.districts[f.properties.adm2_name];
+            f.properties._risk = r ? r.rating : "low";
+            f.properties._risk_index = r ? r.index : 0;
+          }
+          riskDataRef.current = risk.districts;
+          map.addSource("district-risk", { type: "geojson", data: dgj });
+          map.addLayer({
+            id: "district-risk-fill",
+            type: "fill",
+            source: "district-risk",
+            layout: { visibility: "none" },
+            paint: {
+              "fill-color": [
+                "match", ["get", "_risk"],
+                "high", "#B23A2E",
+                "medium", "#C47E25",
+                "#9AA3A8",
+              ],
+              "fill-opacity": [
+                "match", ["get", "_risk"],
+                "high", 0.42, "medium", 0.3, 0.1,
+              ],
+            },
+          });
+          map.addLayer({
+            id: "district-risk-line",
+            type: "line",
+            source: "district-risk",
+            layout: { visibility: "none" },
+            paint: { "line-color": "#6B7280", "line-width": 0.4,
+                     "line-opacity": 0.5 },
+          });
+        }
+      } catch {
+        /* risk layer missing: the toggle shows nothing */
       }
 
       map.addSource("ntdc-subs", { type: "geojson", data: ntdcSubs });
@@ -915,6 +973,48 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
          layer's filter and minzoom so a dot that is not on the map cannot be
          hit, and they are toggled by the same checkbox (see applyVisibility).
          Overlap is settled by distance in pickPoint(), not by paint order. */
+      // the risk choropleth was added before the province layers, so it
+      // rendered beneath them; lift it to sit above the province fill but
+      // below the grid lines and every point layer
+      if (map.getLayer("district-risk-fill")) {
+        const above = ["ntdc-500", "stations-l1", "plants-glow"]
+          .find((l) => !!map.getLayer(l));
+        map.moveLayer("district-risk-fill", above);
+        map.moveLayer("district-risk-line", above);
+      }
+
+      const riskPopup = new maplibregl.Popup({
+        closeButton: false, closeOnClick: false, offset: 8,
+        className: "grid-popup",
+      });
+      map.on("mousemove", "district-risk-fill", (e) => {
+        // yield to ANY hovered point, stations included - their card and
+        // this one must never stack
+        if (pickPoint(e.point) !== null) { riskPopup.remove(); return; }
+        const f = e.features?.[0];
+        const name = f?.properties?.adm2_name as string | undefined;
+        const r = name ? riskDataRef.current?.[name] : undefined;
+        if (!name || !r) return;
+        provincePopup.remove();
+        const short = r.unserved_today_mw >= 1
+          ? `Already short at the 11pm peak (${Math.round(r.unserved_today_mw)} MW).`
+          : "Not short at today's 11pm peak.";
+        const adds = r.added_worst_mw >= 1
+          ? ` A worst-case year adds ${Math.round(r.added_worst_mw).toLocaleString("en-PK")} MW without power.`
+          : " A worst-case year adds little here.";
+        const fl = r.flood_share >= 0.005
+          ? ` ${Math.round(r.flood_share * 100)}% of the district was under water in 2022.`
+          : "";
+        riskPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${name}</strong>: ${r.rating} risk<br/>` +
+            `<span>${short}${adds}${fl}</span>`
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "district-risk-fill", () => riskPopup.remove());
+
       const HIT_RADIUS = 20;
       const hitPaint: any = {
         "circle-radius": HIT_RADIUS,
@@ -1005,6 +1105,13 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         className: "corridor-popup",
       });
       map.on("mousemove", "province-fill", (e) => {
+        const riskOn =
+          map.getLayer("district-risk-fill") &&
+          map.getLayoutProperty("district-risk-fill", "visibility") === "visible";
+        if (riskOn) {
+          provincePopup.remove();
+          return;
+        }
         if (overlayAt(e.point) || pointAt(e.point)) {
           provincePopup.remove();
           return;
