@@ -54,6 +54,8 @@ interface SiteOption {
 }
 
 interface SiteScore {
+  flood_2022?: boolean;
+  flood_share_2022?: number;
   cell: { lat: number; lon: number; province: string; district: string | null };
   verdict: string;
   winning_score: number | null;
@@ -521,6 +523,9 @@ export function SitingView() {
             {terrainWord(score.slope.slope_deg)
               ? ` · ${terrainWord(score.slope.slope_deg)}`
               : ""}
+            {score.flood_2022 && (
+              <span className="text-[#3E7FA8]"> · stood in the 2022 floods</span>
+            )}
           </p>
 
           {/* ── layer 2: the three options, ranked ───────────────────── */}
@@ -647,6 +652,14 @@ export function SitingView() {
             <summary className="cursor-pointer select-none px-2 py-1.5 text-[11px] font-semibold text-muted hover:text-fg">
               How this is scored
             </summary>
+              {score.flood_2022 && (
+                <p className="mb-1.5 text-[10px] leading-snug text-faint">
+                  Flood penalty: this cell stood in the UNOSAT-mapped 2022
+                  water ({Math.round((score.flood_share_2022 ?? 0) * 100)}% of
+                  its area), so every option here is scored down by up to 25%
+                  in proportion - a penalty, not an exclusion.
+                </p>
+              )}
             <div className="space-y-2 border-t border-line p-2">
               {ranked.map(([key, opt]) => (
                 <div key={key}>

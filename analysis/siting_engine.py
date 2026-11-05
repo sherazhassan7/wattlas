@@ -43,6 +43,14 @@ WEIGHTS = {"firm": 0.40, "resource": 0.25, "grid": 0.20, "cost": 0.15}
 CELL_DEG = 0.1
 GRID_DECAY_KM = 50.0
 SOFT_WDPA_PENALTY = 0.7
+# 2022 flood exposure: a PENALTY, never an exclusion - land that stood in
+# the 2022 water is buildable but carries real flood risk and real
+# foundation/drainage cost. Multiplier = 1 - 0.25 x (cell's flooded-area
+# share in the UNOSAT 2022 extent), so a fully-flooded cell loses 25% and
+# a 20%-flooded cell loses 5%. ESTIMATED weighting; the share itself is
+# MEASURED (satellite). Cells with share >= 5% carry the tag.
+FLOOD_PENALTY_SLOPE = 0.25
+FLOOD_TAG_SHARE = 0.05
 SATURATION_CAP = 0.2          # bare-solar composite multiplier in exhausted provinces
 EVENING_WINDOW_H = 6.0        # CDPR brief
 STORAGE_H = 4.0
@@ -201,6 +209,37 @@ pts["excluded_wdpa"] = pts.within(hard_zone)
 pts["soft_wdpa"] = pts.within(soft_zone) & ~pts.excluded_wdpa
 print(f"  hard-excluded cells (IUCN I-IV + 500 m): {pts.excluded_wdpa.sum()}, "
       f"soft-penalty cells: {pts.soft_wdpa.sum()}")
+
+# ── 3b. 2022 flood exposure (UNOSAT VIIRS composite) ────────────────────────
+print("applying 2022 flood extent ...")
+try:
+    # the ORIGINAL UNOSAT extent, not the simplified map layer: the
+    # simplification introduces self-intersections that break overlay
+    _fl_src = (ROOT / "data/external/unosat_floods/viirs/"
+               "VIIRS_20220701_20220831_FloodExtent_PAK.shp")
+    _flood = gpd.read_file(_fl_src)
+    _flood.geometry = _flood.geometry.make_valid()
+    _fl_ea = _flood.to_crs("EPSG:6933").union_all()
+    if not _fl_ea.is_valid:
+        _fl_ea = _fl_ea.buffer(0)
+    _cell_half = 0.05
+    from shapely.geometry import box as _box
+    _cells_ea = gpd.GeoSeries(
+        [_box(x - _cell_half, y - _cell_half, x + _cell_half, y + _cell_half)
+         for x, y in zip(pts.geometry.x, pts.geometry.y)],
+        crs="EPSG:4326").to_crs("EPSG:6933")
+    _shares = np.array([
+        (g.intersection(_fl_ea).area / g.area) if g.area else 0.0
+        for g in _cells_ea])
+    pts["flood_share_2022"] = _shares
+except Exception as _exc:          # layer missing: no penalty, said aloud
+    print(f"  flood layer unavailable ({_exc}); no flood penalty applied")
+    pts["flood_share_2022"] = 0.0
+pts["flood_2022"] = pts.flood_share_2022 >= FLOOD_TAG_SHARE
+pts["flood_penalty"] = 1.0 - FLOOD_PENALTY_SLOPE * pts.flood_share_2022
+print(f"  cells tagged 'flooded in 2022' (share >= {FLOOD_TAG_SHARE:.0%}): "
+      f"{int(pts.flood_2022.sum())} of {len(pts)}; "
+      f"max share {pts.flood_share_2022.max():.2f}")
 
 # ── 4. Grid access: nearest 132kV+ substation (KMZ/PSS-E fused, existing) ────
 print("computing grid access ...")
@@ -366,7 +405,10 @@ for r in pts.itertuples():
                                      if annual_mwh is not None else None),
             "ref_100mw_peak_mw": firm * 100.0,
             "saturation_factor": sat,
-            "soft_penalty": SOFT_WDPA_PENALTY if r.soft_wdpa else 1.0,
+            "soft_penalty": (SOFT_WDPA_PENALTY if r.soft_wdpa else 1.0)
+                            * float(r.flood_penalty),
+            "flood_2022": bool(r.flood_2022),
+            "flood_share_2022": round(float(r.flood_share_2022), 3),
             "excluded": excluded, "slope_deg": r.slope_deg,
             "constraints": "; ".join(constraints),
             "wind_regime": r.wind_regime if opt == "wind" else None,
