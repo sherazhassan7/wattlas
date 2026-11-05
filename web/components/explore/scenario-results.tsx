@@ -449,6 +449,23 @@ export function ScenarioResults({
           {/* Headline: the evening shortfall, before and after */}
           <HeadlineBlock res={result} />
 
+          {/* CO2 at the scenario hour. Green only when it falls; a rise is
+              red; "no change" is a real result worth saying - at a peak
+              with a shortfall every fossil plant already runs, so clean
+              additions cut load-shedding, not emissions. */}
+          {result.emissions && (
+            <EmissionsLine
+              em={result.emissions}
+              when={
+                result.scenario === "peak"
+                  ? "at the 11pm peak"
+                  : result.scenario === "night_peak"
+                  ? "at the winter evening peak"
+                  : "in the average hour"
+              }
+            />
+          )}
+
           {/* DISCO breakdown + district impact (derived allocation) */}
           <DiscoBreakdown res={result} />
           <DistrictImpact res={result} />
@@ -730,6 +747,33 @@ function districtAlloc(
 }
 
 /* ── Headline: the evening shortfall, before and after ──────────────── */
+
+function EmissionsLine({ em, when }: { em: EmissionsBlock; when: string }) {
+  const d = em.delta_t_per_h;
+  const cls = d < -0.5 ? "text-ok" : d > 0.5 ? "text-danger" : "text-muted";
+  const word =
+    d < -0.5
+      ? `${fmt(Math.abs(d))} tonnes less`
+      : d > 0.5
+      ? `${fmt(d)} tonnes more`
+      : "no change";
+  return (
+    <div className="rounded-md border border-line bg-panel px-4 py-3">
+      <p className="text-sm leading-relaxed text-fg">
+        Emissions {when}: {fmt(em.before_t_per_h)} {"\u2192"}{" "}
+        {fmt(em.after_t_per_h)} tonnes of CO{"\u2082"} per hour.{" "}
+        <span className={`font-semibold ${cls}`}>{word}</span>
+        {Math.abs(d) <= 0.5 && em.all_running_after && (
+          <span className="text-muted">
+            {" "}
+            - every fossil plant is already running to cover the shortfall,
+            so this change moves load-shedding, not the smoke.
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
 
 function HeadlineBlock({ res }: { res: ScenarioResponse }) {
   const uB = nationalUnserved(res.provinces_before);

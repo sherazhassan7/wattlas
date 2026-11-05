@@ -140,6 +140,7 @@ export function ForecastView() {
           </div>
         </div>
         {tab === "sim" ? <DaySimPanel /> : <EvalPanel />}
+        <IntensityCard />
       </div>
     </div>
   );
@@ -971,13 +972,7 @@ function EvalPanel() {
   const [data, setData] = useState<ForecastEval | null>(null);
   const [error, setError] = useState(false);
   const [win, setWin] = useState<(typeof WINDOWS)[number]>("Sep");
-  const [intensity, setIntensity] = useState<CarbonIntensity | null>(null);
-  useEffect(() => {
-    fetch("/data/carbon_intensity_fy25.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setIntensity)
-      .catch(() => setIntensity(null));
-  }, []);
+
 
   useEffect(() => {
     fetch("/data/forecast_eval.json")
@@ -1091,23 +1086,6 @@ function EvalPanel() {
         </p>
       </div>
 
-      {intensity && (
-        <div className="mt-4 rounded-lg border border-line bg-panel/60 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
-            Grid CO{"\u2082"} intensity by hour of day {"\u00b7"} FY2025 {"\u00b7"} g/kWh
-          </p>
-          <IntensityChart data={intensity} />
-          <p className="mt-2 text-[10px] leading-snug text-faint">
-            Nearly flat: the grid runs {Math.round(intensity.intensity[intensity.cleanest_hour] * 1000)}
-            {"\u2013"}{Math.round(intensity.intensity[intensity.dirtiest_hour] * 1000)} g of CO
-            {"\u2082"} per kWh across the day. Derived: measured hourly technology mix
-            (NPCC) {"\u00d7"} monthly fuel mix (NEPRA FCA) {"\u00d7"} IPCC 2006 factors at
-            SIR-2025 fleet efficiencies. Fuel switching within an evening is not
-            visible to this method, so the true late-evening figure may sit higher.
-          </p>
-        </div>
-      )}
-
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border border-line bg-panel/60 p-3">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
@@ -1188,6 +1166,33 @@ function Metric({
       </p>
       <p className="mt-0.5 text-[11px] leading-tight text-fg">{label}</p>
       <p className="text-[10px] text-faint">{note}</p>
+    </div>
+  );
+}
+
+function IntensityCard() {
+  const [intensity, setIntensity] = useState<CarbonIntensity | null>(null);
+  useEffect(() => {
+    fetch("/data/carbon_intensity_fy25.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setIntensity)
+      .catch(() => setIntensity(null));
+  }, []);
+  if (!intensity) return null;
+  return (
+    <div className="mt-4 rounded-lg border border-line bg-panel/60 p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+        Grid CO{"\u2082"} intensity by hour of day {"\u00b7"} FY2025 {"\u00b7"} g/kWh
+      </p>
+      <IntensityChart data={intensity} />
+      <p className="mt-2 text-[10px] leading-snug text-faint">
+        Nearly flat: the grid runs {Math.round(intensity.intensity[intensity.cleanest_hour] * 1000)}
+        {"\u2013"}{Math.round(intensity.intensity[intensity.dirtiest_hour] * 1000)} g of CO
+        {"\u2082"} per kWh across the day. Derived: measured hourly technology mix
+        (NPCC) {"\u00d7"} monthly fuel mix (NEPRA FCA) {"\u00d7"} IPCC 2006 factors at
+        SIR-2025 fleet efficiencies. Fuel switching within an evening is not
+        visible to this method, so the true late-evening figure may sit higher.
+      </p>
     </div>
   );
 }
