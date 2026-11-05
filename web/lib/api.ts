@@ -18,12 +18,15 @@ const BACKEND_HELP =
 // ── Domain constants (mirror of regional_balance.py) ─────────────────────────
 
 export const SCENARIOS = ["peak", "night_peak", "average"] as const;
-export type Scenario = (typeof SCENARIOS)[number];
+/** august_peak exists for the worst-case year's monsoon moment; it is not
+    in the user-facing scenario picker. */
+export type Scenario = (typeof SCENARIOS)[number] | "august_peak";
 
 export const SCENARIO_LABELS: Record<Scenario, string> = {
   peak:       "Summer evening peak (~23:00)",
   night_peak: "Winter evening peak (incl. derived KE estimate)",
   average:    "Annual average",
+  august_peak: "August monsoon peak (worst-case year)",
 };
 
 /** Reference temperature for each scenario (°C). night_peak excluded.

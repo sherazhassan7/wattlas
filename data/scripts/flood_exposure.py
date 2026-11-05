@@ -1,10 +1,13 @@
 """2022 flood exposure of the grid: which stations stood in the water.
 
-Flood extent: UNOSAT satellite-detected water (HDX). Preferred layer is
-the Sentinel-1 cumulative maximum extent (FL20220808PAK geodatabase,
-through early Sep 2022); fallback is the VIIRS 375 m composite
-(Jul 1 - Aug 31 2022). MEASURED (satellite classification; UNOSAT's own
-caveats about sensor gaps apply). The script states which layer it used.
+Flood extent: UNOSAT satellite-detected water (HDX). CORRECTED to the
+FLOOD-PEAK union (VIIRS windows Aug 25-31 + Sep 1-7 2022, 74,836 km2,
+matching UNOSAT's published ~75,000 km2). The earlier Jul 1 - Aug 31
+composite reads monsoon rice-paddy inundation as flood water and put
+Gujranwala at 56% flooded where UNOSAT's own district table says 4.9%.
+District shares now come from THAT table (the agency's cloud-masked
+per-district maximum flood water extent, max of the two windows) rather
+than from any polygon overlay of mine. MEASURED throughout.
 
 Station coordinates are NOT all real. stations.geojson carries
 coord_tier: kmz_measured (95) and osm_estimated (139) are treated as
@@ -39,31 +42,57 @@ DISCO_PROV = {"LESCO": "Punjab", "GEPCO": "Punjab", "FESCO": "Punjab",
 
 
 def load_flood() -> tuple[gpd.GeoDataFrame, str]:
-    """National maximum extent = union of the UNOSAT VIIRS flood-water
-    composites (375 m, NOAA classification, 'Flood Water' class only),
-    Jul 1 - Sep 7 2022, so the early-September Sindh peak is included.
-    One consistent sensor nationally; the geodatabase's Sentinel-1 /
-    Sentinel-2 / Landsat scenes are regional and higher-resolution, left
-    for finer work."""
-    # Tested and REJECTED: a union of the three VIIRS windows
-    # (Jul 1-Aug 31, Aug 25-31, Sep 1-7) gives 215,488 km2 - 2.5x
-    # UNOSAT's own published figure - because the windows barely overlap:
-    # 375 m pixels flicker in and out of detection between composites, so
-    # a union accumulates noise, not persistent water. The single
-    # standalone national composite UNOSAT published (86,641 km2) matches
-    # their reported ~85,000 km2 and is used alone; the first September
-    # week is therefore not included, said in the report.
-    gdb = sorted(EXT.glob("**/*.gdb"))
-    if gdb:
-        g = gpd.read_file(
-            gdb[0], layer="VIIRS_20220701_20220831_FloodExtent_PAK"
-        ).to_crs(4326)
-        return (g[g.geometry.notna()],
-                "UNOSAT VIIRS 375 m flood-water composite, "
-                "Jul 1 - Aug 31 2022 (FL20220808PAK.gdb)")
-    shp = EXT / "viirs/VIIRS_20220701_20220831_FloodExtent_PAK.shp"
-    g = gpd.read_file(shp)
-    return g.to_crs(4326), "VIIRS 375 m composite Jul 1 - Aug 31 2022"
+    """The corrected flood-peak extent (built once by this repo from the
+    UNOSAT geodatabase's two late windows; see module docstring)."""
+    pk = REPO / "data/interim/unosat/flood_peak_2022.gpkg"
+    if pk.exists():
+        return (gpd.read_file(pk),
+                "UNOSAT VIIRS flood-peak union, Aug 25 - Sep 7 2022")
+    raise SystemExit("run the flood-peak union build first (data/interim/"
+                     "unosat/flood_peak_2022.gpkg missing)")
+
+
+def unosat_district_shares() -> dict:
+    """UNOSAT's own per-district maximum flood water extent (XLSX shipped
+    in the FL20220808PAK package), max of the Aug 25-31 and Sep 1-7
+    windows, over their district area. Name-matched to the COD districts;
+    unmatched names are printed, never guessed."""
+    x = pd.read_excel(EXT / "pop_exposure.xlsx",
+                      sheet_name="Statistics by district level")
+    x = x.iloc[:, [0, 1, 5, 10]]
+    x.columns = ["name", "area_km2", "flood_aug", "flood_sep"]
+    x = x[pd.to_numeric(x.area_km2, errors="coerce").notna()].copy()
+    for c in x.columns[1:]:
+        x[c] = pd.to_numeric(x[c], errors="coerce").fillna(0.0)
+    x["share"] = x[["flood_aug", "flood_sep"]].max(axis=1) / x.area_km2
+
+    def norm(n: str) -> str:
+        return "".join(ch for ch in str(n).upper() if ch.isalpha())
+
+    MANUAL = {
+        "SHAHEEDBENAZIRABAD": "Shaheed Benazir Abad",
+        "KAMBARSHAHDADKOT": "Kambar Shahdad Kot",
+        "MALAKANDPA": "Malakand",
+        "TANKFR": "Tank", "DIKHANFR": "D. I. Khan",
+        "LASBELA": "Lasbela",
+    }
+    cod = gpd.read_file(REPO / "web/public/data/pk_districts.geojson")
+    cod_by_norm = {norm(n): n for n in cod.adm2_name}
+    out, unmatched = {}, []
+    for r in x.itertuples():
+        key = norm(r.name)
+        target = (MANUAL.get(key) if MANUAL.get(key) in set(cod.adm2_name)
+                  else cod_by_norm.get(key))
+        if target is None and key in MANUAL:
+            target = cod_by_norm.get(norm(MANUAL[key]))
+        if target is None:
+            unmatched.append(str(r.name))
+            continue
+        out[target] = max(out.get(target, 0.0), float(r.share))
+    if unmatched:
+        print(f"  UNOSAT names with no COD district match "
+              f"({len(unmatched)}): {', '.join(sorted(unmatched)[:12])}")
+    return out
 
 
 def main() -> None:
@@ -73,15 +102,9 @@ def main() -> None:
     print(f"flood layer: {layer_used} | {area_km2:,.0f} km2")
     fu = flood.geometry.union_all()
 
-    # district flood shares
+    # district flood shares: UNOSAT's own curated table, not an overlay
     dist = gpd.read_file(REPO / "web/public/data/pk_districts.geojson")
-    dist_ea = dist.to_crs(EQ_AREA)
-    flood_ea = gpd.GeoSeries([fu], crs=4326).to_crs(EQ_AREA).iloc[0]
-    shares = {}
-    for i, row in dist_ea.iterrows():
-        a = row.geometry.area
-        shares[dist.iloc[i]["adm2_name"]] = (
-            row.geometry.intersection(flood_ea).area / a if a > 0 else 0.0)
+    shares = unosat_district_shares()
 
     # stations
     st = json.load(open(REPO / "web/public/data/stations.geojson"))
@@ -157,11 +180,12 @@ def main() -> None:
         ntdc_subs_flooded=int(len(subs_flooded)),
         ntdc_subs_flooded_names=sorted(subs_flooded.name),
         by_province=by_prov,
-        label=("MEASURED extent x station locations: point-in-water for "
-               "located stations (kmz_measured/osm_estimated), expected "
-               "value by district flooded-area share for district_modelled "
-               "stations - ESTIMATED, the modelled coordinate is not the "
-               "real site."))
+        label=("MEASURED flood-peak extent (UNOSAT VIIRS Aug 25 - Sep 7) "
+               "x station locations: point-in-water for located stations "
+               "(kmz_measured/osm_estimated); expected value for "
+               "district_modelled stations uses UNOSAT's own per-district "
+               "flood shares - ESTIMATED, the modelled coordinate is not "
+               "the real site."))
     (REPO / "data/clean/flood_2022_summary.json").write_text(
         json.dumps(summary, indent=1))
     print(json.dumps({k: v for k, v in summary.items()

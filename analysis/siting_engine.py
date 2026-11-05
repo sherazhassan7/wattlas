@@ -213,10 +213,10 @@ print(f"  hard-excluded cells (IUCN I-IV + 500 m): {pts.excluded_wdpa.sum()}, "
 # ── 3b. 2022 flood exposure (UNOSAT VIIRS composite) ────────────────────────
 print("applying 2022 flood extent ...")
 try:
-    # the ORIGINAL UNOSAT extent, not the simplified map layer: the
-    # simplification introduces self-intersections that break overlay
-    _fl_src = (ROOT / "data/external/unosat_floods/viirs/"
-               "VIIRS_20220701_20220831_FloodExtent_PAK.shp")
+    # the CORRECTED flood-peak extent (UNOSAT VIIRS Aug 25 - Sep 7 union,
+    # 74,836 km2). The Jul-Aug composite used before reads monsoon rice
+    # paddies as flood water and over-penalized the Punjab rice belt.
+    _fl_src = ROOT / "data/interim/unosat/flood_peak_2022.gpkg"
     _flood = gpd.read_file(_fl_src)
     _flood.geometry = _flood.geometry.make_valid()
     _fl_ea = _flood.to_crs("EPSG:6933").union_all()

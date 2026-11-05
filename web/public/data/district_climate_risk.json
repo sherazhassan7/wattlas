@@ -1,6 +1,7 @@
 {
-"label": "DERIVED index, equal weights: 2022 flood area share (UNOSAT, measured) + unserved MW at today's 11pm peak (engine allocation) + additional MW without power in the worst-case climate year (drought + 2050 SSP5-8.5 heatwave + 2022 floods; flood-disconnected demand counted). Each component scaled by its 95th percentile. No separate heat term: only national projections exist, heat enters through the worst-case component.",
-"worst_case": [
+"label": "DERIVED index, equal weights: 2022 flood-peak area share (UNOSAT's own district table, Aug 25 - Sep 7) + unserved MW at today's 11pm peak (engine allocation) + additional MW without power across the worst year's two moments (June: drought + 2050 SSP5-8.5 heatwave at the 11pm peak; August: 2022 floods at the measured August binding hour, where the grid otherwise holds and the harm is disconnection). Each component scaled by its 95th percentile. No separate heat term: only national projections exist, heat enters through the June moment.",
+"worst_case": {
+"june": [
 {
 "type": "DROUGHT"
 },
@@ -9,11 +10,15 @@
 "delta_c": 3,
 "year": "2050",
 "pathway": "ssp585"
-},
+}
+],
+"august": [
 {
 "type": "FLOOD_2022"
 }
 ],
+"august_scenario": "august_peak"
+},
 "ratings": {
 "high": ">=0.55",
 "medium": ">=0.30",
@@ -21,14 +26,6 @@
 },
 "districts": {
 "Abbottabad": {
-"flood_share": 0.0001,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.0,
-"rating": "low"
-},
-"Astore": {
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
@@ -36,55 +33,7 @@
 "index": 0.0,
 "rating": "low"
 },
-"Attock": {
-"flood_share": 0.0291,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 1.3,
-"flood_cut_mw": 1.3,
-"index": 0.016,
-"rating": "low"
-},
-"Awaran": {
-"flood_share": 0.0103,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.005,
-"rating": "low"
-},
-"Badin": {
-"flood_share": 0.6752,
-"unserved_today_mw": 1.2,
-"added_worst_mw": 27.4,
-"flood_cut_mw": 27.8,
-"index": 0.367,
-"rating": "medium"
-},
-"Bagh": {
-"flood_share": 0.0013,
-"unserved_today_mw": 1.7,
-"added_worst_mw": 0.3,
-"flood_cut_mw": 0.0,
-"index": 0.004,
-"rating": "low"
-},
-"Bahawalnagar": {
-"flood_share": 0.0884,
-"unserved_today_mw": 1.5,
-"added_worst_mw": 5.8,
-"flood_cut_mw": 6.3,
-"index": 0.053,
-"rating": "low"
-},
-"Bahawalpur": {
-"flood_share": 0.0075,
-"unserved_today_mw": 1.4,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.006,
-"rating": "low"
-},
-"Bajaur": {
+"Astore": {
 "flood_share": 0.0007,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
@@ -92,16 +41,72 @@
 "index": 0.0,
 "rating": "low"
 },
-"Bannu": {
-"flood_share": 0.0092,
+"Attock": {
+"flood_share": 0.0171,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 1.5,
+"flood_cut_mw": 0.8,
+"index": 0.01,
+"rating": "low"
+},
+"Awaran": {
+"flood_share": 0.0076,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.004,
+"rating": "low"
+},
+"Badin": {
+"flood_share": 0.6089,
+"unserved_today_mw": 1.2,
+"added_worst_mw": 54.1,
+"flood_cut_mw": 25.1,
+"index": 0.356,
+"rating": "medium"
+},
+"Bagh": {
+"flood_share": 0.0004,
+"unserved_today_mw": 1.7,
+"added_worst_mw": 3.4,
 "flood_cut_mw": 0.0,
 "index": 0.005,
 "rating": "low"
 },
+"Bahawalnagar": {
+"flood_share": 0.0315,
+"unserved_today_mw": 1.5,
+"added_worst_mw": 8.5,
+"flood_cut_mw": 2.3,
+"index": 0.024,
+"rating": "low"
+},
+"Bahawalpur": {
+"flood_share": 0.0034,
+"unserved_today_mw": 1.4,
+"added_worst_mw": 3.6,
+"flood_cut_mw": 0.0,
+"index": 0.006,
+"rating": "low"
+},
+"Bajaur": {
+"flood_share": 0.0012,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.001,
+"rating": "low"
+},
+"Bannu": {
+"flood_share": 0.008,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.004,
+"rating": "low"
+},
 "Barkhan": {
-"flood_share": 0.0008,
+"flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -109,7 +114,7 @@
 "rating": "low"
 },
 "Batagram": {
-"flood_share": 0.0025,
+"flood_share": 0.0023,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -117,19 +122,19 @@
 "rating": "low"
 },
 "Bhakkar": {
-"flood_share": 0.0161,
+"flood_share": 0.0135,
 "unserved_today_mw": 1.3,
-"added_worst_mw": 0.2,
-"flood_cut_mw": 0.6,
-"index": 0.011,
+"added_worst_mw": 4.4,
+"flood_cut_mw": 0.5,
+"index": 0.012,
 "rating": "low"
 },
 "Bhimber": {
-"flood_share": 0.0001,
+"flood_share": 0.0033,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.0,
+"index": 0.002,
 "rating": "low"
 },
 "Buner": {
@@ -149,102 +154,22 @@
 "rating": "low"
 },
 "Chagai": {
-"flood_share": 0.0091,
+"flood_share": 0.0039,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
 "flood_cut_mw": 0.1,
-"index": 0.005,
-"rating": "low"
-},
-"Chakwal": {
-"flood_share": 0.0076,
-"unserved_today_mw": 8.4,
-"added_worst_mw": 1.4,
-"flood_cut_mw": 0.1,
-"index": 0.021,
-"rating": "low"
-},
-"Chaman": {
-"flood_share": 0.0001,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.0,
-"rating": "low"
-},
-"Charsadda": {
-"flood_share": 0.1106,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 9.5,
-"flood_cut_mw": 9.5,
-"index": 0.066,
-"rating": "low"
-},
-"Chiniot": {
-"flood_share": 0.1736,
-"unserved_today_mw": 1.7,
-"added_worst_mw": 22.5,
-"flood_cut_mw": 23.2,
-"index": 0.115,
-"rating": "low"
-},
-"Chitral Lower": {
-"flood_share": 0.0698,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.034,
-"rating": "low"
-},
-"Chitral Upper": {
-"flood_share": 0.0685,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.034,
-"rating": "low"
-},
-"D. I. Khan": {
-"flood_share": 0.3138,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 14.9,
-"flood_cut_mw": 14.9,
-"index": 0.172,
-"rating": "low"
-},
-"Dadu": {
-"flood_share": 0.3261,
-"unserved_today_mw": 9.4,
-"added_worst_mw": 1.5,
-"flood_cut_mw": 5.2,
-"index": 0.179,
-"rating": "low"
-},
-"Darel": {
-"flood_share": 0.0001,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.0,
-"rating": "low"
-},
-"Dera Bugti": {
-"flood_share": 0.0049,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
 "index": 0.002,
 "rating": "low"
 },
-"Dera Ghazi Khan": {
-"flood_share": 0.1598,
-"unserved_today_mw": 1.3,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.081,
+"Chakwal": {
+"flood_share": 0.0058,
+"unserved_today_mw": 8.4,
+"added_worst_mw": 16.3,
+"flood_cut_mw": 0.1,
+"index": 0.028,
 "rating": "low"
 },
-"Diamir": {
+"Chaman": {
 "flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
@@ -252,12 +177,92 @@
 "index": 0.0,
 "rating": "low"
 },
-"Duki": {
-"flood_share": 0.0321,
+"Charsadda": {
+"flood_share": 0.0972,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 0.5,
+"added_worst_mw": 16.6,
+"flood_cut_mw": 8.3,
+"index": 0.061,
+"rating": "low"
+},
+"Chiniot": {
+"flood_share": 0.085,
+"unserved_today_mw": 1.7,
+"added_worst_mw": 27.2,
+"flood_cut_mw": 11.3,
+"index": 0.064,
+"rating": "low"
+},
+"Chitral Lower": {
+"flood_share": 0.0008,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.0,
+"rating": "low"
+},
+"Chitral Upper": {
+"flood_share": 0.0022,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.001,
+"rating": "low"
+},
+"D. I. Khan": {
+"flood_share": 0.2578,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 24.4,
+"flood_cut_mw": 12.2,
+"index": 0.151,
+"rating": "low"
+},
+"Dadu": {
+"flood_share": 0.324,
+"unserved_today_mw": 9.4,
+"added_worst_mw": 41.9,
+"flood_cut_mw": 5.1,
+"index": 0.213,
+"rating": "low"
+},
+"Darel": {
+"flood_share": 0.0002,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.0,
+"rating": "low"
+},
+"Dera Bugti": {
+"flood_share": 0.0032,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.002,
+"rating": "low"
+},
+"Dera Ghazi Khan": {
+"flood_share": 0.1285,
+"unserved_today_mw": 1.3,
+"added_worst_mw": 3.5,
+"flood_cut_mw": 0.0,
+"index": 0.073,
+"rating": "low"
+},
+"Diamir": {
+"flood_share": 0.002,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.001,
+"rating": "low"
+},
+"Duki": {
+"flood_share": 0.0305,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 1.0,
 "flood_cut_mw": 0.5,
-"index": 0.016,
+"index": 0.017,
 "rating": "low"
 },
 "East Karachi": {
@@ -269,22 +274,38 @@
 "rating": "low"
 },
 "Faisalabad": {
-"flood_share": 0.068,
+"flood_share": 0.0143,
 "unserved_today_mw": 49.5,
-"added_worst_mw": 212.6,
-"flood_cut_mw": 231.1,
-"index": 0.375,
-"rating": "medium"
+"added_worst_mw": 227.0,
+"flood_cut_mw": 48.9,
+"index": 0.227,
+"rating": "low"
 },
 "Ghanche": {
-"flood_share": 0.0,
+"flood_share": 0.0052,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.0,
+"index": 0.003,
 "rating": "low"
 },
 "Ghizer": {
+"flood_share": 0.0043,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.002,
+"rating": "low"
+},
+"Ghotki": {
+"flood_share": 0.3035,
+"unserved_today_mw": 4.8,
+"added_worst_mw": 39.2,
+"flood_cut_mw": 11.5,
+"index": 0.192,
+"rating": "low"
+},
+"Gilgit": {
 "flood_share": 0.0003,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
@@ -292,61 +313,45 @@
 "index": 0.0,
 "rating": "low"
 },
-"Ghotki": {
-"flood_share": 0.2507,
-"unserved_today_mw": 4.8,
-"added_worst_mw": 7.6,
-"flood_cut_mw": 9.5,
-"index": 0.141,
-"rating": "low"
-},
-"Gilgit": {
-"flood_share": 0.0,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.0,
-"rating": "low"
-},
 "Gujranwala": {
-"flood_share": 0.5562,
+"flood_share": 0.0489,
 "unserved_today_mw": 307.3,
-"added_worst_mw": 1338.7,
-"flood_cut_mw": 1454.0,
-"index": 0.94,
+"added_worst_mw": 1058.0,
+"flood_cut_mw": 127.8,
+"index": 0.693,
 "rating": "high"
 },
 "Gujrat": {
-"flood_share": 0.1815,
+"flood_share": 0.0635,
 "unserved_today_mw": 21.7,
-"added_worst_mw": 0.0,
+"added_worst_mw": 56.6,
 "flood_cut_mw": 0.0,
-"index": 0.129,
+"index": 0.106,
 "rating": "low"
 },
 "Gupis-Yasin": {
-"flood_share": 0.0005,
+"flood_share": 0.0018,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.0,
+"index": 0.001,
 "rating": "low"
 },
 "Gwadar": {
-"flood_share": 0.0372,
+"flood_share": 0.0222,
 "unserved_today_mw": 1.6,
-"added_worst_mw": 0.0,
+"added_worst_mw": 4.1,
 "flood_cut_mw": 0.0,
-"index": 0.021,
+"index": 0.017,
 "rating": "low"
 },
 "Hafizabad": {
-"flood_share": 0.6972,
+"flood_share": 0.0555,
 "unserved_today_mw": 26.8,
-"added_worst_mw": 53.7,
-"flood_cut_mw": 63.8,
-"index": 0.446,
-"rating": "medium"
+"added_worst_mw": 76.5,
+"flood_cut_mw": 3.3,
+"index": 0.122,
+"rating": "low"
 },
 "Hangu": {
 "flood_share": 0.0,
@@ -357,11 +362,11 @@
 "rating": "low"
 },
 "Haripur": {
-"flood_share": 0.0668,
+"flood_share": 0.0609,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 0.9,
-"flood_cut_mw": 0.9,
-"index": 0.034,
+"added_worst_mw": 1.6,
+"flood_cut_mw": 0.8,
+"index": 0.033,
 "rating": "low"
 },
 "Harnai": {
@@ -381,75 +386,75 @@
 "rating": "low"
 },
 "Hunza": {
-"flood_share": 0.0,
+"flood_share": 0.0021,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.0,
+"index": 0.001,
 "rating": "low"
 },
 "Hyderabad": {
-"flood_share": 0.2743,
+"flood_share": 0.4205,
 "unserved_today_mw": 57.9,
-"added_worst_mw": 502.0,
-"flood_cut_mw": 524.6,
-"index": 0.574,
+"added_worst_mw": 1804.2,
+"flood_cut_mw": 804.4,
+"index": 0.662,
 "rating": "high"
 },
 "Islamabad": {
-"flood_share": 0.0081,
+"flood_share": 0.0052,
 "unserved_today_mw": 11.3,
-"added_worst_mw": 1.7,
+"added_worst_mw": 21.7,
 "flood_cut_mw": 0.0,
-"index": 0.027,
+"index": 0.036,
 "rating": "low"
 },
 "Jacobabad": {
-"flood_share": 0.9786,
+"flood_share": 0.9552,
 "unserved_today_mw": 9.1,
-"added_worst_mw": 66.4,
-"flood_cut_mw": 70.0,
-"index": 0.428,
+"added_worst_mw": 167.4,
+"flood_cut_mw": 68.3,
+"index": 0.445,
 "rating": "medium"
 },
 "Jaffarabad": {
-"flood_share": 0.9869,
+"flood_share": 0.9456,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 71.2,
+"added_worst_mw": 142.4,
 "flood_cut_mw": 71.2,
-"index": 0.418,
+"index": 0.415,
 "rating": "medium"
 },
 "Jamshoro": {
-"flood_share": 0.08,
+"flood_share": 0.0874,
 "unserved_today_mw": 1.0,
-"added_worst_mw": 0.0,
+"added_worst_mw": 3.5,
 "flood_cut_mw": 0.0,
-"index": 0.041,
+"index": 0.05,
 "rating": "low"
 },
 "Jhal Magsi": {
-"flood_share": 0.3937,
+"flood_share": 0.388,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 5.3,
-"flood_cut_mw": 5.3,
-"index": 0.2,
+"added_worst_mw": 10.5,
+"flood_cut_mw": 5.2,
+"index": 0.212,
 "rating": "low"
 },
 "Jhang": {
-"flood_share": 0.1936,
+"flood_share": 0.0705,
 "unserved_today_mw": 3.3,
-"added_worst_mw": 47.6,
-"flood_cut_mw": 48.8,
-"index": 0.158,
+"added_worst_mw": 44.1,
+"flood_cut_mw": 17.8,
+"index": 0.069,
 "rating": "low"
 },
 "Jhelum": {
-"flood_share": 0.0607,
+"flood_share": 0.0337,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.03,
+"index": 0.018,
 "rating": "low"
 },
 "Jhelum Valley": {
@@ -461,79 +466,79 @@
 "rating": "low"
 },
 "Kachhi": {
-"flood_share": 0.181,
+"flood_share": 0.1483,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.089,
+"index": 0.079,
 "rating": "low"
 },
 "Kalat": {
-"flood_share": 0.0021,
+"flood_share": 0.0016,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 0.1,
+"added_worst_mw": 0.2,
 "flood_cut_mw": 0.1,
 "index": 0.001,
 "rating": "low"
 },
 "Kambar Shahdad Kot": {
-"flood_share": 0.6394,
+"flood_share": 0.6339,
 "unserved_today_mw": 7.5,
-"added_worst_mw": 34.8,
-"flood_cut_mw": 37.7,
-"index": 0.369,
+"added_worst_mw": 100.3,
+"flood_cut_mw": 37.4,
+"index": 0.404,
 "rating": "medium"
 },
 "Karak": {
-"flood_share": 0.0023,
+"flood_share": 0.0014,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 0.1,
+"added_worst_mw": 0.2,
 "flood_cut_mw": 0.1,
 "index": 0.001,
 "rating": "low"
 },
 "Kashmore": {
-"flood_share": 0.9007,
+"flood_share": 0.6975,
 "unserved_today_mw": 7.8,
-"added_worst_mw": 55.3,
-"flood_cut_mw": 58.3,
-"index": 0.413,
+"added_worst_mw": 65.4,
+"flood_cut_mw": 19.5,
+"index": 0.385,
 "rating": "medium"
 },
 "Kasur": {
-"flood_share": 0.1437,
+"flood_share": 0.0133,
 "unserved_today_mw": 22.0,
-"added_worst_mw": 0.0,
+"added_worst_mw": 57.3,
 "flood_cut_mw": 0.0,
-"index": 0.111,
+"index": 0.08,
 "rating": "low"
 },
 "Kech": {
-"flood_share": 0.0092,
+"flood_share": 0.0052,
 "unserved_today_mw": 18.4,
-"added_worst_mw": 0.0,
+"added_worst_mw": 48.1,
 "flood_cut_mw": 0.0,
-"index": 0.038,
+"index": 0.064,
 "rating": "low"
 },
 "Khairpur": {
-"flood_share": 0.1575,
+"flood_share": 0.1932,
 "unserved_today_mw": 9.5,
-"added_worst_mw": 10.4,
-"flood_cut_mw": 14.2,
-"index": 0.107,
+"added_worst_mw": 66.6,
+"flood_cut_mw": 17.3,
+"index": 0.158,
 "rating": "low"
 },
 "Khanewal": {
-"flood_share": 0.0766,
+"flood_share": 0.0384,
 "unserved_today_mw": 2.0,
-"added_worst_mw": 11.4,
-"flood_cut_mw": 12.1,
-"index": 0.055,
+"added_worst_mw": 17.3,
+"flood_cut_mw": 6.1,
+"index": 0.034,
 "rating": "low"
 },
 "Kharan": {
-"flood_share": 0.0004,
+"flood_share": 0.0002,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -541,7 +546,7 @@
 "rating": "low"
 },
 "Kharmang": {
-"flood_share": 0.0,
+"flood_share": 0.0003,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -549,31 +554,31 @@
 "rating": "low"
 },
 "Khushab": {
-"flood_share": 0.0728,
+"flood_share": 0.0367,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.036,
+"index": 0.019,
 "rating": "low"
 },
 "Khuzdar": {
-"flood_share": 0.0034,
+"flood_share": 0.0025,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.002,
+"index": 0.001,
 "rating": "low"
 },
 "Khyber": {
-"flood_share": 0.0102,
+"flood_share": 0.0039,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 6.6,
-"flood_cut_mw": 6.6,
-"index": 0.013,
+"added_worst_mw": 5.0,
+"flood_cut_mw": 2.5,
+"index": 0.005,
 "rating": "low"
 },
 "Killa Abdullah": {
-"flood_share": 0.0013,
+"flood_share": 0.001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -581,23 +586,23 @@
 "rating": "low"
 },
 "Killa Saifullah": {
-"flood_share": 0.0051,
+"flood_share": 0.0031,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.003,
+"index": 0.002,
 "rating": "low"
 },
 "Kohat": {
-"flood_share": 0.0166,
+"flood_share": 0.0126,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 2.0,
-"flood_cut_mw": 2.0,
-"index": 0.011,
+"added_worst_mw": 3.0,
+"flood_cut_mw": 1.5,
+"index": 0.008,
 "rating": "low"
 },
 "Kohistan Lower": {
-"flood_share": 0.0021,
+"flood_share": 0.001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -605,14 +610,22 @@
 "rating": "low"
 },
 "Kohistan Upper": {
-"flood_share": 0.0055,
+"flood_share": 0.0007,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.003,
+"index": 0.0,
 "rating": "low"
 },
 "Kohlu": {
+"flood_share": 0.0002,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.0,
+"rating": "low"
+},
+"Kolai Palas Kohistan": {
 "flood_share": 0.0015,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
@@ -620,28 +633,20 @@
 "index": 0.001,
 "rating": "low"
 },
-"Kolai Palas Kohistan": {
-"flood_share": 0.0051,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.003,
-"rating": "low"
-},
 "Korangi Karachi": {
-"flood_share": 0.0545,
+"flood_share": 0.0375,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 32.3,
-"flood_cut_mw": 32.3,
-"index": 0.065,
+"added_worst_mw": 44.5,
+"flood_cut_mw": 22.3,
+"index": 0.045,
 "rating": "low"
 },
 "Kotli": {
-"flood_share": 0.0008,
+"flood_share": 0.0045,
 "unserved_today_mw": 4.7,
-"added_worst_mw": 0.8,
-"flood_cut_mw": 0.1,
-"index": 0.01,
+"added_worst_mw": 9.5,
+"flood_cut_mw": 0.3,
+"index": 0.016,
 "rating": "low"
 },
 "Kurram": {
@@ -653,103 +658,103 @@
 "rating": "low"
 },
 "Lahore": {
-"flood_share": 0.0721,
+"flood_share": 0.0218,
 "unserved_today_mw": 444.9,
-"added_worst_mw": 312.1,
-"flood_cut_mw": 479.0,
-"index": 0.702,
+"added_worst_mw": 1450.2,
+"flood_cut_mw": 144.3,
+"index": 0.678,
 "rating": "high"
 },
 "Lakki Marwat": {
-"flood_share": 0.0147,
+"flood_share": 0.0156,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.007,
+"index": 0.008,
 "rating": "low"
 },
 "Larkana": {
-"flood_share": 0.9622,
+"flood_share": 0.9546,
 "unserved_today_mw": 16.7,
-"added_worst_mw": 119.5,
-"flood_cut_mw": 126.1,
-"index": 0.505,
+"added_worst_mw": 306.6,
+"flood_cut_mw": 125.1,
+"index": 0.539,
 "rating": "medium"
 },
 "Lasbela": {
-"flood_share": 0.0485,
+"flood_share": 0.034,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.024,
+"index": 0.018,
 "rating": "low"
 },
 "Lehri": {
-"flood_share": 0.4801,
+"flood_share": 0.4143,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.236,
+"index": 0.22,
 "rating": "low"
 },
 "Leiah": {
-"flood_share": 0.1033,
+"flood_share": 0.1108,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.051,
+"index": 0.059,
 "rating": "low"
 },
 "Lodhran": {
-"flood_share": 0.0065,
+"flood_share": 0.0017,
 "unserved_today_mw": 0.7,
-"added_worst_mw": 0.2,
-"flood_cut_mw": 0.5,
-"index": 0.005,
+"added_worst_mw": 2.1,
+"flood_cut_mw": 0.1,
+"index": 0.003,
 "rating": "low"
 },
 "Loralai": {
-"flood_share": 0.0006,
+"flood_share": 0.0012,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.0,
+"index": 0.001,
 "rating": "low"
 },
 "Lower Dir": {
-"flood_share": 0.0226,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.011,
-"rating": "low"
-},
-"Malakand": {
-"flood_share": 0.0146,
+"flood_share": 0.0126,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
 "index": 0.007,
 "rating": "low"
 },
-"Malir Karachi": {
-"flood_share": 0.0668,
+"Malakand": {
+"flood_share": 0.0036,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 30.8,
-"flood_cut_mw": 30.8,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.002,
+"rating": "low"
+},
+"Malir Karachi": {
+"flood_share": 0.0653,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 60.2,
+"flood_cut_mw": 30.1,
 "index": 0.069,
 "rating": "low"
 },
 "Mandi Bahauddin": {
-"flood_share": 0.2347,
+"flood_share": 0.0769,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.115,
+"index": 0.041,
 "rating": "low"
 },
 "Mansehra": {
-"flood_share": 0.0017,
+"flood_share": 0.0013,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
 "flood_cut_mw": 0.1,
@@ -757,11 +762,11 @@
 "rating": "low"
 },
 "Mardan": {
-"flood_share": 0.0329,
+"flood_share": 0.0025,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.016,
+"index": 0.001,
 "rating": "low"
 },
 "Mastung": {
@@ -773,55 +778,55 @@
 "rating": "low"
 },
 "Matiari": {
-"flood_share": 0.3948,
+"flood_share": 0.5414,
 "unserved_today_mw": 1.9,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.198,
-"rating": "low"
+"added_worst_mw": 101.3,
+"flood_cut_mw": 47.4,
+"index": 0.349,
+"rating": "medium"
 },
 "Mianwali": {
-"flood_share": 0.1145,
+"flood_share": 0.0962,
 "unserved_today_mw": 1.5,
-"added_worst_mw": 6.1,
-"flood_cut_mw": 6.7,
-"index": 0.066,
+"added_worst_mw": 15.1,
+"flood_cut_mw": 5.6,
+"index": 0.062,
 "rating": "low"
 },
 "Mirpur": {
-"flood_share": 0.0041,
+"flood_share": 0.0523,
 "unserved_today_mw": 8.9,
-"added_worst_mw": 1.7,
-"flood_cut_mw": 0.4,
-"index": 0.02,
+"added_worst_mw": 26.9,
+"flood_cut_mw": 4.9,
+"index": 0.059,
 "rating": "low"
 },
 "Mirpur Khas": {
-"flood_share": 0.2653,
+"flood_share": 0.5654,
 "unserved_today_mw": 2.5,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.135,
-"rating": "low"
+"added_worst_mw": 181.9,
+"flood_cut_mw": 86.8,
+"index": 0.409,
+"rating": "medium"
 },
 "Mohmand": {
-"flood_share": 0.0051,
+"flood_share": 0.0036,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.1,
 "flood_cut_mw": 0.1,
-"index": 0.003,
+"index": 0.002,
 "rating": "low"
 },
 "Multan": {
-"flood_share": 0.0887,
+"flood_share": 0.0543,
 "unserved_today_mw": 35.3,
-"added_worst_mw": 353.4,
-"flood_cut_mw": 366.6,
-"index": 0.441,
+"added_worst_mw": 541.4,
+"flood_cut_mw": 224.7,
+"index": 0.402,
 "rating": "medium"
 },
 "Musakhel": {
-"flood_share": 0.0001,
+"flood_share": 0.0,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -831,57 +836,57 @@
 "Muzaffarabad": {
 "flood_share": 0.0005,
 "unserved_today_mw": 5.9,
-"added_worst_mw": 0.9,
+"added_worst_mw": 11.4,
 "flood_cut_mw": 0.0,
-"index": 0.012,
+"index": 0.018,
 "rating": "low"
 },
 "Muzaffargarh": {
-"flood_share": 0.1769,
+"flood_share": 0.1566,
 "unserved_today_mw": 0.9,
-"added_worst_mw": 0.0,
+"added_worst_mw": 2.5,
 "flood_cut_mw": 0.0,
-"index": 0.089,
+"index": 0.086,
 "rating": "low"
 },
 "Nagar": {
-"flood_share": 0.0,
+"flood_share": 0.0017,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.0,
+"index": 0.001,
 "rating": "low"
 },
 "Nankana Sahib": {
-"flood_share": 0.5168,
+"flood_share": 0.059,
 "unserved_today_mw": 2.1,
-"added_worst_mw": 17.4,
-"flood_cut_mw": 18.2,
-"index": 0.279,
+"added_worst_mw": 9.6,
+"flood_cut_mw": 2.1,
+"index": 0.041,
 "rating": "low"
 },
 "Narowal": {
-"flood_share": 0.3311,
+"flood_share": 0.0547,
 "unserved_today_mw": 6.5,
-"added_worst_mw": 16.6,
-"flood_cut_mw": 19.1,
-"index": 0.194,
+"added_worst_mw": 23.4,
+"flood_cut_mw": 3.1,
+"index": 0.054,
 "rating": "low"
 },
 "Nasirabad": {
-"flood_share": 0.6072,
+"flood_share": 0.5469,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 28.4,
+"added_worst_mw": 56.8,
 "flood_cut_mw": 28.4,
-"index": 0.332,
+"index": 0.323,
 "rating": "medium"
 },
 "Naushahro Feroze": {
-"flood_share": 0.6228,
+"flood_share": 0.7131,
 "unserved_today_mw": 6.2,
-"added_worst_mw": 46.4,
+"added_worst_mw": 118.7,
 "flood_cut_mw": 48.8,
-"index": 0.373,
+"index": 0.412,
 "rating": "medium"
 },
 "Neelum": {
@@ -893,23 +898,23 @@
 "rating": "low"
 },
 "North Waziristan": {
-"flood_share": 0.0016,
+"flood_share": 0.0008,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.001,
+"index": 0.0,
 "rating": "low"
 },
 "Nowshera": {
-"flood_share": 0.0897,
+"flood_share": 0.0808,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.044,
+"index": 0.043,
 "rating": "low"
 },
 "Nushki": {
-"flood_share": 0.015,
+"flood_share": 0.013,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -917,11 +922,11 @@
 "rating": "low"
 },
 "Okara": {
-"flood_share": 0.1048,
+"flood_share": 0.0145,
 "unserved_today_mw": 9.8,
-"added_worst_mw": 0.0,
+"added_worst_mw": 25.7,
 "flood_cut_mw": 0.0,
-"index": 0.069,
+"index": 0.04,
 "rating": "low"
 },
 "Orakzai": {
@@ -933,39 +938,39 @@
 "rating": "low"
 },
 "Pakpattan": {
-"flood_share": 0.0229,
+"flood_share": 0.01,
 "unserved_today_mw": 0.9,
-"added_worst_mw": 2.0,
-"flood_cut_mw": 2.4,
-"index": 0.015,
+"added_worst_mw": 4.4,
+"flood_cut_mw": 1.0,
+"index": 0.009,
 "rating": "low"
 },
 "Panjgur": {
-"flood_share": 0.0167,
+"flood_share": 0.0106,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.008,
+"index": 0.006,
 "rating": "low"
 },
 "Peshawar": {
-"flood_share": 0.0365,
+"flood_share": 0.0274,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 85.9,
-"flood_cut_mw": 85.9,
-"index": 0.12,
+"added_worst_mw": 128.9,
+"flood_cut_mw": 64.4,
+"index": 0.088,
 "rating": "low"
 },
 "Pishin": {
-"flood_share": 0.0021,
+"flood_share": 0.0019,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 0.2,
+"added_worst_mw": 0.3,
 "flood_cut_mw": 0.2,
 "index": 0.001,
 "rating": "low"
 },
 "Poonch": {
-"flood_share": 0.0008,
+"flood_share": 0.0003,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -973,174 +978,38 @@
 "rating": "low"
 },
 "Quetta": {
-"flood_share": 0.0004,
+"flood_share": 0.0005,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 0.6,
+"added_worst_mw": 1.3,
 "flood_cut_mw": 0.6,
 "index": 0.001,
 "rating": "low"
 },
 "Rahim Yar Khan": {
-"flood_share": 0.056,
+"flood_share": 0.0659,
 "unserved_today_mw": 1.1,
-"added_worst_mw": 0.0,
+"added_worst_mw": 2.9,
 "flood_cut_mw": 0.0,
-"index": 0.03,
+"index": 0.039,
 "rating": "low"
 },
 "Rajanpur": {
-"flood_share": 0.1857,
+"flood_share": 0.1632,
 "unserved_today_mw": 0.3,
-"added_worst_mw": 5.0,
-"flood_cut_mw": 5.2,
-"index": 0.098,
+"added_worst_mw": 10.0,
+"flood_cut_mw": 4.5,
+"index": 0.093,
 "rating": "low"
 },
 "Rawalpindi": {
-"flood_share": 0.0139,
+"flood_share": 0.0094,
 "unserved_today_mw": 282.2,
-"added_worst_mw": 89.4,
-"flood_cut_mw": 46.7,
-"index": 0.446,
-"rating": "medium"
-},
-"Rondu": {
-"flood_share": 0.0,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.0,
-"rating": "low"
-},
-"Sahiwal": {
-"flood_share": 0.0345,
-"unserved_today_mw": 2.2,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.021,
-"rating": "low"
-},
-"Sanghar": {
-"flood_share": 0.1756,
-"unserved_today_mw": 1.9,
-"added_worst_mw": 11.0,
-"flood_cut_mw": 11.8,
-"index": 0.103,
-"rating": "low"
-},
-"Sargodha": {
-"flood_share": 0.0954,
-"unserved_today_mw": 2.7,
-"added_worst_mw": 4.4,
-"flood_cut_mw": 5.3,
-"index": 0.057,
-"rating": "low"
-},
-"Shaheed Benazir Abad": {
-"flood_share": 0.4783,
-"unserved_today_mw": 1.6,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.238,
-"rating": "low"
-},
-"Shaheed Sikandarabad": {
-"flood_share": 0.0021,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.001,
-"rating": "low"
-},
-"Shangla": {
-"flood_share": 0.0131,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.4,
-"flood_cut_mw": 0.4,
-"index": 0.007,
-"rating": "low"
-},
-"Sheikhupura": {
-"flood_share": 0.5003,
-"unserved_today_mw": 11.5,
-"added_worst_mw": 48.6,
-"flood_cut_mw": 52.9,
-"index": 0.325,
-"rating": "medium"
-},
-"Sherani": {
-"flood_share": 0.0092,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.005,
-"rating": "low"
-},
-"Shigar": {
-"flood_share": 0.0,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.0,
-"rating": "low"
-},
-"Shikarpur": {
-"flood_share": 0.9683,
-"unserved_today_mw": 11.6,
-"added_worst_mw": 86.6,
-"flood_cut_mw": 91.2,
-"index": 0.457,
-"rating": "medium"
-},
-"Sialkot": {
-"flood_share": 0.6188,
-"unserved_today_mw": 34.2,
-"added_worst_mw": 257.0,
-"flood_cut_mw": 269.8,
-"index": 0.671,
+"added_worst_mw": 606.4,
+"flood_cut_mw": 31.6,
+"index": 0.672,
 "rating": "high"
 },
-"Sibi": {
-"flood_share": 0.0323,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 1.1,
-"flood_cut_mw": 1.1,
-"index": 0.017,
-"rating": "low"
-},
-"Skardu": {
-"flood_share": 0.0,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.0,
-"rating": "low"
-},
-"Sohbatpur": {
-"flood_share": 0.8251,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 12.9,
-"flood_cut_mw": 12.9,
-"index": 0.349,
-"rating": "medium"
-},
-"South Karachi": {
-"flood_share": 0.0614,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 19.4,
-"flood_cut_mw": 19.4,
-"index": 0.053,
-"rating": "low"
-},
-"South Waziristan": {
-"flood_share": 0.0037,
-"unserved_today_mw": 0.0,
-"added_worst_mw": 0.0,
-"flood_cut_mw": 0.0,
-"index": 0.002,
-"rating": "low"
-},
-"Sudhnoti": {
+"Rondu": {
 "flood_share": 0.0007,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
@@ -1148,56 +1017,192 @@
 "index": 0.0,
 "rating": "low"
 },
-"Sujawal": {
-"flood_share": 0.5895,
-"unserved_today_mw": 0.4,
-"added_worst_mw": 9.1,
-"flood_cut_mw": 9.3,
-"index": 0.302,
+"Sahiwal": {
+"flood_share": 0.011,
+"unserved_today_mw": 2.2,
+"added_worst_mw": 5.6,
+"flood_cut_mw": 0.0,
+"index": 0.013,
+"rating": "low"
+},
+"Sanghar": {
+"flood_share": 0.2736,
+"unserved_today_mw": 1.9,
+"added_worst_mw": 43.1,
+"flood_cut_mw": 18.3,
+"index": 0.173,
+"rating": "low"
+},
+"Sargodha": {
+"flood_share": 0.0295,
+"unserved_today_mw": 2.7,
+"added_worst_mw": 10.3,
+"flood_cut_mw": 1.7,
+"index": 0.026,
+"rating": "low"
+},
+"Shaheed Benazir Abad": {
+"flood_share": 0.5396,
+"unserved_today_mw": 1.6,
+"added_worst_mw": 4.1,
+"flood_cut_mw": 0.0,
+"index": 0.292,
+"rating": "low"
+},
+"Shaheed Sikandarabad": {
+"flood_share": 0.0018,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.001,
+"rating": "low"
+},
+"Shangla": {
+"flood_share": 0.0116,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.7,
+"flood_cut_mw": 0.3,
+"index": 0.007,
+"rating": "low"
+},
+"Sheikhupura": {
+"flood_share": 0.0393,
+"unserved_today_mw": 11.5,
+"added_worst_mw": 38.4,
+"flood_cut_mw": 4.2,
+"index": 0.064,
+"rating": "low"
+},
+"Sherani": {
+"flood_share": 0.0091,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.005,
+"rating": "low"
+},
+"Shigar": {
+"flood_share": 0.0035,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.002,
+"rating": "low"
+},
+"Shikarpur": {
+"flood_share": 0.9086,
+"unserved_today_mw": 11.6,
+"added_worst_mw": 221.7,
+"flood_cut_mw": 91.2,
+"index": 0.481,
 "rating": "medium"
 },
+"Sialkot": {
+"flood_share": 0.1245,
+"unserved_today_mw": 34.2,
+"added_worst_mw": 89.3,
+"flood_cut_mw": 0.0,
+"index": 0.179,
+"rating": "low"
+},
+"Sibi": {
+"flood_share": 0.0262,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 1.9,
+"flood_cut_mw": 0.9,
+"index": 0.015,
+"rating": "low"
+},
+"Skardu": {
+"flood_share": 0.0161,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.009,
+"rating": "low"
+},
+"Sohbatpur": {
+"flood_share": 0.7147,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 22.4,
+"flood_cut_mw": 11.2,
+"index": 0.346,
+"rating": "medium"
+},
+"South Karachi": {
+"flood_share": 0.0223,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 14.1,
+"flood_cut_mw": 7.1,
+"index": 0.02,
+"rating": "low"
+},
+"South Waziristan": {
+"flood_share": 0.0039,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.002,
+"rating": "low"
+},
+"Sudhnoti": {
+"flood_share": 0.0008,
+"unserved_today_mw": 0.0,
+"added_worst_mw": 0.0,
+"flood_cut_mw": 0.0,
+"index": 0.0,
+"rating": "low"
+},
+"Sujawal": {
+"flood_share": 0.4016,
+"unserved_today_mw": 0.4,
+"added_worst_mw": 14.1,
+"flood_cut_mw": 6.3,
+"index": 0.222,
+"rating": "low"
+},
 "Sukkur": {
-"flood_share": 0.2325,
+"flood_share": 0.2882,
 "unserved_today_mw": 178.0,
-"added_worst_mw": 237.0,
-"flood_cut_mw": 306.8,
-"index": 0.719,
+"added_worst_mw": 1362.1,
+"flood_cut_mw": 380.4,
+"index": 0.81,
 "rating": "high"
 },
 "Swabi": {
-"flood_share": 0.0881,
+"flood_share": 0.061,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 61.7,
+"added_worst_mw": 123.4,
 "flood_cut_mw": 61.7,
-"index": 0.116,
+"index": 0.103,
 "rating": "low"
 },
 "Swat": {
-"flood_share": 0.0186,
+"flood_share": 0.0107,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 2.2,
-"flood_cut_mw": 2.2,
-"index": 0.012,
+"added_worst_mw": 2.5,
+"flood_cut_mw": 1.2,
+"index": 0.007,
 "rating": "low"
 },
 "Tando Allahyar": {
-"flood_share": 0.0828,
+"flood_share": 0.3386,
 "unserved_today_mw": 1.4,
-"added_worst_mw": 3.5,
-"flood_cut_mw": 4.1,
-"index": 0.047,
+"added_worst_mw": 38.2,
+"flood_cut_mw": 16.7,
+"index": 0.204,
 "rating": "low"
 },
 "Tando Muhammad Khan": {
-"flood_share": 0.6593,
+"flood_share": 0.4595,
 "unserved_today_mw": 1.1,
-"added_worst_mw": 10.0,
-"flood_cut_mw": 10.4,
-"index": 0.338,
-"rating": "medium"
+"added_worst_mw": 18.4,
+"flood_cut_mw": 7.3,
+"index": 0.257,
+"rating": "low"
 },
 "Tangir": {
-"flood_share": 0.0,
+"flood_share": 0.0002,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -1205,15 +1210,15 @@
 "rating": "low"
 },
 "Tank": {
-"flood_share": 0.0977,
+"flood_share": 0.0699,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 6.1,
-"flood_cut_mw": 6.1,
-"index": 0.055,
+"added_worst_mw": 8.7,
+"flood_cut_mw": 4.3,
+"index": 0.042,
 "rating": "low"
 },
 "Tharparkar": {
-"flood_share": 0.0372,
+"flood_share": 0.0337,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
@@ -1221,71 +1226,71 @@
 "rating": "low"
 },
 "Thatta": {
-"flood_share": 0.3552,
+"flood_share": 0.2356,
 "unserved_today_mw": 0.8,
-"added_worst_mw": 9.5,
-"flood_cut_mw": 9.8,
-"index": 0.187,
+"added_worst_mw": 15.6,
+"flood_cut_mw": 6.5,
+"index": 0.135,
 "rating": "low"
 },
 "Toba Tek Singh": {
-"flood_share": 0.0693,
+"flood_share": 0.0209,
 "unserved_today_mw": 0.7,
-"added_worst_mw": 0.0,
+"added_worst_mw": 1.8,
 "flood_cut_mw": 0.0,
-"index": 0.035,
+"index": 0.013,
 "rating": "low"
 },
 "Tor Ghar": {
-"flood_share": 0.0727,
+"flood_share": 0.0704,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.036,
+"index": 0.037,
 "rating": "low"
 },
 "Umer Kot": {
-"flood_share": 0.1582,
+"flood_share": 0.2492,
 "unserved_today_mw": 0.7,
-"added_worst_mw": 3.8,
-"flood_cut_mw": 4.1,
-"index": 0.084,
+"added_worst_mw": 15.4,
+"flood_cut_mw": 6.5,
+"index": 0.142,
 "rating": "low"
 },
 "Upper Dir": {
-"flood_share": 0.0016,
+"flood_share": 0.0001,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.001,
+"index": 0.0,
 "rating": "low"
 },
 "Vehari": {
-"flood_share": 0.0084,
+"flood_share": 0.0038,
 "unserved_today_mw": 1.3,
-"added_worst_mw": 0.0,
+"added_worst_mw": 3.4,
 "flood_cut_mw": 0.0,
 "index": 0.006,
 "rating": "low"
 },
 "Washuk": {
-"flood_share": 0.0014,
+"flood_share": 0.0002,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,
-"index": 0.001,
+"index": 0.0,
 "rating": "low"
 },
 "West Karachi": {
-"flood_share": 0.0093,
+"flood_share": 0.0072,
 "unserved_today_mw": 0.0,
-"added_worst_mw": 2.8,
-"flood_cut_mw": 2.8,
-"index": 0.008,
+"added_worst_mw": 4.4,
+"flood_cut_mw": 2.2,
+"index": 0.006,
 "rating": "low"
 },
 "Zhob": {
-"flood_share": 0.0058,
+"flood_share": 0.0054,
 "unserved_today_mw": 0.0,
 "added_worst_mw": 0.0,
 "flood_cut_mw": 0.0,

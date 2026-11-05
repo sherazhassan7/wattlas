@@ -707,34 +707,28 @@ function DroughtForm({
 }
 
 function WorstCaseForm({
-  onSubmit,
+  onRunWorstYear,
   loading,
 }: {
-  onSubmit: (req: ScenarioRequest) => void;
+  onRunWorstYear?: () => void;
   loading: boolean;
 }) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSubmit({
-      actions: [
-        { type: "DROUGHT" },
-        { type: "HEATWAVE", delta_c: 3, year: "2050", pathway: "ssp585" },
-        { type: "FLOOD_2022" },
-      ],
-      scenario: "peak",
-      temperature_c: null,
-    });
+    onRunWorstYear?.();
   }
   return (
     <form onSubmit={handleSubmit} className="mt-3 space-y-3">
       <p className="text-[11px] leading-snug text-muted">
-        Stacks the three climate scenarios in one run: hydro at its 2022
-        low, a 2050 SSP5-8.5 heatwave with a +3{"\u00b0"}C wave on top,
-        and 2022-scale floods. The result counts everyone without power
-        {" \u2014 "}the shortfall plus the demand the floods cut off
-        {" \u2014 "}so the floods cannot make the worst case look better.
+        A worst-case climate year hits twice, so this runs two moments
+        rather than one impossible season: <strong>June</strong>, when
+        drought (hydro at its 2022 low) and a 2050 SSP5-8.5 heatwave hit
+        the 11pm peak; and <strong>August</strong>, when 2022-scale floods
+        arrive after the monsoon has refilled the dams {"\u2014"} measured
+        August demand and August hydro, where the harm is disconnection,
+        not shortfall.
       </p>
-      <SubmitBtn loading={loading} label="Add worst-case year to plan" />
+      <SubmitBtn loading={loading} label="Run the worst-case year" />
     </form>
   );
 }
@@ -745,12 +739,15 @@ export function ScenarioForm({
   tool,
   color,
   onSubmit,
+  onRunWorstYear,
   loading,
 }: {
   tool: ToolId;
   /** The tool's map colour, from SCENARIO_TOOLS. Drives the rule and the focus. */
   color: string;
   onSubmit: (req: ScenarioRequest) => void;
+  /** the worst-case year runs directly (two solves), not via the plan */
+  onRunWorstYear?: () => void;
   loading: boolean;
 }) {
   return (
@@ -797,7 +794,7 @@ export function ScenarioForm({
         <DroughtForm onSubmit={onSubmit} loading={loading} />
       )}
       {tool === "worst" && (
-        <WorstCaseForm onSubmit={onSubmit} loading={loading} />
+        <WorstCaseForm onRunWorstYear={onRunWorstYear} loading={loading} />
       )}
     </div>
   );

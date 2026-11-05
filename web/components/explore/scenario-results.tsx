@@ -831,9 +831,11 @@ function worstDistricts(
 function PreparedCompare({
   base,
   baseActions,
+  gapLabel = "worst-case gap",
 }: {
   base: ScenarioResponse;
   baseActions: Action[];
+  gapLabel?: string;
 }) {
   const [preset, setPreset] = useState<keyof typeof PKG>("modest");
   const [batteryMw, setBatteryMw] = useState(PKG.modest.battery_mw);
@@ -1004,7 +1006,7 @@ function PreparedCompare({
             <span className="font-semibold">
               {fmt(Math.max(0, beforeTotal - afterTotal))} MW
             </span>{" "}
-            of the worst-case gap
+            of the {gapLabel}
             {beforeTotal > 0
               ? ` (${Math.round(((beforeTotal - afterTotal) / beforeTotal) * 100)}%)`
               : ""}
@@ -1039,6 +1041,195 @@ function PreparedCompare({
           </p>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ── The worst-case year: two moments, one card ──────────────────────
+   June and August are different grids: pre-monsoon scarcity vs monsoon
+   plenty with flood disconnection. Each moment's components are the
+   actions' own inputs and sum to the solved total (within rounding). */
+export function WorstYearCard({
+  pair,
+  juneActions,
+  onClear,
+}: {
+  pair: { june: ScenarioResponse; august: ScenarioResponse };
+  juneActions: Action[];
+  onClear: () => void;
+}) {
+  const j = pair.june;
+  const a = pair.august;
+  const jToday = Math.max(0, -j.system_before_mw);
+  const jTotal = Math.max(0, -j.system_after_mw);
+  const dr = (j.actions ?? []).find((x) => x.type === "DROUGHT");
+  const hw = (j.actions ?? []).find((x) => x.type === "HEATWAVE");
+  const fl = (a.actions ?? []).find((x) => x.type === "FLOOD_2022");
+  const aShort = Math.max(0, -a.system_after_mw);
+  const aCut = fl?.exposed_mw ?? 0;
+  const aTotal = aShort + aCut;
+  const aBaseSurplus = Math.max(0, a.system_before_mw);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+            Scenario result
+          </p>
+          <p className="mt-0.5 text-sm font-medium leading-snug text-fg">
+            You ran a worst-case climate year. It hits twice.
+          </p>
+        </div>
+        <button
+          onClick={onClear}
+          aria-label="Clear result"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <p className="text-sm leading-relaxed text-fg">
+        In June, drought and heat leave{" "}
+        <span className="font-semibold">{fmt(jTotal)} MW</span> without
+        power at the 11pm peak. In August, floods cut off{" "}
+        <span className="font-semibold">{fmt(aCut)} MW</span>
+        {aShort > 0.5 ? ` and leave ${fmt(aShort)} MW more short` : ""} while
+        the monsoon grid otherwise holds.
+      </p>
+
+      {/* June */}
+      <div className="rounded-md border border-line bg-panel p-4">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+          June {"\u00b7"} drought + heatwave at the 11pm peak
+        </p>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
+          <span className="font-display text-2xl font-extrabold tabular-nums">
+            <span className="text-muted">{fmt(jToday)}</span>
+            <span className="px-1.5 text-base font-normal text-faint"> to </span>
+            <span className="text-danger">{fmt(jTotal)}</span>
+          </span>
+          <span className="text-sm font-semibold text-muted">MW without power</span>
+        </div>
+        <ul className="mt-2 space-y-0.5 text-[11px] tabular-nums">
+          <li className="flex justify-between">
+            <span className="text-muted">Today{"\u2019"}s gap</span>
+            <span className="text-fg">{fmt(jToday)} MW</span>
+          </li>
+          <li className="flex justify-between">
+            <span className="text-muted">Drought takes hydro (June-2022 level)</span>
+            <span className="text-fg">+{fmt(dr?.hydro_lost_mw ?? 0)} MW</span>
+          </li>
+          <li className="flex justify-between">
+            <span className="text-muted">Heatwave raises demand (+{(hw?.delta_c ?? 0).toFixed(1)}{"\u00b0"}C)</span>
+            <span className="text-fg">+{fmt(hw?.demand_rise_mw ?? 0)} MW</span>
+          </li>
+          <li className="flex justify-between">
+            <span className="text-muted">Heat derates gas plants</span>
+            <span className="text-fg">+{fmt(hw?.supply_fall_mw ?? 0)} MW</span>
+          </li>
+          <li className="flex justify-between border-t border-line pt-1 font-semibold">
+            <span className="text-fg">Sum (= solved total, within rounding)</span>
+            <span className="text-fg">
+              {fmt(jToday + (dr?.hydro_lost_mw ?? 0) + (hw?.demand_rise_mw ?? 0) + (hw?.supply_fall_mw ?? 0))} MW
+            </span>
+          </li>
+        </ul>
+        {j.emissions && (
+          <p className="mt-2 text-[11px] text-muted">
+            Emissions at the June peak: {fmt(j.emissions.before_t_per_h)}{" "}
+            {"\u2192"} {fmt(j.emissions.after_t_per_h)} t CO{"\u2082"}/h
+            {Math.abs(j.emissions.delta_t_per_h) <= 0.5
+              ? " (unchanged - every fossil plant already runs)"
+              : j.emissions.delta_t_per_h < 0
+              ? " (the derated gas fleet burns less while more load sheds)"
+              : ""}
+            .
+          </p>
+        )}
+      </div>
+
+      <PreparedCompare base={j} baseActions={juneActions} gapLabel="June gap" />
+
+      {/* August */}
+      <div className="rounded-md border border-line bg-panel p-4">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+          August {"\u00b7"} 2022-level floods at the monsoon binding hour
+        </p>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
+          <span className="font-display text-2xl font-extrabold tabular-nums text-danger">
+            {fmt(aTotal)}
+          </span>
+          <span className="text-sm font-semibold text-muted">
+            MW without power
+          </span>
+        </div>
+        <ul className="mt-2 space-y-0.5 text-[11px] tabular-nums">
+          <li className="flex justify-between">
+            <span className="text-muted">
+              August grid before the floods (measured hour: 01-Aug 00:00,
+              monsoon hydro)
+            </span>
+            <span className="text-ok">+{fmt(aBaseSurplus)} MW spare</span>
+          </li>
+          <li className="flex justify-between">
+            <span className="text-muted">
+              Demand cut off by the water ({fl?.stations_offline ?? 0} stations
+              at surveyed locations)
+            </span>
+            <span className="text-fg">{fmt(aCut)} MW</span>
+          </li>
+          {aShort > 0.5 && (
+            <li className="flex justify-between">
+              <span className="text-muted">Still short after the floods</span>
+              <span className="text-fg">{fmt(aShort)} MW</span>
+            </li>
+          )}
+          <li className="flex justify-between border-t border-line pt-1 font-semibold">
+            <span className="text-fg">Total without power</span>
+            <span className="text-fg">{fmt(aTotal)} MW</span>
+          </li>
+        </ul>
+        <p className="mt-2 text-[11px] leading-snug text-muted">
+          Generation cannot reconnect flooded areas {"\u2013"} no package of
+          plants or batteries touches this number. It needs flood-proofed
+          grid stations and distribution lines.
+        </p>
+        {a.emissions && (
+          <p className="mt-1.5 text-[11px] text-muted">
+            Emissions at the August hour: {fmt(a.emissions.before_t_per_h)}{" "}
+            {"\u2192"} {fmt(a.emissions.after_t_per_h)} t CO{"\u2082"}/h
+            (demand the floods disconnect no longer gets served).
+          </p>
+        )}
+      </div>
+
+      <details className="rounded-md border border-line bg-panel px-4 py-3">
+        <summary className="cursor-pointer text-[11px] font-semibold text-muted">
+          Assumptions
+        </summary>
+        <ul className="mt-2 space-y-1 text-[11px] leading-snug text-muted">
+          <li>
+            June moment: the engine{"\u2019"}s FY25 evening peak (29,201 MW
+            measured) with hydro scaled to its June-2022 low (NEPRA FCA over
+            SIR capacity) and a 2050 SSP5-8.5 heatwave (+1.8{"\u00b0"}C CMIP6
+            median + 3.0{"\u00b0"}C wave; 377 MW/{"\u00b0"}C measured demand
+            slope, gas {"\u2212"}0.6%/{"\u00b0"}C, literature).
+          </li>
+          <li>
+            August moment: measured FY25 August binding hour (01-Aug-2024
+            00:00, 27,132 MW) with hydro and wind availability measured at
+            that hour (0.56 / 0.52); floods per the UNOSAT flood-peak extent
+            and UNOSAT{"\u2019"}s own district table.
+          </li>
+          <li>
+            The two moments are separate solves {"\u2013"} drought, heat and
+            floods never share one hour, because pre-monsoon scarcity and
+            monsoon floods do not coexist.
+          </li>
+        </ul>
+      </details>
     </div>
   );
 }

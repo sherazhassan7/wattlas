@@ -39,23 +39,30 @@ to main, nothing deployed. Step reports: `analysis/climate/stepN_report.md`.
    Sindh, and its card says plainly that a falling shortfall there is
    damage, not relief.
 
-6. **The worst case is 6,073 MW without power - and megawatts alone
-   cannot fix it.** The worst-case button (drought + 2050 SSP5-8.5
-   heatwave + 2022 floods) counts honestly: shortfall plus
-   flood-disconnected demand, because the plain shortfall reads 1,210
-   MW - better than today - once floods cut 4,863 MW of homes off. A
-   $2.6B preparation package (2,000 MW batteries + 1,000 MW corridor
-   wind) closes the whole 1,210 MW shortfall; a $7.0B package closes
-   not one MW more, because the rest is disconnection, which calls for
-   flood-proofing the wires, not building generation. The bigger
-   package shows up in emissions instead (7,642 vs 9,839 t CO2/h).
-7. **District climate risk is concentrated and legible.** A derived
-   equal-weight index (2022 flood share x short-today x worst-case
-   amplification) rates 5 districts high and 17 medium of 160.
-   Gujranwala leads: 56% of its area read as water in 2022 (partly
-   monsoon paddies - stated), 307 MW short at today's peak, +1,339 MW
-   without power in a worst-case year. New map layer, hover cards in
-   plain words, province shading yields while it is on.
+6. **A worst-case climate year hits twice, and the two moments need
+   different fixes.** June (drought + 2050 heatwave at the 11pm peak):
+   6,073 MW without power, components summing exactly (1,673 today +
+   2,322 drought + 1,804 heat demand + 275 gas derating). August
+   (2022-level floods at the measured monsoon binding hour, dams
+   refilled): the grid holds a +1,078 MW surplus and the whole harm is
+   2,797 MW of DISCONNECTED demand. A $2.6B package (2,000 MW
+   batteries + 1,000 MW corridor wind) closes 37% of the June gap; a
+   $7.0B package closes 94% - but neither touches August, because
+   generation cannot reconnect flooded stations. That part needs
+   flood-proofed wires. (The first cut stacked all three in one June
+   hour - a season that never happens - and both packages appeared
+   stuck at 20%; the split exposed that artefact.)
+7. **The flood numbers now come from UNOSAT's own tables, and the
+   paddy artifact is gone.** The Jul-Aug composite reads monsoon rice
+   paddies as flood water (it put Gujranwala at 56% flooded; UNOSAT's
+   own district table says 4.9%). The extent is now the flood-peak
+   union (74,836 km2, matching UNOSAT's ~75,000) and district shares
+   are UNOSAT's own. Flood-scenario exposure drops 4,863 -> 2,797 MW
+   and flips to the truth: Sindh 1,876, Punjab 670. The district risk
+   map re-ranks accordingly: Sukkur leads; Gujranwala stays #2 but on
+   its electrical exposure, not paddy water; the genuine 2022 flood
+   districts (Larkana, Shikarpur, Jacobabad, Jaffarabad at 91-96%)
+   rank on their real inundation. 5 high / 13 medium / 142 low.
 
 ## Blockers and manual downloads (none invented around)
 
@@ -74,10 +81,10 @@ to main, nothing deployed. Step reports: `analysis/climate/stepN_report.md`.
 - NPPMCL Balloki sits in the fleet file with a null name (takes the
   RLNG tier default); the 660 MW coal Jamshoro unit is absent from the
   fleet file entirely.
-- The flood extent is the UNOSAT Jul 1 - Aug 31 national composite;
-  the first September week (Sindh peak) is not in it. The union of all
-  VIIRS windows was tested and REJECTED (215,488 km2 of accumulated
-  pixel flicker vs UNOSAT's published ~85,000 km2).
+- (Resolved in step 8) The flood extent is now the flood-peak union
+  (Aug 25 - Sep 7, 74,836 km2) and district shares are UNOSAT's own
+  table; the earlier Jul-Aug composite and the all-windows union are
+  both documented as rejected, with reasons.
 
 ## Honesty notes
 
@@ -118,9 +125,10 @@ token name_en).
     ./run-backend.sh                  # engine API on :8000
     cd web && npm run dev             # site on :3000
 
-Then: Explore -> Grid view -> "Worst-case year" -> add to plan -> Run
--> read the without-power headline, then "Run the prepared year" for
-the side-by-side; toggle the "Climate risk by district" and "2022
+Then: Explore -> Grid view -> "Worst-case year" -> Run the worst-case
+year -> read the two-moment card (June sums on screen; August states
+the flood-proofing point), then "Run the prepared year" for the June
+side-by-side; toggle the "Climate risk by district" and "2022
 flood exposure" layers; click a coal plant (search "sahiwal coal") for
 its CO2 factor; Forecast view for the intensity-by-hour chart; Where
 to build -> click the Indus plain near Sehwan for the "stood in the

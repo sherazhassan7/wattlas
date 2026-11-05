@@ -3,21 +3,25 @@
 DERIVED INDEX, equal weights, three components - each computed, none
 invented, each shown separately on the hover card:
 
-1. flood_share      district area under water in the 2022 floods
-                    (UNOSAT VIIRS composite; MEASURED extent).
+1. flood_share      district area under water at the 2022 flood peak -
+                    UNOSAT's OWN per-district maximum flood water extent
+                    table (Aug 25 - Sep 7 windows), not a polygon overlay;
+                    the Jul-Aug composite reads monsoon paddies as flood
+                    water (Gujranwala 56% vs UNOSAT's 4.9%). MEASURED.
 2. unserved_today   the district's unserved MW at today's 11pm peak,
                     allocated exactly the way the site already does it:
                     engine province unserved -> deficit DISCOs pro rata
                     to their base residual deficit (disco_balance.json)
                     -> districts by base-year demand share
                     (district_demand.json). DERIVED.
-3. added_worst      how much MORE demand goes without power in the
-                    worst-case climate year (drought + 2050 SSP5-8.5
-                    heatwave +3C + 2022 floods) than today. "Without
-                    power" counts flood-disconnected demand per
-                    district (data/clean/flood_2022_exposure.csv), the
-                    same convention as the worst-case card - otherwise
-                    a flooded district would read as relieved. DERIVED.
+3. added_worst      how much MORE demand goes without power across the
+                    worst year's TWO moments than today: the June moment
+                    (drought + 2050 SSP5-8.5 heatwave at the 11pm peak)
+                    adds unserved MW, the August moment (2022 floods at
+                    the measured August binding hour, monsoon hydro)
+                    adds flood-disconnected MW per district. The August
+                    grid otherwise holds (baseline +1,078 MW surplus),
+                    so its contribution is the disconnection. DERIVED.
 
 Each component is scaled by its own 95th percentile (capped at 1;
 zeros stay zero - rank scaling would hand tied zeros a mid percentile)
@@ -43,10 +47,9 @@ sys.path.insert(0, str(REPO / "src"))
 from regional_balance import (  # noqa: E402
     apply_regional_scenarios, compute_regional_balance, load_regional_state)
 
-WORST = [{"type": "DROUGHT"},
-         {"type": "HEATWAVE", "delta_c": 3, "year": "2050",
-          "pathway": "ssp585"},
-         {"type": "FLOOD_2022"}]
+JUNE = [{"type": "DROUGHT"},
+        {"type": "HEATWAVE", "delta_c": 3, "year": "2050",
+         "pathway": "ssp585"}]
 
 
 def province_unserved(df) -> dict:
@@ -91,7 +94,7 @@ def main() -> None:
 
     today = district_unserved(
         province_unserved(compute_regional_balance(st, "peak")), bal, dd)
-    res = apply_regional_scenarios(st, WORST, scenario="peak")
+    res = apply_regional_scenarios(st, JUNE, scenario="peak")
     worst = district_unserved(province_unserved(res.after_prov), bal, dd)
 
     # flood-disconnected MW per district (exposed_mw, both methods)
@@ -99,19 +102,11 @@ def main() -> None:
     flood_cut = (exp[exp.kind == "demand_station"]
                  .groupby("district").exposed_mw.sum().to_dict())
 
-    # flood area share per district (equal-area intersection)
+    # flood share per district: UNOSAT's own table
     dist = gpd.read_file(REPO / "web/public/data/pk_districts.geojson")
-    flood = gpd.read_file(
-        REPO / "data/external/unosat_floods/viirs/"
-               "VIIRS_20220701_20220831_FloodExtent_PAK.shp")
-    flood.geometry = flood.geometry.make_valid()
-    fl = flood.to_crs("EPSG:6933").union_all()
-    dist_ea = dist.to_crs("EPSG:6933")
-    share = {}
-    for i, row in dist_ea.iterrows():
-        a = row.geometry.area
-        share[dist.iloc[i]["adm2_name"]] = (
-            row.geometry.intersection(fl).area / a if a > 0 else 0.0)
+    sys.path.insert(0, str(REPO / "data/scripts"))
+    from flood_exposure import unosat_district_shares
+    share = unosat_district_shares()
 
     names = sorted(set(dist.adm2_name))
     rows = {}
@@ -121,7 +116,9 @@ def main() -> None:
         rows[n] = dict(
             flood_share=round(float(share.get(n, 0.0)), 4),
             unserved_today_mw=round(t, 1),
-            added_worst_mw=round(max(0.0, w - t), 1),
+            # June adds unserved; August adds disconnection
+            added_worst_mw=round(max(0.0, w - t)
+                                 + float(flood_cut.get(n, 0.0)), 1),
             # demand the 2022 floods disconnect in this district - used by
             # the prepared/unprepared comparison to rank worst-hit
             # districts on the same without-power convention
@@ -142,15 +139,18 @@ def main() -> None:
                              else "medium" if idx[i] >= 0.30 else "low")
 
     out = dict(
-        label=("DERIVED index, equal weights: 2022 flood area share "
-               "(UNOSAT, measured) + unserved MW at today's 11pm peak "
-               "(engine allocation) + additional MW without power in the "
-               "worst-case climate year (drought + 2050 SSP5-8.5 heatwave "
-               "+ 2022 floods; flood-disconnected demand counted). Each "
-               "component scaled by its 95th percentile. No separate heat "
-               "term: only national projections exist, heat enters through "
-               "the worst-case component."),
-        worst_case=WORST,
+        label=("DERIVED index, equal weights: 2022 flood-peak area share "
+               "(UNOSAT's own district table, Aug 25 - Sep 7) + unserved "
+               "MW at today's 11pm peak (engine allocation) + additional "
+               "MW without power across the worst year's two moments "
+               "(June: drought + 2050 SSP5-8.5 heatwave at the 11pm peak; "
+               "August: 2022 floods at the measured August binding hour, "
+               "where the grid otherwise holds and the harm is "
+               "disconnection). Each component scaled by its 95th "
+               "percentile. No separate heat term: only national "
+               "projections exist, heat enters through the June moment."),
+        worst_case={"june": JUNE, "august": [{"type": "FLOOD_2022"}],
+                    "august_scenario": "august_peak"},
         ratings={"high": ">=0.55", "medium": ">=0.30", "low": "<0.30"},
         districts=rows,
     )

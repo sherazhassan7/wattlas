@@ -18,7 +18,7 @@ import {
 ThermometerSun, Waves, CloudOff, CloudLightning } from "lucide-react";
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
-import { ScenarioResults, describeAction } from "./scenario-results";
+import { ScenarioResults, WorstYearCard, describeAction } from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
 import { InfoTip } from "./info-tip";
 import { PageCaveat } from "@/components/page-caveat";
@@ -67,6 +67,15 @@ const GridMap = dynamic(() => import("./grid-map").then((m) => m.GridMap), {
 /* The engine solves at most this many changes in one run (it enforces the
    same limit and rejects more). */
 const MAX_PLAN = 10;
+
+/* The worst-case year's two moments. June: pre-monsoon scarcity. August:
+   the monsoon binding hour (measured, 2024-08-01 00:00) with monsoon
+   hydro, when the 2022 floods hit. */
+const WORST_JUNE: Action[] = [
+  { type: "DROUGHT" },
+  { type: "HEATWAVE", delta_c: 3, year: "2050", pathway: "ssp585" },
+];
+const WORST_AUGUST: Action[] = [{ type: "FLOOD_2022" }];
 
 /** A plain sentence for one pending change, before the engine has seen it. */
 function planSentence(a: Action): string {
@@ -146,7 +155,7 @@ const SCENARIO_TOOLS = [
     id: "worst",
     short: "Worst-case year",
     label: "Run a worst-case climate year",
-    desc: "Drought, a 2050 heatwave and 2022-scale floods at once.",
+    desc: "Two moments: June drought and heat, August floods.",
     icon: CloudLightning,
     color: "#7A3B52",
   },
@@ -271,6 +280,12 @@ export function ExploreConsole() {
   const [plan, setPlan] = useState<{ id: number; action: Action; sentence: string }[]>([]);
   const [planScenario, setPlanScenario] = useState<Scenario>("peak");
   const [lastRunActions, setLastRunActions] = useState<Action[] | null>(null);
+  /* The worst-case year runs as TWO solves - June (drought + heat at the
+     11pm peak) and August (floods at the measured monsoon binding hour) -
+     because stacking all three at the June peak is a season that never
+     happens and hides the flood impact. */
+  const [worstPair, setWorstPair] =
+    useState<{ june: ScenarioResponse; august: ScenarioResponse } | null>(null);
   const [planTempC, setPlanTempC] = useState<number | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
 
@@ -353,6 +368,28 @@ export function ExploreConsole() {
     setPlan((prev) => prev.filter((p) => p.id !== id));
   }
 
+  async function runWorstYear() {
+    setLoading(true);
+    setResult(null);
+    setWorstPair(null);
+    setScenarioError(null);
+    try {
+      const june = await postScenario({
+        actions: WORST_JUNE, scenario: "peak", temperature_c: null,
+      });
+      const august = await postScenario({
+        actions: WORST_AUGUST, scenario: "august_peak", temperature_c: null,
+      });
+      setWorstPair({ june, august });
+      setCorridorUseLive(false);
+      setActiveTool(null);
+    } catch (err) {
+      setScenarioError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function runPlan() {
     if (plan.length === 0) return;
     await handleScenarioSubmit({
@@ -366,6 +403,7 @@ export function ExploreConsole() {
     setLoading(true);
     setResult(null);
     setScenarioError(null);
+    setWorstPair(null);
     try {
       const res = await postScenario(req);
       setLastRunActions(req.actions ?? (req.action ? [req.action] : []));
@@ -387,6 +425,7 @@ export function ExploreConsole() {
 
   function clearResults() {
     setResult(null);
+    setWorstPair(null);
     setScenarioError(null);
     setShownRunId(null);
   }
@@ -593,6 +632,7 @@ export function ExploreConsole() {
                 tool={activeTool}
                 color={SCENARIO_TOOLS.find((t) => t.id === activeTool)?.color ?? "#4A7AA5"}
                 onSubmit={addToPlan}
+                onRunWorstYear={runWorstYear}
                 loading={loading}
               />
             )}
@@ -951,8 +991,19 @@ export function ExploreConsole() {
             )}
           </div>
 
+          {/* Worst-case year: the two-moment card */}
+          {worstPair && (
+            <div className="panel p-5">
+              <WorstYearCard
+                pair={worstPair}
+                juneActions={WORST_JUNE}
+                onClear={clearResults}
+              />
+            </div>
+          )}
+
           {/* Scenario results - appears below KPI bar after a run */}
-          {(result || scenarioError) && (
+          {!worstPair && (result || scenarioError) && (
             <div className="panel p-5">
               <ScenarioResults
                 result={result}

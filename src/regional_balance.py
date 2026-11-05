@@ -111,6 +111,19 @@ DEMAND_SCENARIOS: dict[str, dict] = {
                   "SIR-2025 p.193 (22-Jul-2024 hour matches series exactly)"),
         "time":  "summer evening peak ~23:00 (Jun)",
     },
+    # The monsoon moment of the worst-case climate year: the FY25 August
+    # binding hour, 2024-08-01 00:00 on the same NPCC series (27,132 MW).
+    # Hydro and wind availability for this scenario are the MEASURED
+    # output at that hour over fleet capacity (hydel 7,200/12,867 = 0.560,
+    # wind 960/1,842 = 0.521); solar measured 0 (dark). Thermal and
+    # nuclear keep the peak-scenario assumptions.
+    "august_peak": {
+        "mw":   27_132,
+        "label": ("measured: NPCC hourly computed demand (permissioned, via "
+                  "ISMO), FY2025 August max, 01-Aug-2024 00:00; hydro and "
+                  "wind availability measured at the same hour"),
+        "time":  "August evening/midnight peak (monsoon)",
+    },
     "night_peak": {
         "mw":   15_927 + KE_NIGHT_PEAK_MW,   # 18,501 - KE-inclusive
         "label": ("planning model + derived estimate: TSEP-2024 p.49 "
@@ -141,6 +154,16 @@ AVAIL: dict[str, dict[str, float]] = {
     "peak": {
         "gas": 0.60, "oil": 0.45, "coal": 0.70, "diesel": 0.45,
         "nuclear": 0.85, "hydro": 0.55, "solar": 0.00, "wind": 0.22,
+        "biomass": 0.00, "oil;gas": 0.52, "gas;oil": 0.52,
+        "biomass;coal": 0.35, "unknown": 0.55,
+    },
+    # august_peak: hydro and wind are MEASURED at the FY25 August binding
+    # hour (2024-08-01 00:00): hydel 7,200 MW / 12,867 fleet = 0.560;
+    # wind 960 / 1,842 = 0.521; solar 0 (dark, measured). Thermal and
+    # nuclear keep the peak assumptions.
+    "august_peak": {
+        "gas": 0.60, "oil": 0.45, "coal": 0.70, "diesel": 0.45,
+        "nuclear": 0.85, "hydro": 0.56, "solar": 0.00, "wind": 0.52,
         "biomass": 0.00, "oil;gas": 0.52, "gas;oil": 0.52,
         "biomass;coal": 0.35, "unknown": 0.55,
     },
