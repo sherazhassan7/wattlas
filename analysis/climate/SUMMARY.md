@@ -39,6 +39,24 @@ to main, nothing deployed. Step reports: `analysis/climate/stepN_report.md`.
    Sindh, and its card says plainly that a falling shortfall there is
    damage, not relief.
 
+6. **The worst case is 6,073 MW without power - and megawatts alone
+   cannot fix it.** The worst-case button (drought + 2050 SSP5-8.5
+   heatwave + 2022 floods) counts honestly: shortfall plus
+   flood-disconnected demand, because the plain shortfall reads 1,210
+   MW - better than today - once floods cut 4,863 MW of homes off. A
+   $2.6B preparation package (2,000 MW batteries + 1,000 MW corridor
+   wind) closes the whole 1,210 MW shortfall; a $7.0B package closes
+   not one MW more, because the rest is disconnection, which calls for
+   flood-proofing the wires, not building generation. The bigger
+   package shows up in emissions instead (7,642 vs 9,839 t CO2/h).
+7. **District climate risk is concentrated and legible.** A derived
+   equal-weight index (2022 flood share x short-today x worst-case
+   amplification) rates 5 districts high and 17 medium of 160.
+   Gujranwala leads: 56% of its area read as water in 2022 (partly
+   monsoon paddies - stated), 307 MW short at today's peak, +1,339 MW
+   without power in a worst-case year. New map layer, hover cards in
+   plain words, province shading yields while it is on.
+
 ## Blockers and manual downloads (none invented around)
 
 - **Provincial temperature projections**: the CCKP API serves national
@@ -87,14 +105,23 @@ Baba banner present; stacked scenarios, search, click targets all
 working; plant panels show sourced CO2 factors; the intensity chart
 renders on the Forecast view with its derivation note.
 
+## Part 2 verification
+
+Worst-case trio, both preparation packages, the district index build,
+and the full browser suite all verified; step7_report.md carries the
+tables. Basemap labels fixed en route (tile schema name:en vs style
+token name_en).
+
 ## How to review locally
 
     git fetch && git checkout climate-layer
     ./run-backend.sh                  # engine API on :8000
     cd web && npm run dev             # site on :3000
 
-Then: Explore -> Grid view -> try Drought + Heatwave stacked ("Run all
-2 together"); toggle the "2022 flood exposure" map layer; click a coal
-plant (search "sahiwal coal") for its CO2 factor; Forecast view for
-the intensity-by-hour chart; Where to build -> click the Indus plain
-near Sehwan for the "stood in the 2022 floods" tag.
+Then: Explore -> Grid view -> "Worst-case year" -> add to plan -> Run
+-> read the without-power headline, then "Run the prepared year" for
+the side-by-side; toggle the "Climate risk by district" and "2022
+flood exposure" layers; click a coal plant (search "sahiwal coal") for
+its CO2 factor; Forecast view for the intensity-by-hour chart; Where
+to build -> click the Indus plain near Sehwan for the "stood in the
+2022 floods" tag.
