@@ -928,7 +928,27 @@ export function ExploreConsole() {
 /** Inspector content for a selected map asset - all fields + the
     "Data & sources" expander, unchanged; now hosted in the on-demand
     floating card instead of a permanent column. */
+/* Per-plant CO2 factors, from the same static data directory as the map
+   itself (derived: IPCC 2006 fuel factors at SIR-2025 plant efficiencies,
+   data/scripts/build_plant_ef_json.py). Fetched once, cached for the tab. */
+let _efCache: Record<string, { ef: number; tier: string | null; basis: string }> | null = null;
+let _efPromise: Promise<typeof _efCache> | null = null;
+function useEmissionFactors() {
+  const [efs, setEfs] = useState<typeof _efCache>(_efCache);
+  useEffect(() => {
+    if (_efCache) return;
+    _efPromise ??= fetch("/data/plant_emission_factors.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (_efCache = j))
+      .catch(() => null);
+    _efPromise.then((j) => setEfs(j));
+  }, []);
+  return efs;
+}
+
 function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
+  const efs = useEmissionFactors();
+  const ef = selected.kind === "plant" && selected.name ? efs?.[selected.name] : undefined;
   return (
     <>
             {selected.kind === "plant" && (
@@ -946,7 +966,27 @@ function InspectorBody({ selected }: { selected: NonNullable<Selection> }) {
                     num
                   />
                   <Row k="Location" v={`${selected.lat.toFixed(3)}, ${selected.lon.toFixed(3)}`} num />
+                  {ef && (
+                    <Row
+                      k={"CO\u2082 per unit"}
+                      v={
+                        ef.ef > 0
+                          ? `${ef.ef.toFixed(2)} tonnes per MWh`
+                          : ef.basis.startsWith("biogenic")
+                          ? "0 (biogenic, outside the fossil total)"
+                          : "0 (no combustion)"
+                      }
+                      num
+                    />
+                  )}
                 </dl>
+                {ef && ef.ef > 0 && (
+                  <p className="mt-2 text-[10px] leading-snug text-faint">
+                    {ef.basis.startsWith("SIR")
+                      ? "From this plant's own heat rate in NEPRA's State of Industry Report 2025, with IPCC 2006 fuel factors."
+                      : "Estimated from a typical efficiency for this plant class, with IPCC 2006 fuel factors."}
+                  </p>
+                )}
               </div>
             )}
 

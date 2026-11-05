@@ -971,6 +971,13 @@ function EvalPanel() {
   const [data, setData] = useState<ForecastEval | null>(null);
   const [error, setError] = useState(false);
   const [win, setWin] = useState<(typeof WINDOWS)[number]>("Sep");
+  const [intensity, setIntensity] = useState<CarbonIntensity | null>(null);
+  useEffect(() => {
+    fetch("/data/carbon_intensity_fy25.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setIntensity)
+      .catch(() => setIntensity(null));
+  }, []);
 
   useEffect(() => {
     fetch("/data/forecast_eval.json")
@@ -1084,6 +1091,23 @@ function EvalPanel() {
         </p>
       </div>
 
+      {intensity && (
+        <div className="mt-4 rounded-lg border border-line bg-panel/60 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+            Grid CO{"\u2082"} intensity by hour of day {"\u00b7"} FY2025 {"\u00b7"} g/kWh
+          </p>
+          <IntensityChart data={intensity} />
+          <p className="mt-2 text-[10px] leading-snug text-faint">
+            Nearly flat: the grid runs {Math.round(intensity.intensity[intensity.cleanest_hour] * 1000)}
+            {"\u2013"}{Math.round(intensity.intensity[intensity.dirtiest_hour] * 1000)} g of CO
+            {"\u2082"} per kWh across the day. Derived: measured hourly technology mix
+            (NPCC) {"\u00d7"} monthly fuel mix (NEPRA FCA) {"\u00d7"} IPCC 2006 factors at
+            SIR-2025 fleet efficiencies. Fuel switching within an evening is not
+            visible to this method, so the true late-evening figure may sit higher.
+          </p>
+        </div>
+      )}
+
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border border-line bg-panel/60 p-3">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
@@ -1165,6 +1189,76 @@ function Metric({
       <p className="mt-0.5 text-[11px] leading-tight text-fg">{label}</p>
       <p className="text-[10px] text-faint">{note}</p>
     </div>
+  );
+}
+
+interface CarbonIntensity {
+  label: string;
+  hours: number[];
+  intensity: number[];    // tCO2 per MWh
+  dirtiest_hour: number;
+  cleanest_hour: number;
+  annual_mean: number;
+}
+
+/* 24-point single-series line. One hue (no legend needed for one series);
+   only the dirtiest and cleanest hours are direct-labelled; native <title>
+   tooltips per point. The y scale starts below the data rather than at
+   zero - it is a line, not bars, and the subtitle states the flatness so
+   the zoomed scale cannot oversell the variation. */
+function IntensityChart({ data }: { data: CarbonIntensity }) {
+  const W = 560, H = 150, PADL = 34, PADR = 10, PADT = 14, PADB = 20;
+  const g = data.intensity.map((v) => v * 1000); // g/kWh
+  const lo = Math.floor((Math.min(...g) - 4) / 10) * 10;
+  const hi = Math.ceil((Math.max(...g) + 4) / 10) * 10;
+  const x = (h: number) => PADL + (h / 23) * (W - PADL - PADR);
+  const y = (v: number) => PADT + (1 - (v - lo) / (hi - lo)) * (H - PADT - PADB);
+  const path = g.map((v, h) => `${h ? "L" : "M"}${x(h).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const marks = [
+    { h: data.dirtiest_hour, anchor: "dirtiest" as const },
+    { h: data.cleanest_hour, anchor: "cleanest" as const },
+  ];
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="mt-2 w-full"
+      role="img"
+      aria-label={`Grid carbon intensity by hour, FY2025: between ${Math.round(
+        Math.min(...g)
+      )} and ${Math.round(Math.max(...g))} grams of CO2 per kWh, dirtiest at ${
+        data.dirtiest_hour
+      }:00, cleanest at ${data.cleanest_hour}:00`}
+    >
+      {[lo, (lo + hi) / 2, hi].map((v) => (
+        <g key={v}>
+          <line x1={PADL} x2={W - PADR} y1={y(v)} y2={y(v)}
+                className="stroke-line" strokeWidth={0.5} />
+          <text x={PADL - 4} y={y(v) + 3} textAnchor="end"
+                className="fill-faint text-[9px] tabular-nums">{v}</text>
+        </g>
+      ))}
+      {[0, 6, 12, 18, 23].map((h) => (
+        <text key={h} x={x(h)} y={H - 6} textAnchor="middle"
+              className="fill-faint text-[9px] tabular-nums">{`${h}:00`}</text>
+      ))}
+      <path d={path} fill="none" className="stroke-amber" strokeWidth={2}
+            strokeLinejoin="round" strokeLinecap="round" />
+      {g.map((v, h) => (
+        <circle key={h} cx={x(h)} cy={y(v)} r={6} fill="transparent">
+          <title>{`${h}:00 \u00b7 ${Math.round(v)} g CO\u2082/kWh`}</title>
+        </circle>
+      ))}
+      {marks.map(({ h, anchor }) => (
+        <g key={anchor}>
+          <circle cx={x(h)} cy={y(g[h])} r={3} className="fill-amber" />
+          <text x={x(h)} y={y(g[h]) - 6}
+                textAnchor={h > 18 ? "end" : h < 4 ? "start" : "middle"}
+                className="fill-muted text-[9px]">
+            {`${anchor} ${h}:00 \u00b7 ${Math.round(g[h])}`}
+          </text>
+        </g>
+      ))}
+    </svg>
   );
 }
 

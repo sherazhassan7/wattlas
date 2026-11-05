@@ -59,6 +59,7 @@ from corridor_stress import (           # noqa: E402
     zone_balances,
 )
 from battery_scenario import evening_battery_analysis  # noqa: E402
+from emissions import annotate_emissions, dispatch_emissions  # noqa: E402
 
 # ── Application state ─────────────────────────────────────────────────────────
 
@@ -400,7 +401,27 @@ def scenario(request: Request, req: ScenarioRequest):
     # `battery` stays singular for the pre-stacking frontend
     battery_block = batteries[0] if batteries else None
 
+    # CO2 at the scenario hour, before and after the stack. Derived:
+    # merit dispatch over the same availability-derated fleet the balance
+    # uses, so the two always describe the same grid.
+    eff_demand = float(baseline_nat_mw or DEMAND_SCENARIOS[req.scenario]["mw"])
+    demand_after = float(result.nat_mw_after) if result.nat_mw_after else eff_demand
+    em_before = dispatch_emissions(_state.plants_df, eff_demand, req.scenario)
+    em_after = dispatch_emissions(result.plants_after, demand_after, req.scenario)
+    emissions_block = {
+        "before_t_per_h": em_before["tonnes_co2_per_h"],
+        "after_t_per_h": em_after["tonnes_co2_per_h"],
+        "delta_t_per_h": round(em_after["tonnes_co2_per_h"]
+                               - em_before["tonnes_co2_per_h"], 1),
+        "before_intensity": em_before["intensity_t_per_mwh"],
+        "after_intensity": em_after["intensity_t_per_mwh"],
+        "all_running_before": em_before["all_plants_running"],
+        "all_running_after": em_after["all_plants_running"],
+        "label": em_after["label"],
+    }
+
     return _json_safe({
+        "emissions": emissions_block,
         "battery": battery_block,
         "batteries": batteries,
         # one entry per change, in the order applied. No per-change MW
@@ -529,7 +550,7 @@ def plants(
     Plant list from plants_master.csv including fuel_category and dual_fuel.
     Used for the retire dropdown and map layer.
     """
-    df = _plants_df.copy()
+    df = annotate_emissions(_plants_df)
     if has_capacity:
         df = df[df["capacity_mw"].notna()]
     if fuel:
@@ -541,6 +562,7 @@ def plants(
             "name", "fuel", "fuel_category", "dual_fuel",
             "capacity_mw", "lat", "lon", "source",
             "nearest_node_id", "in_largest_comp",
+            "ef_tco2_per_mwh", "ef_tier", "ef_eff", "ef_basis",
         ]
         if c in df.columns
     ]].to_dict(orient="records")

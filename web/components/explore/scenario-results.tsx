@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { featureName } from "@/lib/i18n/feature-names";
 import { X, AlertTriangle, ChevronRight } from "lucide-react";
-import type { BatteryBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
+import type { BatteryBlock, EmissionsBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
 
 // ── Number formatting ─────────────────────────────────────────────────────────
 

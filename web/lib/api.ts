@@ -131,6 +131,20 @@ export interface ScenarioResponse {
   /* ADD_BATTERY only: evening-window curve + solar contrast (derived) */
   battery?:            BatteryBlock | null;
   batteries?:          BatteryBlock[];
+  /* CO2 at the scenario hour, before and after (derived: merit dispatch
+     over the same availability-derated fleet as the balance) */
+  emissions?:          EmissionsBlock | null;
+}
+
+export interface EmissionsBlock {
+  before_t_per_h:     number;
+  after_t_per_h:      number;
+  delta_t_per_h:      number;
+  before_intensity:   number | null;
+  after_intensity:    number | null;
+  all_running_before: boolean;
+  all_running_after:  boolean;
+  label:              string;
 }
 
 /** Static fallback for the corridor layer (web/public/data/corridor_stress.json),
@@ -151,6 +165,9 @@ export interface CorridorStressStatic {
 
 export interface Plant {
   name:          string;
+  ef_tco2_per_mwh?: number;
+  ef_tier?:      string | null;
+  ef_basis?:     string;
   fuel:          string;
   fuel_category: string | null;
   dual_fuel:     boolean | null;

@@ -429,6 +429,27 @@ def load_regional_state(
 # CORE BALANCE COMPUTATION
 # ══════════════════════════════════════════════════════════════════════════
 
+def row_availability(r, scenario: str) -> float:
+    """Availability factor for ONE plant row at a scenario hour.
+
+    The single source of truth for both the zonal balance and the
+    emissions dispatch: scenario solar carries its location capacity
+    factor (zero at the dark binding hours), scenario wind is scaled by
+    its site CF against the fleet reference, and everything else takes
+    the fleet AVAIL table.
+    """
+    avail_d = AVAIL[scenario]
+    f = str(r.fuel).lower().strip()
+    cf = getattr(r, "solar_cf", None)
+    if f == "solar" and cf is not None and pd.notna(cf):
+        return 0.0 if scenario in ("peak", "night_peak") else float(cf)
+    wcf = getattr(r, "wind_cf", None)
+    if f == "wind" and wcf is not None and pd.notna(wcf):
+        # location-scaled, nonzero at the peak: wind blows at night
+        return avail_d["wind"] * (float(wcf) / WIND_REF_CF)
+    return avail_d.get(f, avail_d["unknown"])
+
+
 def compute_regional_balance(
     state: RegionalState,
     scenario: str,
@@ -458,24 +479,9 @@ def compute_regional_balance(
             .sum()
             .unstack(fill_value=0.0)
         )
-        # Per-row availability so scenario solar can carry its LOCATION'S
-        # capacity factor (solar_cf column). Semantics: solar is 0.00 at
-        # peak/night_peak everywhere (dark at the binding hours); the
-        # location CF applies at the "average" scenario only. Rows
-        # without solar_cf use the fleet AVAIL table as before.
-        def _row_af(r) -> float:
-            f = str(r.fuel).lower().strip()
-            cf = getattr(r, "solar_cf", None)
-            if f == "solar" and cf is not None and pd.notna(cf):
-                return 0.0 if scenario in ("peak", "night_peak") else float(cf)
-            wcf = getattr(r, "wind_cf", None)
-            if f == "wind" and wcf is not None and pd.notna(wcf):
-                # location-scaled, nonzero at the peak: wind blows at night
-                return avail_d["wind"] * (float(wcf) / WIND_REF_CF)
-            return avail_d.get(f, avail_d["unknown"])
-
         valid["_avail_mw"] = [
-            float(r.capacity_mw) * _row_af(r) for r in valid.itertuples()
+            float(r.capacity_mw) * row_availability(r, scenario)
+            for r in valid.itertuples()
         ]
         avail_by_prov = valid.groupby("province")["_avail_mw"].sum()
     else:

@@ -1,0 +1,1117 @@
+{
+"Hub Power Plant": {
+"ef": 0.6676,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Heavy Water Production Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Khushab Nuclear Complex": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Habibullah Coastal Power Plant": {
+"ef": 0.4809,
+"tier": "gas_domestic",
+"basis": "tier default (gas_domestic, estimated)"
+},
+"Muzaffargarh Thermal Power Station": {
+"ef": 0.8619,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"کوٹ ادو پاور پلانٹ": {
+"ef": 0.5767,
+"tier": "mixed_oil_gas",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Bin Qasim Power Plant": {
+"ef": 0.439,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Ghazi-Barotha Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"منگلا ہائیڈرو پاور پلانٹ": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Guddu Thermal Power Station": {
+"ef": 0.5551,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Power Station Rousch": {
+"ef": 0.43,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"TNB Liberty Daharki Power Plant": {
+"ef": 0.477,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Foundation Power Company": {
+"ef": 0.4276,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Engro Powergen Qadirpur Limited": {
+"ef": 0.4633,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Fauji Kabirwala Power Plant": {
+"ef": 0.4812,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Tapal Energy Power Plant": {
+"ef": 0.6486,
+"tier": "diesel",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"SITE Gas Turbine Power Station": {
+"ef": 0.4907,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Anoud Power Generation": {
+"ef": 0.6966,
+"tier": "rfo",
+"basis": "tier default (rfo, estimated)"
+},
+"Gul Ahmed Energy Oil Power Plant": {
+"ef": 0.6619,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Korangi Town Gas Engine Power Station": {
+"ef": 0.489,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Korangi Combined Cycle Power Plant": {
+"ef": 0.467,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Kotri CCGT Power Station": {
+"ef": 0.4809,
+"tier": "gas_domestic",
+"basis": "tier default (gas_domestic, estimated)"
+},
+"Lakhra Coal Power Plant": {
+"ef": 1.1362,
+"tier": "coal_local",
+"basis": "tier default (coal_local, estimated)"
+},
+"Kohinoor Energy Power Plant": {
+"ef": 0.6318,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Saba Power Plant": {
+"ef": 0.8721,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"اٹلس پاور پلانٹ": {
+"ef": 0.6044,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Faisalabad GTPS Power Station": {
+"ef": 0.7547,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Attock Gen Limited - Power Plant": {
+"ef": 0.6013,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Orient Power Balloki Power Plant": {
+"ef": 0.3848,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"نشاط پاور لمیٹڈ": {
+"ef": 0.6038,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Sharif Medical Hospital": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Atlas Honda Limited": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Chamsa Nuclear Power Complex": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Halmore Power": {
+"ef": 0.3833,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Hubco Narowal Power Plant": {
+"ef": 0.6966,
+"tier": "rfo",
+"basis": "tier default (rfo, estimated)"
+},
+"Lalpir & PakGen Power Plant": {
+"ef": 0.7092,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Sahiwal Saif Power Limited Power Plant": {
+"ef": 0.3826,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Quaid-e-Azam Solar Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Warsak Hydropower Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"P G": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Ph-III Basho": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Power Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Phase-I Khyber Gojal": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Skardu Power House IV": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"KANUPP 2&3": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Jinnah Power House": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Faisalabad Liberty Power Tech Power Plant": {
+"ef": 0.6057,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Kia": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Port Qasim Coal Power Plant": {
+"ef": 0.8376,
+"tier": "coal_imported",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Machai Power Plant 2.6 MV": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"رسول ہائیڈرو پاور پلانٹ": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Sahiwal Coal Power Plant": {
+"ef": 0.8732,
+"tier": "coal_imported",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Plutonium Production 2 & 3": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Sindh Nooriabad Power Plant": {
+"ef": 0.4836,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Appolo Solar Development": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Crest Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Best Green Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Khushab Coal-Fired Thermal Power Plant": {
+"ef": 1.1362,
+"tier": "coal_local",
+"basis": "tier default (coal_local, estimated)"
+},
+"Plutonium Production 4": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Shoghore Hydro Electric Power Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Engro Thar Coal Power Project": {
+"ef": 0.8907,
+"tier": "coal_local",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"MicroTech Industries": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"UNIFORMERS Head Office": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Allai Khwar Hydro Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"CSD Department": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Workshop (Packages Ltd.": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Packages Mall": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Shams Textile Mills Unit # 2": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Shams Textile Mills Unit # 3": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Crescent Power Tech Ltd.": {
+"ef": 0.6966,
+"tier": "rfo",
+"basis": "tier default (rfo, estimated)"
+},
+"Weaving Shed": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Spinning Shed": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"نندی پور تھرمل پاور پروجیکٹ": {
+"ef": 0.3998,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Riaz Textile Mills Ltd": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Diamond Fabrics Limited": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Sapphire Fibres Ltd Unit No.03": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Fatima Spinning & Weaving Mills Ltd": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Rana Denim": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"CBL": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Marala Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Jari power house": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Bong Escape Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Neelum-Jhelum Hydropower Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Patrind Hydropower Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Kurram Garhi Hydropower Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Chashma Barrage Hydro": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gulpur Hydropower Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"China Power Hub Power Plant": {
+"ef": 0.883,
+"tier": "coal_imported",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Thar Block I Power Plant": {
+"ef": 0.9323,
+"tier": "coal_local",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Thar Energy Limited (TEL)": {
+"ef": 0.9108,
+"tier": "coal_local",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"ThalNova Power Thar Limited": {
+"ef": 0.9228,
+"tier": "coal_local",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Haveli Bahadur Shah Power Plant": {
+"ef": 0.3244,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Jhang Trimmu Punjab Thermal Power Plant": {
+"ef": 0.3249,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Trimmu Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Chichoki Malliyan Hydel Power Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Golen Gol Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Duber Khwar Hydroelectric Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Kahn Khwar1 Hydro": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"anolia hydropower project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gomal Zam Hydro Power Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Solar park": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"New Weaving Shed 3": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Sapphire Electric Power Plant": {
+"ef": 0.3832,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Fatima Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "biogenic CO2, outside the fossil total (IPCC)"
+},
+"Jamshoro Thermal Power Plant": {
+"ef": 0.8218,
+"tier": "mixed_oil_gas",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Skardu Power House II": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Skardu Power Station I": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Harappa Solar": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"بھکھی پاور پلانٹ": {
+"ef": 0.3215,
+"tier": "rlng",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Karot Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Suki Kinari Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Shadiwal Hydropower Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"KAITU WEIR PROJECT": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Powerhouse IV": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Koto Hydro Power Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Skardu Power House III": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Rajby Denim": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Zaman Textile Mills Ltd": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Uch Power Plant": {
+"ef": 0.4182,
+"tier": "gas_domestic",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Attock House Solar": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"POL Office Solar": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Kamal Limited (Garments Division)": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"FECTO Solar Farm": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Maple Leaf 40MW Power Plant": {
+"ef": 0.8732,
+"tier": "coal_imported",
+"basis": "tier default (coal_imported, estimated)"
+},
+"Hydel Station Ph-IV Kachura": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Fauji Cement Solar Power Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Chaubara Solar Farm": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"نشاط چونیاں پاور لمٹیڈ": {
+"ef": 0.6057,
+"tier": "rfo",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+},
+"Solar Power Plant by Sami N Sami": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"AquaGen (Karsaz Powerplant)": {
+"ef": 0.4809,
+"tier": "gas_domestic",
+"basis": "tier default (gas_domestic, estimated)"
+},
+"Gircha Power House": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Amreli Steels Solar Power project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"KANUPP-1": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"درال ڈیم": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Rawalpindi Rawalpindi District solar project I": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Soorty Enterprises": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Daral Khwar Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Shaheed Benazirabad District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Helios Power (Pvt.) Limited (Phase 3), Meridian Energy (Pvt.) Ltd (Phase 1), HND Energy (Pvt.) Limited (Phase 2), Scatec Sukkur solar farm": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Kasur District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project XV": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project XIV": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project XIII": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project VI": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Muzaffargarh solar project II": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Muzaffargarh solar project I": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Multan District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project XII": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hub Hub District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Quetta City Tehsil Quetta District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Bahawalpur City Tehsil Bahawalpur District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project X": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project III": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Kohat Kohat District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Kohat District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Dasu hydroelectric plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project VIII": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project IV": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Pakistan Punjab solar project XI": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gujar Khan Rawalpindi District solar project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Haripur District solar project I": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Haripur District solar project II": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gul Ahmed Textile Mills Lasani Unit": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Dumsum Phase-I": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Tolti Phase-II": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Dumsum Phase-II": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Thalley Phase-II": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Phase-II Khyber Gojal": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Jabori Hydropower Project": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Testay Hydral Power Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydel Station Misgar Gojal": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Nalter Power House Ph-IV": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Parri Power House": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Naltar-V Hydropower": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gorkin Matiltan": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Renala": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Shahtaj": {
+"ef": 0.0,
+"tier": null,
+"basis": "biogenic CO2, outside the fossil total (IPCC)"
+},
+"Hydel Station Mendi Ph-II": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hayaserai Power Grid Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Foundation Wind Energy 2": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Tenaga Generasi Limited": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Foundation Wind Energy 1": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hydrochina Dawood Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"UEP 1": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"UEP 2": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Tapal Wind Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Liberty Wind Power 2": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Master Wind Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"FFC Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Three Gorges First Wind Farm": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Zorlu Enerji Pakistan": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Three Gorges Second Wind Farm": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Sapphire Wind Power Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gul Ahmed Wind Power Limited": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Metro Power Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Sachal": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Lucky Star Yunus": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Jhimpir Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hawa Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Three Gorges Third Wind Farm": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Nandipur Hydel Power Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Quaid-e-Azam Solar Park": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gharo Solar Power Plant": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Terbela Power Station": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Hartford Alternative Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Zephyr Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Gul Ahmed Electric": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Metro Wind Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Lakeside Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Nasda Green Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Din Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Liberty Wind Power 1": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Tricom Wind Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Master Green Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"ACT2 Wind": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Artistic Wind Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Indus Wind Energy": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Tricon Boston A": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Tricon Boston B": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Tricon Boston C": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Oursun Pakistan": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"AJ Power": {
+"ef": 0.0,
+"tier": null,
+"basis": "no combustion"
+},
+"Lucky Electric Power Company": {
+"ef": 0.8947,
+"tier": "coal_local",
+"basis": "SIR 2025 plant heat rate (NEPRA, OCR-checked)"
+}
+}
