@@ -218,7 +218,12 @@ export interface FloodAction {
   type: "FLOOD_2022";
 }
 
+export interface DroughtAction {
+  type: "DROUGHT";
+}
+
 export type Action =
+  | DroughtAction
   | FloodAction
   | HeatwaveAction
   | AddPlantAction

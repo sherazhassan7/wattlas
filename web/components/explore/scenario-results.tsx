@@ -241,6 +241,21 @@ export function describeAction(desc: string): {
   const where =
     (place ? ` near ${place}` : "") + (prov ? `, in ${prov}` : "");
 
+  if (desc.startsWith("DROUGHT")) {
+    const yr = grab(/June-(\d+)/);
+    const pct = grab(/\((\d+)% of normal\)/);
+    const mw = grab(/-(\d+) MW/);
+    return {
+      sentence: `You ran a drought like ${yr}: dams produce ${Number(
+        mw
+      ).toLocaleString("en-PK")} MW less at this hour.`,
+      rows: [
+        ["Hydro level", `${pct}% of normal - June ${yr}, the worst recorded June (NEPRA FCA generation over SIR installed capacity)`],
+        ["Lost at this hour", `${Number(mw).toLocaleString("en-PK")} MW of hydro`],
+        ["Caveat", "The cut is uniform across the day; reservoir operators would shift remaining water toward the evening, so the peak loss shown is toward the pessimistic end."],
+      ],
+    };
+  }
   if (desc.startsWith("FLOOD_2022")) {
     const n = grab(/FLOOD_2022: (\d+) stations/);
     const mw = grab(/demand -(\d+) MW/);

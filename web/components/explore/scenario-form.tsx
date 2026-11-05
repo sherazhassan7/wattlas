@@ -678,7 +678,35 @@ function FloodForm({
   );
 }
 
-export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave" | "flood";
+function DroughtForm({
+  onSubmit,
+  loading,
+}: {
+  onSubmit: (req: ScenarioRequest) => void;
+  loading: boolean;
+}) {
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onSubmit({
+      action: { type: "DROUGHT" },
+      scenario: "peak",
+      temperature_c: null,
+    });
+  }
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      <p className="text-[11px] leading-snug text-muted">
+        Drops every dam to its worst recorded June {"\u2014"} 2022, when
+        hydro ran at 44% of installed capacity against 65% in June 2025
+        (NEPRA generation and capacity figures). About 2,300 MW less at
+        the evening peak.
+      </p>
+      <SubmitBtn loading={loading} label="Add drought to plan" />
+    </form>
+  );
+}
+
+export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave" | "flood" | "drought";
 
 export function ScenarioForm({
   tool,
@@ -710,6 +738,7 @@ export function ScenarioForm({
         {tool === "battery" && "Add battery storage"}
         {tool === "heatwave" && "Run a heatwave"}
         {tool === "flood" && "Repeat the 2022 floods"}
+        {tool === "drought" && "Run a drought year"}
       </div>
 
       {(tool === "solar" || tool === "wind") && (
@@ -729,6 +758,9 @@ export function ScenarioForm({
       )}
       {tool === "flood" && (
         <FloodForm onSubmit={onSubmit} loading={loading} />
+      )}
+      {tool === "drought" && (
+        <DroughtForm onSubmit={onSubmit} loading={loading} />
       )}
     </div>
   );

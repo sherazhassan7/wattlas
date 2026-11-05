@@ -1016,9 +1016,71 @@ def _do_flood_2022(action: dict, w: _Working) -> dict:
     )
 
 
+# Drought reference: June 2022, the lowest hydel capability of the
+# normalizable years (FCA monthly GWh over SIR installed capacity).
+# data/clean/drought_reference.json carries the full derivation.
+_DROUGHT_PATH = "data/clean/drought_reference.json"
+_drought_cache: Optional[dict] = None
+
+
+def _drought_ref() -> Optional[dict]:
+    global _drought_cache
+    if _drought_cache is None:
+        import json as _json
+        from pathlib import Path as _Path
+        for base in (_Path(_DROUGHT_PATH),
+                     _Path(__file__).resolve().parent.parent / _DROUGHT_PATH):
+            if base.exists():
+                _drought_cache = _json.loads(base.read_text())
+                break
+    return _drought_cache
+
+
+def _do_drought(action: dict, w: _Working) -> dict:
+    """A drought year: hydro falls to its worst recorded June.
+
+    June 2022 ran at a 0.439 capacity factor against installed hydel
+    (FCA generation / SIR capacity) vs 0.653 in June 2025 - a 0.672
+    ratio. Every hydro plant's capacity is scaled by that ratio, so the
+    peak loses hydro at the peak availability factor and the average
+    hour loses it at the average one. Reservoir operations could
+    concentrate the remaining water into the evening peak; no
+    dispatch-of-storage model exists here, so the cut is uniform and
+    that choice is stated.
+    """
+    ref = _drought_ref()
+    if ref is None:
+        raise ValueError("drought_reference.json missing - see "
+                         "data/clean/drought_reference.json provenance.")
+    ratio = float(ref["drought_ratio_vs_fy25"])
+    year = int(ref["drought_year"])
+    fuels = w.plants.fuel.astype(str).str.lower().str.strip()
+    mask = (fuels == "hydro") & w.plants.capacity_mw.notna()
+    lost = 0.0
+    for i in w.plants.index[mask]:
+        r = w.plants.loc[i]
+        lost += float(r.capacity_mw) * (1 - ratio) * row_availability(r, w.scenario)
+    w.plants.loc[mask, "capacity_mw"] = (
+        w.plants.loc[mask, "capacity_mw"] * ratio)
+    w.warnings.append(
+        "Drought cut applied uniformly across hydro; reservoir operators "
+        "would shift the remaining water toward the evening peak, which "
+        "this model does not represent - the peak loss shown is therefore "
+        "toward the pessimistic end.")
+    return dict(
+        type="DROUGHT", province=None, ratio=ratio, drought_year=year,
+        hydro_lost_mw=round(lost, 1),
+        desc=(f"DROUGHT: hydro at the June-{year} level ({ratio:.0%} of "
+              f"normal) | -{lost:.0f} MW at this hour"),
+        sentence=(f"ran a drought like {year}: dams produce {lost:,.0f} MW "
+                  f"less at this hour ({1 - ratio:.0%} below normal)"),
+    )
+
+
 _ACTION_HANDLERS = {
     "HEATWAVE":     _do_heatwave,
     "FLOOD_2022":   _do_flood_2022,
+    "DROUGHT":      _do_drought,
     "ADD_PLANT":    _do_add_plant,
     "ADD_BATTERY":  _do_add_battery,
     "RETIRE_PLANT": _do_retire_plant,

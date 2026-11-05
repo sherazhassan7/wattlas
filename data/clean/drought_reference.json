@@ -1,0 +1,27 @@
+{
+ "label": "June hydel capability by year: NEPRA FCA monthly hydel GWh (clean months only; 2024-06 failed consistency checks and is absent) over installed hydel capacity as of 30 June from NEPRA SIR 2025 (9,915/10,635/10,635/10,635/11,500 MW, 2021-2025, sub-totals internally consistent). MEASURED generation / MEASURED capacity; June average MW = GWh/720h. NPCC cross-check: Jun-2025 hourly mean hydel 7,557 MW vs FCA 7,514 MW implied.",
+ "years": {
+  "2021": {
+   "june_gwh": 4222.15,
+   "installed_mw": 9915,
+   "june_cf": 0.5914
+  },
+  "2022": {
+   "june_gwh": 3361.21,
+   "installed_mw": 10635,
+   "june_cf": 0.439
+  },
+  "2023": {
+   "june_gwh": 4133.45,
+   "installed_mw": 10635,
+   "june_cf": 0.5398
+  },
+  "2025": {
+   "june_gwh": 5410.0,
+   "installed_mw": 11500,
+   "june_cf": 0.6534
+  }
+ },
+ "drought_year": 2022,
+ "drought_ratio_vs_fy25": 0.6719
+}

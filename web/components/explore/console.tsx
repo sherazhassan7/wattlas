@@ -15,7 +15,7 @@ import {
   Loader2,
   ChevronRight,
   Thermometer,
-ThermometerSun, Waves } from "lucide-react";
+ThermometerSun, Waves, CloudOff } from "lucide-react";
 import type { Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import { ScenarioResults, describeAction } from "./scenario-results";
@@ -80,6 +80,8 @@ function planSentence(a: Action): string {
       return `Close ${a.plant_ref}`;
     case "FLOOD_2022":
       return "Repeat the 2022 floods";
+    case "DROUGHT":
+      return "Drought year: hydro at the 2022 low";
     case "HEATWAVE":
       return `Heatwave: +${a.delta_c}\u00b0C${
         a.year && a.year !== "today"
@@ -138,6 +140,14 @@ const SCENARIO_TOOLS = [
     desc: "Same, on a wind profile rather than a solar one.",
     icon: Wind,
     color: "#2E9E8B",
+  },
+  {
+    id: "drought",
+    short: "Drought",
+    label: "Run a drought year",
+    desc: "Hydro falls to its worst recorded June (2022).",
+    icon: CloudOff,
+    color: "#8A6F4D",
   },
   {
     id: "flood",
