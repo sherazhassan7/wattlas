@@ -79,3 +79,4 @@ models/*
 !models/gbt_demand_model.pkl
 !models/lstm_demand_model.pt
 data/external/siting/
+data/external/unosat_floods/

@@ -342,6 +342,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("province-fill", !!cur.provinces);
     set("province-outline", !!cur.provinces);
     set("ntdc-subs", !!cur.subs);
+    set("flood-2022-fill", !!cur.flood2022);
+    set("flood-2022-line", !!cur.flood2022);
     set("ntdc-subs-ring", !!cur.subs);
     // invisible click/hover targets follow their visible layer exactly, so a
     // hidden dot is never clickable
@@ -527,6 +529,35 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       ].filter((h) => h.name);
       map.addSource("lines", { type: "geojson", data: data.lines });
       map.addSource("ntdc-lines", { type: "geojson", data: ntdcLines });
+      // 2022 flood extent (UNOSAT VIIRS composite), off by default.
+      // Added before the point layers so water sits under every dot.
+      try {
+        const floodResp = await fetch("/data/flood_2022.geojson");
+        if (floodResp.ok) {
+          map.addSource("flood-2022", {
+            type: "geojson",
+            data: await floodResp.json(),
+          });
+          map.addLayer({
+            id: "flood-2022-fill",
+            type: "fill",
+            source: "flood-2022",
+            layout: { visibility: "none" },
+            paint: { "fill-color": "#3E7FA8", "fill-opacity": 0.32 },
+          });
+          map.addLayer({
+            id: "flood-2022-line",
+            type: "line",
+            source: "flood-2022",
+            layout: { visibility: "none" },
+            paint: { "line-color": "#3E7FA8", "line-opacity": 0.5,
+                     "line-width": 0.6 },
+          });
+        }
+      } catch {
+        /* flood layer missing: the toggle simply shows nothing */
+      }
+
       map.addSource("ntdc-subs", { type: "geojson", data: ntdcSubs });
       map.addSource("corridor-lines", { type: "geojson", data: corridorLines });
       map.addSource("provinces", { type: "geojson", data: provinces });

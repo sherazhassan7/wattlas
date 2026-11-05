@@ -241,6 +241,22 @@ export function describeAction(desc: string): {
   const where =
     (place ? ` near ${place}` : "") + (prov ? `, in ${prov}` : "");
 
+  if (desc.startsWith("FLOOD_2022")) {
+    const n = grab(/FLOOD_2022: (\d+) stations/);
+    const mw = grab(/demand -(\d+) MW/);
+    const worst = grab(/\(([^)]+) worst\)/);
+    return {
+      sentence: `You repeated the 2022 floods: ${n} grid stations go under water and about ${Number(
+        mw
+      ).toLocaleString("en-PK")} MW of demand loses supply.`,
+      rows: [
+        ["Stations in the water", `${n} at surveyed coordinates (UNOSAT 2022 extent)`],
+        ["Demand losing supply", `~${Number(mw).toLocaleString("en-PK")} MW, measured locations plus a district-share estimate for modelled ones`],
+        ["Worst hit", worst ?? "Punjab, Sindh"],
+        ["What falls", "Connected demand. The shortfall can read as improving because disconnected homes stop counting as unserved - that is damage, not relief."],
+      ],
+    };
+  }
   if (desc.startsWith("HEATWAVE")) {
     const dt = grab(/\+([\d.]+) degC/);
     const label = grab(/\(([^:]+):/) ?? "today";

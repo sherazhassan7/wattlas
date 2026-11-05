@@ -947,8 +947,78 @@ def _do_heatwave(action: dict, w: _Working) -> dict:
     )
 
 
+# 2022 flood exposure of the grid, precomputed by
+# data/scripts/flood_exposure.py from the UNOSAT satellite extent and
+# the station layers. data/clean/flood_2022_summary.json.
+_FLOOD_PATH = "data/clean/flood_2022_summary.json"
+_flood_cache: Optional[dict] = None
+
+
+def _flood_summary() -> Optional[dict]:
+    global _flood_cache
+    if _flood_cache is None:
+        import json as _json
+        from pathlib import Path as _Path
+        for base in (_Path(_FLOOD_PATH),
+                     _Path(__file__).resolve().parent.parent / _FLOOD_PATH):
+            if base.exists():
+                _flood_cache = _json.loads(base.read_text())
+                break
+    return _flood_cache
+
+
+def _do_flood_2022(action: dict, w: _Working) -> dict:
+    """Repeat of the 2022 floods: the exposed demand cannot take power.
+
+    Demand at flooded stations is REMOVED from the balance - these are
+    connections under water, not relief - so the headline shortfall can
+    fall while the sentence says what actually happened. Generation and
+    transmission are left standing: 2022's dominant grid damage was on
+    the distribution side (stations and consumers), and no per-plant
+    flood assessment exists here to justify more.
+    """
+    fs = _flood_summary()
+    if fs is None:
+        raise ValueError(
+            "flood_2022_summary.json is missing - run "
+            "data/scripts/flood_exposure.py first.")
+    per_prov = {p: v["total_exposed_mw"] for p, v in fs["by_province"].items()
+                if p in PROVINCES and v["total_exposed_mw"] > 0}
+    tot = sum(per_prov.values())
+    old_nat = w.nat_mw
+    new_nat = old_nat - tot
+    # shares: each province loses its own flooded MW
+    for p in w.dem_share:
+        flooded_p = per_prov.get(p, 0.0)
+        w.dem_share[p] = max(0.0, (w.dem_share[p] * old_nat - flooded_p)) / new_nat
+    w.nat_mw = new_nat
+
+    n_located = int(fs["located_stations_flooded"]) + int(fs["ntdc_subs_flooded"])
+    top = sorted(per_prov, key=per_prov.get, reverse=True)[:2]
+    w.warnings.append(
+        "Flood exposure mixes measured and estimated locations: "
+        f"{fs['located_stations_flooded']} demand stations and "
+        f"{fs['ntdc_subs_flooded']} NTDC grid stations sit in the mapped "
+        f"water at surveyed coordinates ({fs['located_stations_flooded_mw']:.0f} MW), "
+        f"while {fs['modelled_expected_mw']:.0f} MW is an expected value "
+        "over stations whose coordinates are district-modelled.")
+    return dict(
+        type="FLOOD_2022", province=None,
+        stations_offline=n_located, exposed_mw=round(tot, 1),
+        per_province={k: round(v, 1) for k, v in per_prov.items()},
+        desc=(f"FLOOD_2022: {n_located} stations at surveyed coordinates in "
+              f"the 2022 water | demand -{tot:.0f} MW "
+              f"({', '.join(f'{p} {per_prov[p]:.0f}' for p in top)} worst)"),
+        sentence=(f"repeated the 2022 floods: {n_located} grid stations at "
+                  f"surveyed locations go under water and an estimated "
+                  f"{tot:,.0f} MW of demand loses supply, mostly in "
+                  f"{' and '.join(top)}"),
+    )
+
+
 _ACTION_HANDLERS = {
     "HEATWAVE":     _do_heatwave,
+    "FLOOD_2022":   _do_flood_2022,
     "ADD_PLANT":    _do_add_plant,
     "ADD_BATTERY":  _do_add_battery,
     "RETIRE_PLANT": _do_retire_plant,
@@ -1031,7 +1101,8 @@ def apply_regional_scenarios(
     facts = _run_actions(actions, w)
 
     nat_override = (w.nat_mw
-                    if any(f["type"] in ("ADD_DEMAND", "HEATWAVE")
+                    if any(f["type"] in ("ADD_DEMAND", "HEATWAVE",
+                                         "FLOOD_2022")
                            and f.get("demand_rise_mw", 1) != 0
                            for f in facts)
                     else baseline_nat_mw)

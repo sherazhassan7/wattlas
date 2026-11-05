@@ -1,0 +1,64 @@
+{
+ "layer": "UNOSAT VIIRS 375 m flood-water composite, Jul 1 - Aug 31 2022 (FL20220808PAK.gdb)",
+ "flood_area_km2": 86641,
+ "located_stations_flooded": 19,
+ "located_stations_flooded_mw": 627.0,
+ "modelled_expected_mw": 4253.1,
+ "ntdc_subs_flooded": 16,
+ "ntdc_subs_flooded_names": [
+  "220KV DM JAMALI",
+  "220KV ENGRO ENERGY",
+  "220KV SIALKOT (SAHUWALA)",
+  "220KV UCH1",
+  "220KV UCH2",
+  "220kV Gharo Tentative",
+  "220kV Gujranwala II (Proposed Site)",
+  "220kV Mohmind Dam",
+  "220kV QABP",
+  "500KV GUDDU NEW",
+  "500KV MORO",
+  "500KV SHIKARPUR",
+  "500KV TARBELA",
+  "500kV Port Qasim",
+  "500kV Sialkot",
+  "HVDC LAHORE CONVERTER STATION"
+ ],
+ "by_province": {
+  "Balochistan": {
+   "located_flooded_n": 4,
+   "located_flooded_mw": 92.8,
+   "modelled_expected_mw": 21.0,
+   "modelled_high_share_n": 2,
+   "total_exposed_mw": 113.8
+  },
+  "KPK": {
+   "located_flooded_n": 2,
+   "located_flooded_mw": 45.5,
+   "modelled_expected_mw": 127.7,
+   "modelled_high_share_n": 5,
+   "total_exposed_mw": 173.2
+  },
+  "Punjab": {
+   "located_flooded_n": 7,
+   "located_flooded_mw": 321.0,
+   "modelled_expected_mw": 2821.7,
+   "modelled_high_share_n": 98,
+   "total_exposed_mw": 3142.7
+  },
+  "Sindh": {
+   "located_flooded_n": 5,
+   "located_flooded_mw": 151.5,
+   "modelled_expected_mw": 1281.8,
+   "modelled_high_share_n": 220,
+   "total_exposed_mw": 1433.3
+  },
+  "unknown": {
+   "located_flooded_n": 1,
+   "located_flooded_mw": 16.2,
+   "modelled_expected_mw": 1.0,
+   "modelled_high_share_n": 0,
+   "total_exposed_mw": 17.2
+  }
+ },
+ "label": "MEASURED extent x station locations: point-in-water for located stations (kmz_measured/osm_estimated), expected value by district flooded-area share for district_modelled stations - ESTIMATED, the modelled coordinate is not the real site."
+}

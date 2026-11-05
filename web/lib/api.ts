@@ -214,7 +214,12 @@ export interface HeatwaveAction {
   pathway?: "ssp245" | "ssp585";
 }
 
+export interface FloodAction {
+  type: "FLOOD_2022";
+}
+
 export type Action =
+  | FloodAction
   | HeatwaveAction
   | AddPlantAction
   | RetirePlantAction

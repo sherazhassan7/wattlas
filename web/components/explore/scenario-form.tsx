@@ -649,7 +649,36 @@ function HeatwaveForm({
   );
 }
 
-export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave";
+function FloodForm({
+  onSubmit,
+  loading,
+}: {
+  onSubmit: (req: ScenarioRequest) => void;
+  loading: boolean;
+}) {
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onSubmit({
+      action: { type: "FLOOD_2022" },
+      scenario: "peak",
+      temperature_c: null,
+    });
+  }
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      <p className="text-[11px] leading-snug text-muted">
+        Puts the satellite-mapped 2022 flood water back on the grid: 35
+        stations at surveyed locations go under, and the demand they serve
+        {" \u2014 "}an estimated 4,863 MW, mostly Punjab and Sindh{" \u2014 "}
+        loses supply. Turn on the {"\u201c"}2022 flood exposure{"\u201d"} map
+        layer to see the water.
+      </p>
+      <SubmitBtn loading={loading} label="Add 2022 floods to plan" />
+    </form>
+  );
+}
+
+export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave" | "flood";
 
 export function ScenarioForm({
   tool,
@@ -680,6 +709,7 @@ export function ScenarioForm({
         {tool === "demand" && "Add electricity demand"}
         {tool === "battery" && "Add battery storage"}
         {tool === "heatwave" && "Run a heatwave"}
+        {tool === "flood" && "Repeat the 2022 floods"}
       </div>
 
       {(tool === "solar" || tool === "wind") && (
@@ -696,6 +726,9 @@ export function ScenarioForm({
       )}
       {tool === "heatwave" && (
         <HeatwaveForm onSubmit={onSubmit} loading={loading} />
+      )}
+      {tool === "flood" && (
+        <FloodForm onSubmit={onSubmit} loading={loading} />
       )}
     </div>
   );
