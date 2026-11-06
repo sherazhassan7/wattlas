@@ -51,6 +51,7 @@
     "annual_mwh_per_mw": "derived (GSA PVOUT / GWA-anchored wind CF)",
     "evening_mwh_cost_usd": "derived+estimated (capex/25yr, no discounting, lossless 4h daily cycle)",
     "percentile": "derived (rank among non-excluded cells, per option)",
-    "saturation_factor": "measured source (CDPR brief, The Limits of Sunshine)"
+    "saturation_factor": "measured source (CDPR brief, The Limits of Sunshine)",
+    "flood_share_2022": "measured (UNOSAT flood-peak extent, cell area share)"
   }
 }

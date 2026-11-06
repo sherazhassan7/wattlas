@@ -42,14 +42,39 @@ DISCO_PROV = {"LESCO": "Punjab", "GEPCO": "Punjab", "FESCO": "Punjab",
 
 
 def load_flood() -> tuple[gpd.GeoDataFrame, str]:
-    """The corrected flood-peak extent (built once by this repo from the
-    UNOSAT geodatabase's two late windows; see module docstring)."""
+    """The corrected flood-peak extent: the union of the UNOSAT VIIRS
+    Aug 25-31 and Sep 1-7 windows (74,836 km2, matching UNOSAT's
+    published ~75,000). Built from the geodatabase on first run and
+    cached as a GeoPackage, so a fresh clone only needs the raw
+    FL20220808PAK download in data/external/unosat_floods/."""
     pk = REPO / "data/interim/unosat/flood_peak_2022.gpkg"
-    if pk.exists():
-        return (gpd.read_file(pk),
-                "UNOSAT VIIRS flood-peak union, Aug 25 - Sep 7 2022")
-    raise SystemExit("run the flood-peak union build first (data/interim/"
-                     "unosat/flood_peak_2022.gpkg missing)")
+    if not pk.exists():
+        gdb = EXT / "FL20220808PAK.gdb"
+        if not gdb.exists():
+            raise SystemExit(
+                "Neither the cached flood-peak union nor the UNOSAT "
+                "geodatabase is present. Download FL20220808PAK_gdb.zip "
+                "from HDX (satellite-detected-water-extents-between-01-"
+                "and-07-september-2022-over-pakistan) into "
+                "data/external/unosat_floods/ and unzip it.")
+        print("building the flood-peak union from the geodatabase ...")
+        parts = []
+        for layer in ("VIIRS_20220825_20220831_FloodExtent_PAK",
+                      "VIIRS_20220901_20220907_FloodExtent_PAK"):
+            g = gpd.read_file(gdb, layer=layer).to_crs(4326)
+            g.geometry = g.geometry.make_valid()
+            parts.append(g[g.geometry.notna()])
+        allg = gpd.GeoDataFrame(pd.concat(parts, ignore_index=True),
+                                crs=4326)
+        u = allg.to_crs(6933).union_all()
+        pk.parent.mkdir(parents=True, exist_ok=True)
+        gpd.GeoDataFrame(
+            geometry=[gpd.GeoSeries([u], crs=6933).to_crs(4326).iloc[0]],
+            crs=4326).to_file(pk, driver="GPKG")
+        print(f"  cached {pk.relative_to(REPO)} "
+              f"({u.area / 1e6:,.0f} km2)")
+    return (gpd.read_file(pk),
+            "UNOSAT VIIRS flood-peak union, Aug 25 - Sep 7 2022")
 
 
 def unosat_district_shares() -> dict:

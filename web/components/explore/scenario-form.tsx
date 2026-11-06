@@ -667,11 +667,11 @@ function FloodForm({
   return (
     <form onSubmit={handleSubmit} className="mt-3 space-y-3">
       <p className="text-[11px] leading-snug text-muted">
-        Puts the satellite-mapped 2022 flood water back on the grid: 35
-        stations at surveyed locations go under, and the demand they serve
-        {" \u2014 "}an estimated 4,863 MW, mostly Punjab and Sindh{" \u2014 "}
-        loses supply. Turn on the {"\u201c"}2022 flood exposure{"\u201d"} map
-        layer to see the water.
+        Puts the 2022 flood-peak water (UNOSAT, late Aug {"\u2013"} early
+        Sep) back on the grid: 27 stations at surveyed locations go under,
+        and the demand they serve {" \u2014 "}an estimated 2,797 MW, mostly
+        Sindh{" \u2014 "}loses supply. Turn on the {"\u201c"}2022 flood
+        exposure{"\u201d"} map layer to see the water.
       </p>
       <SubmitBtn loading={loading} label="Add 2022 floods to plan" />
     </form>

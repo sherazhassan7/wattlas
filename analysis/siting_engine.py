@@ -492,6 +492,26 @@ meta = {
                          "connection costs in its maps but publishes no usable per-km figure"),
     "conn_cost_per_km_usd": CONN_COST_PER_KM_USD,
     "ref_plant_mw": REF_PLANT_MW, "amort_years": AMORT_YEARS,
+    # per-field provenance, served by /site-score as "labels" for the
+    # card's How-this-is-scored expander. This block went missing from
+    # an earlier engine edit while the committed meta still carried it;
+    # it lives here again so the engine output is the single source.
+    "value_labels": {
+        "firm_factor": "measured (solar 0.0) / derived (wind binding CF, s+s 4h/6h)",
+        "resource_score": "derived (min-max of GSA PVOUT / GWA pd100 within Pakistan)",
+        "grid_score": "derived (exp(-d/50 km), KMZ/PSS-E fused stations)",
+        "capex_usd_per_mw": "estimated, IRENA 2024 + WB 2026 spur-line benchmark",
+        "conn_cost_per_mw_usd": ("estimated, WB Understanding the Cost of "
+                                 "Transmission Infrastructure (2026) Table 3.5, "
+                                 "110-161 kV double circuit, $0.110M/km (2010 "
+                                 "USD), amortized over a 50 MW reference plant"),
+        "cost_per_firm_mw_usd": "derived from estimated capex / derived firm factor",
+        "annual_mwh_per_mw": "derived (GSA PVOUT / GWA-anchored wind CF)",
+        "evening_mwh_cost_usd": "derived+estimated (capex/25yr, no discounting, lossless 4h daily cycle)",
+        "percentile": "derived (rank among non-excluded cells, per option)",
+        "saturation_factor": "measured source (CDPR brief, The Limits of Sunshine)",
+        "flood_share_2022": "measured (UNOSAT flood-peak extent, cell area share)",
+    },
 }
 opt_df.attrs["meta"] = meta
 opt_df.to_parquet(OUTDIR / "siting_grid.parquet", index=False)
