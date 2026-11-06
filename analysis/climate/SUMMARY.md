@@ -30,14 +30,14 @@ to main, nothing deployed. Step reports: `analysis/climate/stepN_report.md`.
    12 rows rejected). Tier factors (tCO2/MWh): local coal 0.93,
    imported coal 0.87, RFO 0.72, diesel 0.65, domestic gas 0.47,
    RLNG 0.36.
-5. **1,760 of 8,200 siting cells stood in the 2022 flood water**
-   (UNOSAT), now a scored penalty - never an exclusion - with the tag
-   on the card. Siting anchors hold; the wind top-10 swapped one
-   10%-flooded corridor cell for a dry neighbour. 35 grid stations at
-   surveyed coordinates were in the 2022 water; the "repeat 2022
-   floods" scenario disconnects ~4,863 MW of demand, mostly Punjab and
-   Sindh, and its card says plainly that a falling shortfall there is
-   damage, not relief.
+5. **1,494 of 8,200 siting cells stood in the 2022 flood-peak water**
+   (UNOSAT, corrected extent - see finding 7), now a scored penalty -
+   never an exclusion - with the tag on the card. Siting anchors hold;
+   the wind top-10 swapped one flooded corridor cell for a dry
+   neighbour. 27 grid stations at surveyed coordinates were in the
+   water; the "repeat 2022 floods" scenario disconnects ~2,797 MW of
+   demand, mostly Sindh, and its card says plainly that a falling
+   shortfall there is damage, not relief.
 
 6. **A worst-case climate year hits twice, and the two moments need
    different fixes.** June (drought + 2050 heatwave at the 11pm peak):
