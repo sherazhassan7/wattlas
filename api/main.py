@@ -19,6 +19,7 @@ GET  /plants
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 import sys
@@ -73,10 +74,50 @@ _siting_top10: dict = {}
 SITING_DATA = Path(__file__).resolve().parent / "data"
 SITING_CELL_DEG = 0.1
 
+# ── Runtime data manifest ─────────────────────────────────────────────────────
+# Every data file the API reads after boot, relative to the repo root. Checked
+# at startup so a deployment that leaves one out (a Dockerfile COPY line, a
+# changed path) fails loudly in the logs instead of erroring only when a user
+# runs the matching scenario. Keep in step with the Dockerfile COPY list.
+REQUIRED_RUNTIME_FILES = [
+    # engine baseline
+    "data/clean/plants_master.csv",
+    "data/clean/pk_spatial_weights.csv",
+    "data/clean/solar_resource.csv",              # ADD_PLANT solar resource
+    "data/clean/wind_resource.csv",               # ADD_PLANT wind resource
+    # climate layer
+    "data/clean/plant_efficiencies_sir2025.csv",  # emissions: SIR efficiencies
+    "data/clean/climate_tasmax_projections.json", # HEATWAVE 2035/2050 baselines
+    "data/clean/flood_2022_summary.json",         # FLOOD_2022
+    "data/clean/drought_reference.json",          # DROUGHT
+    # corridors (the heatwave derate scales these rows)
+    "analysis/psse_corridor_capacity.csv",
+    # battery evening analysis
+    "web/public/data/day_sim.json",
+    # siting layer (served from api/data)
+    "api/data/siting_grid.parquet",
+    "api/data/siting_grid_meta.json",
+    "api/data/siting_top10.json",
+]
+
+
+def _check_runtime_files() -> None:
+    missing = [p for p in REQUIRED_RUNTIME_FILES if not (ROOT / p).is_file()]
+    if missing:
+        msg = (
+            "FATAL: this deployment is missing runtime data files:\n  "
+            + "\n  ".join(missing)
+            + "\nEvery file above is tracked in git; the image build left it "
+            "out. Fix the Dockerfile COPY list and redeploy."
+        )
+        logging.getLogger("uvicorn.error").critical(msg)
+        raise RuntimeError(msg)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _state, _plants_df, _corridors, _siting_df, _siting_meta, _siting_top10
+    _check_runtime_files()
     _state = load_regional_state(
         plants_path  = str(ROOT / "data" / "clean" / "plants_master.csv"),
         weights_path = str(ROOT / "data" / "clean" / "pk_spatial_weights.csv"),

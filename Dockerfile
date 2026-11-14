@@ -8,13 +8,21 @@ WORKDIR /app
 COPY api/requirements.txt api/requirements.txt
 RUN pip install --no-cache-dir -r api/requirements.txt
 
-# The API needs: api/, the engine in src/, the tracked CSV inputs, and
-# the published day_sim payload the battery module reads. Nothing
-# permissioned is copied (.dockerignore + gitignore keep those out).
+# The API needs: api/ (includes api/data siting files), the engine in src/,
+# the tracked CSV/JSON inputs below, and the published day_sim payload the
+# battery module reads. Nothing permissioned is copied (.dockerignore +
+# gitignore keep those out). The full manifest lives in api/main.py
+# (REQUIRED_RUNTIME_FILES); the server refuses to boot if a file is missing,
+# so a forgotten COPY fails the deploy instead of a user's click.
 COPY api/ api/
 COPY src/ src/
 COPY data/clean/plants_master.csv data/clean/pk_spatial_weights.csv \
-     data/clean/solar_resource.csv data/clean/wind_resource.csv data/clean/
+     data/clean/solar_resource.csv data/clean/wind_resource.csv \
+     data/clean/plant_efficiencies_sir2025.csv \
+     data/clean/climate_tasmax_projections.json \
+     data/clean/flood_2022_summary.json \
+     data/clean/drought_reference.json \
+     data/clean/
 COPY analysis/psse_corridor_capacity.csv analysis/
 COPY web/public/data/day_sim.json web/public/data/
 

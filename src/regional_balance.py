@@ -50,10 +50,15 @@ binding hours; the peak scenario models the evening peak).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
 import pandas as pd
+
+# Repo root: file reads below must not depend on the process working
+# directory (the Docker image runs uvicorn from /app; scripts run anywhere).
+_REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # ══════════════════════════════════════════════════════════════════════════
 # CONSTANTS
@@ -203,7 +208,7 @@ def nearest_solar_site(lat: float, lon: float):
     global _SOLAR_SITES
     if _SOLAR_SITES is None:
         try:
-            _SOLAR_SITES = pd.read_csv("data/clean/solar_resource.csv")
+            _SOLAR_SITES = pd.read_csv(_REPO_ROOT / "data/clean/solar_resource.csv")
         except OSError:
             _SOLAR_SITES = pd.DataFrame()
     if _SOLAR_SITES.empty:
@@ -242,7 +247,7 @@ def nearest_wind_site(lat: float, lon: float):
     global _WIND_SITES
     if _WIND_SITES is None:
         try:
-            _WIND_SITES = pd.read_csv("data/clean/wind_resource.csv")
+            _WIND_SITES = pd.read_csv(_REPO_ROOT / "data/clean/wind_resource.csv")
         except OSError:
             _WIND_SITES = pd.DataFrame()
     if _WIND_SITES.empty:
@@ -392,8 +397,8 @@ class ScenarioResult:
 # ══════════════════════════════════════════════════════════════════════════
 
 def load_regional_state(
-    plants_path  = "data/clean/plants_master.csv",
-    weights_path = "data/clean/pk_spatial_weights.csv",
+    plants_path  = _REPO_ROOT / "data/clean/plants_master.csv",
+    weights_path = _REPO_ROOT / "data/clean/pk_spatial_weights.csv",
 ) -> RegionalState:
     plants_df  = pd.read_csv(plants_path)
     weights_df = pd.read_csv(weights_path)
