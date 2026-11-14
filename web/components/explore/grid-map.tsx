@@ -104,11 +104,37 @@ export interface ZoneShade {
   delivered_balance_mw: number;
 }
 
+/** Damage mode: while a flood, drought or heatwave result is showing, the
+    map shows damage and never surplus. The green balance shading stands
+    down, districts colour light-to-dark red by MW lost (cut off plus still
+    short, derived allocation), and a flood run additionally shows the 2022
+    water with the flooded stations and knocked-out plants in red. Clearing
+    the result restores the normal map. */
+export interface DamageOverlay {
+  flood: boolean;
+  districtLossMw: Record<string, number>;
+  maxLossMw: number;
+  /** flooded NTDC grid station names (ntdc_substations.geojson) */
+  floodSubs: string[];
+  /** flooded demand-station names (stations.geojson) */
+  floodDemandStations: string[];
+  /** plants the water takes offline or derates (estimated) */
+  outPlants: {
+    name: string | null;
+    fuel: string;
+    capacity_mw: number;
+    lat: number;
+    lon: number;
+    impact: string;
+  }[];
+}
+
 interface Props {
   layers: Record<string, boolean>;
   onSelect: (s: Selection) => void;
   corridors?: CorridorStress[] | null;
   zones?: ZoneShade[] | null;
+  damage?: DamageOverlay | null;
 }
 
 /* Fuel → colour. Tuned to sit in Wattlas's warm "paper" register: renewables
@@ -210,7 +236,7 @@ function zoneFill(z: ZoneShade): string {
   return `rgba(46, 158, 139, ${(0.06 + 0.2 * s).toFixed(3)})`;
 }
 
-export function GridMap({ layers, onSelect, corridors, zones }: Props) {
+export function GridMap({ layers, onSelect, corridors, zones, damage }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const loadedRef = useRef(false);
@@ -222,6 +248,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
   const zonesRef = useRef<Map<string, ZoneShade>>(new Map());
   const zonesPropRef = useRef<ZoneShade[] | null | undefined>(zones);
   zonesPropRef.current = zones;
+  const damagePropRef = useRef<DamageOverlay | null | undefined>(damage);
+  damagePropRef.current = damage;
   const mvLoadedRef = useRef(false);
   const mvLoadingRef = useRef(false);
   // N-1 contingency results (corridor_n1.json) - read by the corridor
@@ -320,6 +348,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
     const cur = layersRef.current;
+    const dmg = damagePropRef.current;
     const set = (id: string, on: boolean) => {
       if (map.getLayer(id))
         map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
@@ -340,14 +369,24 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     set("stations-l1", !!cur.stations);
     set("stations-l2", !!cur.stations);
     // the risk choropleth answers a different question with the same
-    // canvas; both fills at once are unreadable, so provinces yield
+    // canvas; both fills at once are unreadable, so provinces yield.
+    // While a damage result is showing, the damage choropleth owns the
+    // district canvas and the risk layer stands down too.
     set("province-fill", !!cur.provinces && !cur.climaterisk);
     set("province-outline", !!cur.provinces && !cur.climaterisk);
     set("ntdc-subs", !!cur.subs);
-    set("flood-2022-fill", !!cur.flood2022);
-    set("flood-2022-line", !!cur.flood2022);
-    set("district-risk-fill", !!cur.climaterisk);
-    set("district-risk-line", !!cur.climaterisk);
+    // a flood result turns the 2022 water on by itself; clearing the
+    // result hands the layer back to the checkbox
+    set("flood-2022-fill", !!cur.flood2022 || !!dmg?.flood);
+    set("flood-2022-line", !!cur.flood2022 || !!dmg?.flood);
+    set("district-risk-fill", !!cur.climaterisk && !dmg);
+    set("district-risk-line", !!cur.climaterisk && !dmg);
+    set("district-damage-fill", !!dmg);
+    set("district-damage-line", !!dmg);
+    set("damage-subs", !!dmg?.flood);
+    set("damage-stations", !!dmg?.flood);
+    set("damage-plants-ring", !!dmg?.flood);
+    set("damage-plants", !!dmg?.flood);
     set("ntdc-subs-ring", !!cur.subs);
     // invisible click/hover targets follow their visible layer exactly, so a
     // hidden dot is never clickable
@@ -370,9 +409,14 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     if (!map || !loadedRef.current) return;
     const cur = corridorsPropRef.current ?? [];
     corridorsRef.current = new Map(cur.map((c) => [c.corridor, c]));
+    // Damage mode: headroom is not an achievement during a disaster, so
+    // the green bucket reads neutral; amber and red keep their meaning.
+    const damageOn = !!damagePropRef.current;
     const expr: any[] = ["match", ["get", "corridor"]];
     for (const c of cur) {
-      expr.push(c.corridor, corridorColor(c.utilization));
+      const col = corridorColor(c.utilization);
+      expr.push(c.corridor,
+                damageOn && col === CORRIDOR_GREEN ? CORRIDOR_GRAY : col);
     }
     expr.push(CORRIDOR_GRAY);
     for (const id of ["corridor-ac", "corridor-hvdc"]) {
@@ -399,6 +443,12 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     const cur = zonesPropRef.current ?? [];
     zonesRef.current = new Map(cur.map((z) => [z.zone, z]));
     if (!map.getLayer("province-fill")) return;
+    // Damage mode: the supply-versus-demand shading (green included)
+    // stands down; the red district choropleth carries the story.
+    if (damagePropRef.current) {
+      map.setPaintProperty("province-fill", "fill-color", "rgba(0,0,0,0)");
+      return;
+    }
     // When the demand heat field is on, the province fill steps back to a
     // neutral slate base so the red/green balance shading can't collide
     // with the heat ramp - the popup/inspector still carry the numbers.
@@ -434,6 +484,68 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
     applyZonePaint();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zonesDep]);
+
+  /** Repaint the damage overlay: the red district choropleth plus, for a
+      flood, the flooded stations and knocked-out plants. Re-runs the
+      paints damage mode overrides, so leaving the mode (clearing the
+      result) restores the normal map. */
+  function applyDamagePaint() {
+    const map = mapRef.current;
+    if (!map || !loadedRef.current) return;
+    const dmg = damagePropRef.current;
+    if (map.getLayer("district-damage-fill")) {
+      const entries = Object.entries(dmg?.districtLossMw ?? {});
+      if (dmg && entries.length > 0) {
+        const fill: any[] = ["match", ["get", "adm2_name"]];
+        const line: any[] = ["match", ["get", "adm2_name"]];
+        for (const [name, mw] of entries) {
+          const t = Math.min(1, mw / Math.max(1, dmg.maxLossMw));
+          fill.push(name, `rgba(178,58,46,${(0.1 + 0.48 * t).toFixed(3)})`);
+          line.push(name, 0.55);
+        }
+        fill.push("rgba(0,0,0,0)");
+        line.push(0);
+        map.setPaintProperty("district-damage-fill", "fill-color", fill as any);
+        map.setPaintProperty("district-damage-line", "line-opacity", line as any);
+      } else {
+        map.setPaintProperty(
+          "district-damage-fill", "fill-color", "rgba(0,0,0,0)");
+        map.setPaintProperty("district-damage-line", "line-opacity", 0);
+      }
+    }
+    if (map.getLayer("damage-subs"))
+      map.setFilter("damage-subs",
+        ["in", ["get", "name"], ["literal", dmg?.floodSubs ?? []]] as any);
+    if (map.getLayer("damage-stations"))
+      map.setFilter("damage-stations",
+        ["in", ["get", "name"],
+         ["literal", dmg?.floodDemandStations ?? []]] as any);
+    const src = map.getSource("damage-plants-src") as
+      maplibregl.GeoJSONSource | undefined;
+    if (src) {
+      src.setData({
+        type: "FeatureCollection",
+        features: (dmg?.outPlants ?? []).map((p) => ({
+          type: "Feature",
+          properties: {
+            name: p.name ?? "Power plant",
+            fuel: p.fuel,
+            capacity_mw: p.capacity_mw,
+            impact: p.impact,
+          },
+          geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+        })),
+      } as any);
+    }
+  }
+  const damageDep = JSON.stringify(damage ?? null);
+  useEffect(() => {
+    applyDamagePaint();
+    applyZonePaint();
+    applyCorridorPaint();
+    applyVisibility();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [damageDep]);
 
   // init once
   useEffect(() => {
@@ -610,6 +722,24 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
             layout: { visibility: "none" },
             paint: { "line-color": "#6B7280", "line-width": 0.4,
                      "line-opacity": 0.5 },
+          });
+          // Damage choropleth - same district polygons, painted per run
+          // from the `damage` prop (MW lost, light-to-dark red). Hidden
+          // until a damage result is showing.
+          map.addLayer({
+            id: "district-damage-fill",
+            type: "fill",
+            source: "district-risk",
+            layout: { visibility: "none" },
+            paint: { "fill-color": "rgba(0,0,0,0)" },
+          });
+          map.addLayer({
+            id: "district-damage-line",
+            type: "line",
+            source: "district-risk",
+            layout: { visibility: "none" },
+            paint: { "line-color": "#B23A2E", "line-width": 0.5,
+                     "line-opacity": 0 },
           });
         }
       } catch {
@@ -964,6 +1094,76 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         },
       });
 
+      // ── Flood damage markers ──────────────────────────────────────────
+      // Red overlays for a flood result: the flooded grid stations (NTDC
+      // subs + demand stations, filtered by name) and the plants the water
+      // takes out (own source, filled from the scenario response). Hidden
+      // until a flood result is showing; drawn above the normal dots so
+      // red reads as the state of that asset.
+      map.addLayer({
+        id: "damage-stations",
+        type: "circle",
+        source: "demand-stations",
+        layout: { visibility: "none" },
+        filter: ["in", ["get", "name"], ["literal", []]] as any,
+        paint: {
+          "circle-color": "#B23A2E",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 6.5] as any,
+          "circle-stroke-color": "#FFFFFF",
+          "circle-stroke-width": 1,
+          "circle-opacity": 0.95,
+        },
+      });
+      map.addLayer({
+        id: "damage-subs",
+        type: "circle",
+        source: "ntdc-subs",
+        layout: { visibility: "none" },
+        filter: ["in", ["get", "name"], ["literal", []]] as any,
+        paint: {
+          "circle-color": "#B23A2E",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 4, 8, 8] as any,
+          "circle-stroke-color": "#FFFFFF",
+          "circle-stroke-width": 1.2,
+          "circle-opacity": 0.95,
+        },
+      });
+      map.addSource("damage-plants-src", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "damage-plants-ring",
+        type: "circle",
+        source: "damage-plants-src",
+        layout: { visibility: "none" },
+        paint: {
+          "circle-color": "#B23A2E",
+          "circle-radius": ["interpolate", ["linear"],
+            ["coalesce", ["get", "capacity_mw"], 0],
+            0, 6, 100, 9, 500, 12, 1500, 15, 3500, 17] as any,
+          "circle-blur": 0.8,
+          "circle-opacity": ["match", ["get", "impact"],
+            "offline", 0.45, 0.28] as any,
+        },
+      });
+      map.addLayer({
+        id: "damage-plants",
+        type: "circle",
+        source: "damage-plants-src",
+        layout: { visibility: "none" },
+        paint: {
+          "circle-color": "#B23A2E",
+          "circle-radius": ["interpolate", ["linear"],
+            ["coalesce", ["get", "capacity_mw"], 0],
+            0, 2.5, 100, 4, 500, 6, 1500, 7.5, 3500, 8.5] as any,
+          "circle-stroke-color": "#FFFFFF",
+          "circle-stroke-width": 1,
+          "circle-opacity": ["match", ["get", "impact"],
+            "offline", 0.95, 0.6] as any,
+        },
+      });
+
       /* ── Invisible hit targets ───────────────────────────────────────────
          The visible dots run 2-9 px, which asks for pixel-perfect aim and only
          really works zoomed in. These transparent circles carry the pointer
@@ -981,6 +1181,8 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           .find((l) => !!map.getLayer(l));
         map.moveLayer("district-risk-fill", above);
         map.moveLayer("district-risk-line", above);
+        map.moveLayer("district-damage-fill", above);
+        map.moveLayer("district-damage-line", above);
       }
 
       const riskPopup = new maplibregl.Popup({
@@ -1014,6 +1216,26 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
           .addTo(map);
       });
       map.on("mouseleave", "district-risk-fill", () => riskPopup.remove());
+
+      // Damage choropleth hover: the district's MW lost in the shown run.
+      map.on("mousemove", "district-damage-fill", (e) => {
+        if (pickPoint(e.point) !== null) { riskPopup.remove(); return; }
+        const f = e.features?.[0];
+        const name = f?.properties?.adm2_name as string | undefined;
+        const mw = name
+          ? damagePropRef.current?.districtLossMw?.[name]
+          : undefined;
+        if (!name || !mw || mw < 0.5) { riskPopup.remove(); return; }
+        provincePopup.remove();
+        riskPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${name}</strong>: ${Math.round(mw).toLocaleString("en-PK")} MW without power` +
+            `<br/><span>Derived allocation for this run.</span>`
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "district-damage-fill", () => riskPopup.remove());
 
       const HIT_RADIUS = 20;
       const hitPaint: any = {
@@ -1108,7 +1330,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
         const riskOn =
           map.getLayer("district-risk-fill") &&
           map.getLayoutProperty("district-risk-fill", "visibility") === "visible";
-        if (riskOn) {
+        if (riskOn || damagePropRef.current) {
           provincePopup.remove();
           return;
         }
@@ -1153,6 +1375,7 @@ export function GridMap({ layers, onSelect, corridors, zones }: Props) {
       });
 
       loadedRef.current = true;
+      applyDamagePaint();
       applyVisibility();
       applyCorridorPaint();
       applyZonePaint();

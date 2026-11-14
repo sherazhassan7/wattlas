@@ -95,6 +95,18 @@ export interface CorridorRow {
   capacity_min: number;
   capacity_max: number;
   utilization:  number;
+  /** share of capacity the 2022 floods remove (0.5 = halved). Estimated. */
+  flood_derated?: number;
+}
+
+/** One plant the 2022 flood extent takes offline or derates. Estimated. */
+export interface FloodPlant {
+  name:        string | null;
+  fuel:        string;
+  capacity_mw: number;
+  lat:         number;
+  lon:         number;
+  impact:      "offline" | "derated_50";
 }
 
 /** Zone balance for the map's province shading - the engine's province rows
@@ -289,6 +301,15 @@ export interface AppliedAction {
   hydro_lost_mw?:   number;
   delta_c?:         number;
   drought_year?:    number;
+  /* FLOOD_2022 supply side (estimated): what the water takes out */
+  supply_cut_mw?:            number;
+  plants_offline?:           number;
+  plants_derated?:           number;
+  plants_affected?:          FloodPlant[];
+  corridor_cuts?:            { corridor: string; factor: number; via: string[] }[];
+  corridor_capacity_cut_mw?: number;
+  stations_flooded_names?:   string[];
+  demand_stations_flooded?:  string[];
 }
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────

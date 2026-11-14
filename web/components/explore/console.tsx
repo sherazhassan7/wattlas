@@ -16,9 +16,13 @@ import {
   ChevronRight,
   Thermometer,
 ThermometerSun, Waves, CloudOff, CloudLightning } from "lucide-react";
-import type { Selection } from "./grid-map";
+import type { DamageOverlay, Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
-import { ScenarioResults, WorstYearCard, describeAction } from "./scenario-results";
+import {
+  ScenarioResults, WorstYearCard, describeAction,
+  hasDamage, useBalanceBase, useFloodCut,
+  districtAlloc, discoUnservedFrom,
+} from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
 import { InfoTip } from "./info-tip";
 import { PageCaveat } from "@/components/page-caveat";
@@ -171,7 +175,7 @@ const SCENARIO_TOOLS = [
     id: "flood",
     short: "2022 floods",
     label: "Repeat the 2022 floods",
-    desc: "Flooded stations lose supply; the water goes on the map.",
+    desc: "Stations, plants and corridors go under; the damage goes on the map.",
     icon: Waves,
     color: "#3E7FA8",
   },
@@ -329,6 +333,59 @@ export function ExploreConsole() {
   const staticZones: ZoneBalance[] | null =
     corridorStatic?.entries?.[corridorScenario]?.baseline?.zones ?? null;
   const zoneData = liveZones ?? staticZones;
+
+  /* Damage overlay for the map. While a flood, drought or heatwave result
+     is showing, the map shows damage, never surplus: districts colour red
+     by MW lost (cut off plus still short, derived allocation) and a flood
+     puts the 2022 water, the flooded stations and the knocked-out plants
+     on the map. Cleared with the result. The worst-case pair maps the
+     August flood moment, with each district's June shortfall kept where
+     it is the worse of the two. */
+  const balanceBase = useBalanceBase();
+  const floodCutByDistrict = useFloodCut();
+  const damageRes: ScenarioResponse | null =
+    result && hasDamage(result.actions)
+      ? result
+      : !result && worstPair
+      ? worstPair.august
+      : null;
+  let damage: DamageOverlay | null = null;
+  if (damageRes) {
+    const fl = (damageRes.actions ?? []).find((a) => a.type === "FLOOD_2022");
+    const loss: Record<string, number> = {};
+    if (balanceBase) {
+      for (const d of districtAlloc(
+        balanceBase, discoUnservedFrom(balanceBase, damageRes.provinces_after)))
+        if (d.mw > 0.5) loss[d.name] = (loss[d.name] ?? 0) + d.mw;
+      if (!result && worstPair) {
+        for (const d of districtAlloc(
+          balanceBase,
+          discoUnservedFrom(balanceBase, worstPair.june.provinces_after)))
+          if (d.mw > 0.5)
+            loss[d.name] = Math.max(loss[d.name] ?? 0, d.mw);
+      }
+    }
+    const floodMw = fl?.exposed_mw ?? 0;
+    if (fl && floodMw > 0 && floodCutByDistrict) {
+      const sum = Object.values(floodCutByDistrict).reduce((a, b) => a + b, 0);
+      for (const [n, mw] of Object.entries(floodCutByDistrict)) {
+        const scaled = sum > 0 ? (mw * floodMw) / sum : mw;
+        if (scaled > 0.5) loss[n] = (loss[n] ?? 0) + scaled;
+      }
+    }
+    damage = {
+      flood: !!fl,
+      districtLossMw: Object.fromEntries(
+        Object.entries(loss).map(([k, v]) => [k, Math.round(v * 10) / 10])),
+      maxLossMw: Math.max(1, ...Object.values(loss)),
+      floodSubs: fl?.stations_flooded_names ?? [],
+      floodDemandStations: fl?.demand_stations_flooded ?? [],
+      outPlants: (fl?.plants_affected ?? []).map((p) => ({
+        name: p.name, fuel: p.fuel, capacity_mw: p.capacity_mw,
+        lat: p.lat, lon: p.lon, impact: p.impact,
+      })),
+    };
+  }
 
   const toggle = (id: string) =>
     setLayers((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -925,6 +982,7 @@ export function ExploreConsole() {
                 onSelect={setSelected}
                 corridors={corridorData}
                 zones={zoneData}
+                damage={damage}
               />
             ) : view === "demand" ? (
               <DemandMap />

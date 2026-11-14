@@ -21,6 +21,7 @@ COPY data/clean/plants_master.csv data/clean/pk_spatial_weights.csv \
      data/clean/plant_efficiencies_sir2025.csv \
      data/clean/climate_tasmax_projections.json \
      data/clean/flood_2022_summary.json \
+     data/clean/flood_supply_impact.json \
      data/clean/drought_reference.json \
      data/clean/
 COPY analysis/psse_corridor_capacity.csv analysis/

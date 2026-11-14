@@ -80,6 +80,23 @@ def load_corridors(cap_csv: Path = CAP_CSV) -> list[dict]:
     return edges
 
 
+def derate_edges(edges: list[dict], factors: dict[str, float]) -> list[dict]:
+    """A copy of the corridor edges with per-corridor capacity factors
+    applied (the flood scenario's 50% cuts). Edges not named keep their
+    measured capacity; derated ones carry a `flood_derated` share so the
+    display can label them. ESTIMATED where applied."""
+    out = []
+    for e in edges:
+        f = float(factors.get(e["id"], 1.0))
+        e2 = dict(e)
+        if f < 0.9999:
+            for k in ("cap", "cap_min", "cap_max"):
+                e2[k] = e2[k] * f
+            e2["flood_derated"] = round(1.0 - f, 3)
+        out.append(e2)
+    return out
+
+
 def allocate(edges: list[dict], injections: dict[str, float]) -> dict[str, float]:
     """Capacity-proportional (Laplacian) routing of zonal net positions.
 
@@ -138,13 +155,16 @@ def corridor_stress_from_balance(balance_df: pd.DataFrame,
     out = []
     for e in edges:
         req = flows[e["id"]]
-        out.append(dict(
+        row = dict(
             corridor=e["id"], kind=e["kind"],
             required_mw=round(req, 1),
             capacity=e["cap"],
             capacity_min=e["cap_min"], capacity_max=e["cap_max"],
             utilization=round(req / e["cap"], 4),
-        ))
+        )
+        if "flood_derated" in e:
+            row["flood_derated"] = e["flood_derated"]
+        out.append(row)
     return out
 
 
@@ -198,6 +218,51 @@ def _connected(edges: list[dict], zones_needed: set[str]) -> bool:
 
 def _cap_of(e: dict, cap_key: str) -> float:
     return float(e["cap"] if cap_key == "cap" else e[cap_key])
+
+
+def max_deliverable_simple(edges: list[dict], surplus: dict[str, float],
+                           sink_caps: dict[str, float],
+                           cap_key: str = "cap") -> float:
+    """_max_deliverable without the networkx dependency: Edmonds-Karp on
+    the same graph (undirected corridors as arcs both ways, parallel
+    corridors summed, super source/sink). The corridor graph has 5 zones
+    and <=8 edges, so BFS augmentation is instant. Deterministic: nodes
+    are visited in sorted order. Used by the engine's flood corridor caps,
+    which run inside the API where networkx is not installed."""
+    arcs: dict[tuple[str, str], float] = {}
+    for e in edges:
+        c = _cap_of(e, cap_key)
+        for u, v in ((e["a"], e["b"]), (e["b"], e["a"])):
+            arcs[(u, v)] = arcs.get((u, v), 0.0) + c
+    for z, s in surplus.items():
+        arcs[("_SRC", z)] = arcs.get(("_SRC", z), 0.0) + float(s)
+    for z, c in sink_caps.items():
+        arcs[(z, "_SNK")] = arcs.get((z, "_SNK"), 0.0) + float(c)
+
+    nodes = sorted({n for uv in arcs for n in uv})
+    res = dict(arcs)
+    flow = 0.0
+    while True:
+        prev: dict[str, str | None] = {"_SRC": None}
+        queue = ["_SRC"]
+        while queue and "_SNK" not in prev:
+            u = queue.pop(0)
+            for v in nodes:
+                if v not in prev and res.get((u, v), 0.0) > 1e-9:
+                    prev[v] = u
+                    queue.append(v)
+        if "_SNK" not in prev:
+            return flow
+        path = []
+        v = "_SNK"
+        while prev[v] is not None:
+            path.append((prev[v], v))
+            v = prev[v]                      # type: ignore[assignment]
+        aug = min(res[(u, w)] for u, w in path)
+        for u, w in path:
+            res[(u, w)] -= aug
+            res[(w, u)] = res.get((w, u), 0.0) + aug
+        flow += aug
 
 
 def _max_deliverable(edges: list[dict], surplus: dict[str, float],

@@ -995,15 +995,39 @@ def _flood_summary() -> Optional[dict]:
     return _flood_cache
 
 
+# Supply-side flood impact, precomputed by data/scripts/flood_supply_impact.py:
+# plants in the water (offline / derated 50%, district-share gated) and the
+# corridors cut to half where a member line terminates at a flooded NTDC
+# station. ESTIMATED throughout - the file carries the full method label.
+_FLOOD_SUPPLY_PATH = "data/clean/flood_supply_impact.json"
+_flood_supply_cache: Optional[dict] = None
+
+
+def _flood_supply() -> Optional[dict]:
+    global _flood_supply_cache
+    if _flood_supply_cache is None:
+        import json as _json
+        from pathlib import Path as _Path
+        for base in (_Path(_FLOOD_SUPPLY_PATH),
+                     _Path(__file__).resolve().parent.parent / _FLOOD_SUPPLY_PATH):
+            if base.exists():
+                _flood_supply_cache = _json.loads(base.read_text())
+                break
+    return _flood_supply_cache
+
+
 def _do_flood_2022(action: dict, w: _Working) -> dict:
-    """Repeat of the 2022 floods: the exposed demand cannot take power.
+    """Repeat of the 2022 floods: demand, generation and corridors all take
+    the hit.
 
     Demand at flooded stations is REMOVED from the balance - these are
     connections under water, not relief - so the headline shortfall can
-    fall while the sentence says what actually happened. Generation and
-    transmission are left standing: 2022's dominant grid damage was on
-    the distribution side (stations and consumers), and no per-plant
-    flood assessment exists here to justify more.
+    fall while the sentence says what actually happened. Supply: plants
+    inside the flood extent go offline and plants within 5 km of its edge
+    are derated 50% (ESTIMATED, district-share gated - see
+    flood_supply_impact.json); corridors with a member line terminating at
+    a flooded NTDC grid station are cut to half capacity (ESTIMATED), which
+    the solver applies as a cap on inter-provincial transfers.
     """
     fs = _flood_summary()
     if fs is None:
@@ -1021,23 +1045,85 @@ def _do_flood_2022(action: dict, w: _Working) -> dict:
         w.dem_share[p] = max(0.0, (w.dem_share[p] * old_nat - flooded_p)) / new_nat
     w.nat_mw = new_nat
 
+    # ── supply: flooded plants off or derated (ESTIMATED) ────────────────
+    sup = _flood_supply()
+    if sup is None:
+        raise ValueError(
+            "flood_supply_impact.json is missing - run "
+            "data/scripts/flood_supply_impact.py first.")
+    gen_cut = 0.0
+    n_off = n_der = 0
+    fleet_mask = (w.plants[SCENARIO_ROW_COL] != True   # noqa: E712
+                  if SCENARIO_ROW_COL in w.plants.columns
+                  else pd.Series(True, index=w.plants.index))
+    plants_affected = []
+    for p in sup["plants"]:
+        if not p.get("name"):
+            continue
+        m = fleet_mask & (w.plants["name"] == p["name"])
+        if not m.any():
+            continue   # already retired in this stack, or renamed upstream
+        factor = 0.0 if p["impact"] == "offline" else 0.5
+        for i in w.plants.index[m]:
+            r = w.plants.loc[i]
+            if pd.notna(r.capacity_mw):
+                gen_cut += (float(r.capacity_mw) * (1.0 - factor)
+                            * row_availability(r, w.scenario))
+        w.plants.loc[m, "capacity_mw"] = (
+            w.plants.loc[m, "capacity_mw"] * factor)
+        if p["impact"] == "offline":
+            n_off += 1
+        else:
+            n_der += 1
+        plants_affected.append({k: p[k] for k in
+                                ("name", "fuel", "capacity_mw", "lat",
+                                 "lon", "impact")})
+
+    # ── corridors through flooded grid stations: half capacity ───────────
+    corridor_cuts = sup.get("corridor_cuts", [])
+    cap_cut = 0.0
+    try:
+        import corridor_stress as _cs
+        for e in _cs.load_corridors():
+            for c in corridor_cuts:
+                if e["id"] == c["corridor"]:
+                    cap_cut += e["cap"] * (1.0 - float(c["factor"]))
+    except Exception:
+        pass   # display total only; the caps themselves never depend on this
+
     n_located = int(fs["located_stations_flooded"]) + int(fs["ntdc_subs_flooded"])
     top = sorted(per_prov, key=per_prov.get, reverse=True)[:2]
     w.warnings.append(
         f"{n_located} stations are at surveyed locations "
         f"({fs['located_stations_flooded_mw']:.0f} MW). The rest is an "
         "estimate based on how much of each district flooded.")
+    w.warnings.append(
+        f"Supply damage is estimated from the flood extent: {n_off} plants "
+        f"in the water go offline, {n_der} near its edge run at half "
+        f"capacity, and {len(corridor_cuts)} corridors through flooded "
+        "grid stations carry half their rating.")
     return dict(
         type="FLOOD_2022", province=None,
         stations_offline=n_located, exposed_mw=round(tot, 1),
         per_province={k: round(v, 1) for k, v in per_prov.items()},
+        supply_cut_mw=round(gen_cut, 1),
+        plants_offline=n_off, plants_derated=n_der,
+        plants_affected=plants_affected,
+        corridor_cuts=corridor_cuts,
+        corridor_capacity_cut_mw=round(cap_cut, 1),
+        stations_flooded_names=sup.get("ntdc_subs_flooded_names", []),
+        demand_stations_flooded=sup.get("demand_stations_flooded_names", []),
         desc=(f"FLOOD_2022: {n_located} stations at surveyed coordinates in "
               f"the 2022 water | demand -{tot:.0f} MW "
-              f"({', '.join(f'{p} {per_prov[p]:.0f}' for p in top)} worst)"),
+              f"({', '.join(f'{p} {per_prov[p]:.0f}' for p in top)} worst) "
+              f"| generation -{gen_cut:.0f} MW ({n_off} plants off, "
+              f"{n_der} at half, estimated) | {len(corridor_cuts)} corridors "
+              f"at half capacity (-{cap_cut:.0f} MVA, estimated)"),
         sentence=(f"repeated the 2022 floods: {n_located} grid stations at "
-                  f"surveyed locations go under water and an estimated "
+                  f"surveyed locations go under water, an estimated "
                   f"{tot:,.0f} MW of demand loses supply, mostly in "
-                  f"{' and '.join(top)}"),
+                  f"{' and '.join(top)}, and flooded plants and corridors "
+                  f"take {gen_cut:,.0f} MW of generation off the grid"),
     )
 
 
@@ -1148,6 +1234,64 @@ def _run_actions(actions: list, w: _Working) -> list:
     return facts
 
 
+def _apply_corridor_caps(df: pd.DataFrame, derate: dict[str, float],
+                         warnings: list) -> pd.DataFrame:
+    """Re-run the transfer step with inter-provincial corridor capacities as
+    hard caps (the flood scenario's halved corridors). ESTIMATED.
+
+    The default pool is unconstrained; here deliverability is max-flow over
+    the corridor graph at the derated capacities (measured PSS/E cut-sets x
+    the estimated flood factor), rationed with the engine's proportional
+    pool rule - the same machinery as the N-1 sweep. Zone allocations are
+    folded back to provinces pro-rata (ICT rides with Punjab). Only the
+    transfer and delivered columns change; local balances stay as solved.
+    """
+    import corridor_stress as _cs
+
+    edges = _cs.derate_edges(_cs.load_corridors(), derate)
+    zone_of = (lambda p: "Punjab" if p == "ICT" else p)
+    prov_bal = {p: float(df.loc[p, "balance_mw"])
+                for p in PROVINCES if p in df.index}
+    zbal: dict[str, float] = {}
+    for p, b in prov_bal.items():
+        zbal[zone_of(p)] = zbal.get(zone_of(p), 0.0) + b
+    surplus = {z: v for z, v in zbal.items() if v > 0}
+    deficit = {z: -v for z, v in zbal.items() if v < 0}
+    pool = min(sum(surplus.values()), sum(deficit.values()))
+    if pool <= 0:
+        return df
+
+    T = min(_cs.max_deliverable_simple(edges, surplus, deficit), pool)
+    d_caps = {z: min(_cs.max_deliverable_simple(edges, surplus,
+                                                {z: deficit[z]}), deficit[z])
+              for z in deficit}
+    imp_alloc = _cs._ration(T, deficit, d_caps)
+    e_caps = {z: min(_cs.max_deliverable_simple(edges, {z: surplus[z]},
+                                                deficit), surplus[z])
+              for z in surplus}
+    exp_alloc = _cs._ration(T, surplus, e_caps)
+
+    for p, b in prov_bal.items():
+        z = zone_of(p)
+        if b < 0 and deficit.get(z, 0) > 0:
+            t = imp_alloc.get(z, 0.0) * (-b) / deficit[z]
+        elif b > 0 and surplus.get(z, 0) > 0:
+            t = -exp_alloc.get(z, 0.0) * b / surplus[z]
+        else:
+            t = 0.0
+        df.loc[p, "transfer_mw"] = round(t, 1)
+        df.loc[p, "delivered_balance_mw"] = round(b + t, 1)
+
+    stranded = pool - T
+    if stranded > 0.5:
+        warnings.append(
+            f"Flooded corridors cannot carry the full transfer: "
+            f"{stranded:,.0f} MW of spare power is stuck behind "
+            f"half-capacity routes, so areas outside the flood zone go "
+            f"short (estimated).")
+    return df
+
+
 def apply_regional_scenarios(
     state: "RegionalState",
     actions: list,
@@ -1199,6 +1343,16 @@ def apply_regional_scenarios(
         nat_mw_override=nat_override,
         dem_share_override=w.dem_share,
     )
+    # Flood corridor cuts cap the transfer pool (estimated). Applies only
+    # when a FLOOD_2022 change named corridors; every other run keeps the
+    # unconstrained pool untouched.
+    corridor_derate: dict[str, float] = {}
+    for f in facts:
+        for c in f.get("corridor_cuts") or []:
+            corridor_derate[c["corridor"]] = min(
+                corridor_derate.get(c["corridor"], 1.0), float(c["factor"]))
+    if corridor_derate:
+        after_df = _apply_corridor_caps(after_df, corridor_derate, w.warnings)
     after_sys = after_df.loc["SYSTEM", "balance_mw"]
     delta_sys = after_sys - before_sys
 

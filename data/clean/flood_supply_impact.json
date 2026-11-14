@@ -1,0 +1,311 @@
+{
+ "label": "ESTIMATED 2022 flood supply impact: plants inside the UNOSAT flood-peak union go offline and plants within 5 km of its edge are derated 50%, counted only in districts UNOSAT's own table shows >=10% flooded (monsoon river and paddy water is not flood damage); corridors are cut to 50% where a member line terminates at a flooded NTDC grid station (name-matched, derived). No per-plant damage assessment exists; this is geometry against the measured extent.",
+ "rule": {
+  "district_share_min": 0.1,
+  "edge_km": 5.0,
+  "derate_factor": 0.5
+ },
+ "plants": [
+  {
+   "name": "Guddu Thermal Power Station",
+   "fuel": "gas",
+   "capacity_mw": 1791.7,
+   "lat": 28.42872,
+   "lon": 69.6978,
+   "district": "Rajanpur",
+   "district_flood_share": 0.163,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.33
+  },
+  {
+   "name": "\u06a9\u0648\u0679 \u0627\u062f\u0648 \u067e\u0627\u0648\u0631 \u067e\u0644\u0627\u0646\u0679",
+   "fuel": "oil;gas",
+   "capacity_mw": 1600.0,
+   "lat": 30.44472,
+   "lon": 70.98199,
+   "district": "Muzaffargarh",
+   "district_flood_share": 0.157,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.57
+  },
+  {
+   "name": "Muzaffargarh Thermal Power Station",
+   "fuel": "oil",
+   "capacity_mw": 1350.0,
+   "lat": 30.10752,
+   "lon": 71.16382,
+   "district": "Muzaffargarh",
+   "district_flood_share": 0.157,
+   "impact": "derated_50",
+   "dist_to_water_km": 1.4
+  },
+  {
+   "name": "Uch Power Plant",
+   "fuel": "gas",
+   "capacity_mw": 990.0,
+   "lat": 28.58285,
+   "lon": 68.17397,
+   "district": "Nasirabad",
+   "district_flood_share": 0.547,
+   "impact": "offline",
+   "dist_to_water_km": 0.0
+  },
+  {
+   "name": "Lalpir & PakGen Power Plant",
+   "fuel": "oil",
+   "capacity_mw": 727.0,
+   "lat": 30.17288,
+   "lon": 70.99382,
+   "district": "Muzaffargarh",
+   "district_flood_share": 0.157,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.22
+  },
+  {
+   "name": "TNB Liberty Daharki Power Plant",
+   "fuel": "gas",
+   "capacity_mw": 235.0,
+   "lat": 28.0323,
+   "lon": 69.63669,
+   "district": "Ghotki",
+   "district_flood_share": 0.303,
+   "impact": "derated_50",
+   "dist_to_water_km": 1.01
+  },
+  {
+   "name": "Engro Powergen Qadirpur Limited",
+   "fuel": "gas",
+   "capacity_mw": 227.0,
+   "lat": 28.02617,
+   "lon": 69.36543,
+   "district": "Ghotki",
+   "district_flood_share": 0.303,
+   "impact": "offline",
+   "dist_to_water_km": 0.0
+  },
+  {
+   "name": "Foundation Power Company",
+   "fuel": "gas",
+   "capacity_mw": 179.0,
+   "lat": 27.98043,
+   "lon": 69.67326,
+   "district": "Ghotki",
+   "district_flood_share": 0.303,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.1
+  },
+  {
+   "name": "Fatima Energy",
+   "fuel": "biomass;coal",
+   "capacity_mw": 120.0,
+   "lat": 30.29531,
+   "lon": 70.96795,
+   "district": "Muzaffargarh",
+   "district_flood_share": 0.157,
+   "impact": "derated_50",
+   "dist_to_water_km": 1.86
+  },
+  {
+   "name": "Zorlu Enerji Pakistan",
+   "fuel": "wind",
+   "capacity_mw": 56.4,
+   "lat": 25.05337,
+   "lon": 67.98547,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "derated_50",
+   "dist_to_water_km": 4.24
+  },
+  {
+   "name": "Foundation Wind Energy 1",
+   "fuel": "wind",
+   "capacity_mw": 50.0,
+   "lat": 24.60566,
+   "lon": 67.40106,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.05
+  },
+  {
+   "name": "Foundation Wind Energy 2",
+   "fuel": "wind",
+   "capacity_mw": 50.0,
+   "lat": 24.57128,
+   "lon": 67.46143,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.08
+  },
+  {
+   "name": "Gharo Solar Power Plant",
+   "fuel": "solar",
+   "capacity_mw": 50.0,
+   "lat": 24.71402,
+   "lon": 67.55849,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.24
+  },
+  {
+   "name": "Helios Power (Pvt.) Limited (Phase 3), Meridian Energy (Pvt.) Ltd (Phase 1), HND Energy (Pvt.) Limited (Phase 2), Scatec Sukkur solar farm",
+   "fuel": "solar",
+   "capacity_mw": 50.0,
+   "lat": 27.40736,
+   "lon": 69.01406,
+   "district": "Sukkur",
+   "district_flood_share": 0.288,
+   "impact": "derated_50",
+   "dist_to_water_km": 0.4
+  },
+  {
+   "name": "Oursun Pakistan",
+   "fuel": "solar",
+   "capacity_mw": 50.0,
+   "lat": 24.71595,
+   "lon": 67.53568,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "offline",
+   "dist_to_water_km": 0.0
+  },
+  {
+   "name": "Zephyr Power",
+   "fuel": "wind",
+   "capacity_mw": 50.0,
+   "lat": 24.69708,
+   "lon": 67.47483,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "offline",
+   "dist_to_water_km": 0.0
+  },
+  {
+   "name": "Hydrochina Dawood Power",
+   "fuel": "wind",
+   "capacity_mw": 49.5,
+   "lat": 24.6707,
+   "lon": 67.48877,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "offline",
+   "dist_to_water_km": 0.0
+  },
+  {
+   "name": "Tenaga Generasi Limited",
+   "fuel": "wind",
+   "capacity_mw": 49.5,
+   "lat": 24.60881,
+   "lon": 67.4295,
+   "district": "Thatta",
+   "district_flood_share": 0.236,
+   "impact": "offline",
+   "dist_to_water_km": 0.0
+  },
+  {
+   "name": "Marala Hydropower Project",
+   "fuel": "hydro",
+   "capacity_mw": 7.0,
+   "lat": 32.66016,
+   "lon": 74.47486,
+   "district": "Sialkot",
+   "district_flood_share": 0.124,
+   "impact": "offline",
+   "dist_to_water_km": 0.0
+  },
+  {
+   "name": "Muzaffargarh solar project I",
+   "fuel": "solar",
+   "capacity_mw": 2.2,
+   "lat": 30.08066,
+   "lon": 71.25293,
+   "district": "Muzaffargarh",
+   "district_flood_share": 0.157,
+   "impact": "derated_50",
+   "dist_to_water_km": 1.26
+  },
+  {
+   "name": "Pakistan Punjab solar project X",
+   "fuel": "solar",
+   "capacity_mw": 1.7,
+   "lat": 32.53387,
+   "lon": 74.5647,
+   "district": "Sialkot",
+   "district_flood_share": 0.124,
+   "impact": "derated_50",
+   "dist_to_water_km": 2.17
+  },
+  {
+   "name": "Muzaffargarh solar project II",
+   "fuel": "solar",
+   "capacity_mw": 1.4,
+   "lat": 30.08236,
+   "lon": 71.17501,
+   "district": "Muzaffargarh",
+   "district_flood_share": 0.157,
+   "impact": "derated_50",
+   "dist_to_water_km": 2.09
+  }
+ ],
+ "plants_offline_nameplate_mw": 1423.0,
+ "plants_derated_nameplate_mw": 6264.4,
+ "corridor_cuts": [
+  {
+   "corridor": "Balochistan<->Sindh",
+   "factor": 0.5,
+   "via": [
+    "220KV UCH1",
+    "220KV UCH2",
+    "500KV GUDDU NEW",
+    "500KV SHIKARPUR"
+   ]
+  },
+  {
+   "corridor": "KPK<->Punjab",
+   "factor": 0.5,
+   "via": [
+    "500KV TARBELA"
+   ]
+  },
+  {
+   "corridor": "Punjab<->Sindh",
+   "factor": 0.5,
+   "via": [
+    "500KV GUDDU NEW"
+   ]
+  }
+ ],
+ "ntdc_subs_flooded_names": [
+  "220KV ALLAI KWAR",
+  "220KV DM JAMALI",
+  "220KV ENGRO ENERGY",
+  "220KV UCH1",
+  "220KV UCH2",
+  "220kV Mirpur Khas Grid Station",
+  "220kV Mohmind Dam",
+  "500KV GUDDU NEW",
+  "500KV MORO",
+  "500KV SHIKARPUR",
+  "500KV TARBELA"
+ ],
+ "demand_stations_flooded_names": [
+  "Bhiria Road",
+  "D.M. Jamali",
+  "Lahore (Skp)",
+  "Matiari (Hvdc)",
+  "Matiari (Ref)",
+  "Mir Pur Khas",
+  "Moro",
+  "Nishat Tarbela",
+  "R.B Tarbela",
+  "Rojhan",
+  "Rojhan Jamali",
+  "Shikarpur",
+  "Shikarpur Old",
+  "Tarbela P/H",
+  "Usta Mohammad",
+  "Usta Mohd"
+ ]
+}

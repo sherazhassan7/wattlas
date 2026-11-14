@@ -89,6 +89,7 @@ REQUIRED_RUNTIME_FILES = [
     "data/clean/plant_efficiencies_sir2025.csv",  # emissions: SIR efficiencies
     "data/clean/climate_tasmax_projections.json", # HEATWAVE 2035/2050 baselines
     "data/clean/flood_2022_summary.json",         # FLOOD_2022
+    "data/clean/flood_supply_impact.json",        # FLOOD_2022 supply side
     "data/clean/drought_reference.json",          # DROUGHT
     # corridors (the heatwave derate scales these rows)
     "analysis/psse_corridor_capacity.csv",
@@ -257,6 +258,21 @@ def _derate_corridors(rows: list, actions: list) -> list:
         r["heat_derated"] = round(1.0 - factor, 3)
         out.append(r)
     return out
+
+
+def _flood_corridors(actions: list) -> list:
+    """The corridor edge list for the AFTER display: flood runs halve the
+    corridors named by the action's cuts (estimated), so the stress rows
+    show the derated capacity and the matching utilisation."""
+    factors: dict[str, float] = {}
+    for f in actions or []:
+        for c in f.get("corridor_cuts") or []:
+            factors[c["corridor"]] = min(
+                factors.get(c["corridor"], 1.0), float(c["factor"]))
+    if not factors:
+        return _corridors
+    from corridor_stress import derate_edges
+    return derate_edges(_corridors, factors)
 
 
 def _validate_scenario(scenario: str) -> None:
@@ -504,7 +520,13 @@ def scenario(request: Request, req: ScenarioRequest):
               # not output attribution - that stays undefined for stacks
               "exposed_mw", "stations_offline", "demand_rise_mw",
               "supply_fall_mw", "hydro_lost_mw", "delta_c",
-              "drought_year")}
+              "drought_year",
+              # FLOOD_2022 supply side (estimated): what the water takes
+              # out, for the card and the map's damage overlay
+              "supply_cut_mw", "plants_offline", "plants_derated",
+              "plants_affected", "corridor_cuts",
+              "corridor_capacity_cut_mw", "stations_flooded_names",
+              "demand_stations_flooded")}
             for f in result.actions
         ],
         "scenario": result.scenario,
@@ -530,7 +552,8 @@ def scenario(request: Request, req: ScenarioRequest):
         "corridors_before": corridor_stress_from_balance(result.before_prov,
                                                          _corridors),
         "corridors_after": _derate_corridors(
-            corridor_stress_from_balance(result.after_prov, _corridors),
+            corridor_stress_from_balance(result.after_prov,
+                                         _flood_corridors(result.actions)),
             result.actions),
         "zones_before": zone_balances(result.before_prov),
         "zones_after": zone_balances(result.after_prov),

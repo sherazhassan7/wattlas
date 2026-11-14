@@ -671,8 +671,10 @@ function FloodForm({
         Sep) back on the grid at the measured August peak, with August
         demand and hydro: 27 stations at surveyed locations go under, and
         the demand they serve, an estimated 2,797 MW, mostly Sindh, loses
-        supply. Turn on the {"\u201c"}2022 flood exposure{"\u201d"} map
-        layer to see the water.
+        supply. Plants in the water go offline or run at half power, and
+        corridors through flooded stations carry half their rating
+        (estimated), so power can also stop moving between regions. The
+        water and the damage go on the map with the result.
       </p>
       <SubmitBtn loading={loading} label="Add 2022 floods to plan" />
     </form>

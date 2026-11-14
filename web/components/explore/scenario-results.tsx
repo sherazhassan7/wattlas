@@ -51,7 +51,7 @@ function shortfallClass(mw: number): string {
    reads red. Green stays reserved for interventions that close a real gap. */
 const DAMAGE_TYPES = new Set(["FLOOD_2022", "DROUGHT", "HEATWAVE"]);
 
-function hasDamage(actions: { type: string }[] | null | undefined): boolean {
+export function hasDamage(actions: { type: string }[] | null | undefined): boolean {
   return (actions ?? []).some((a) => DAMAGE_TYPES.has(a.type));
 }
 
@@ -286,16 +286,35 @@ export function describeAction(desc: string): {
     const n = grab(/FLOOD_2022: (\d+) stations/);
     const mw = grab(/demand -(\d+) MW/);
     const worst = grab(/\(([^)]+) worst\)/);
+    const gen = grab(/generation -(\d+) MW/);
+    const nOff = grab(/\((\d+) plants off/);
+    const nDer = grab(/(\d+) at half, estimated/);
+    const nCor = grab(/(\d+) corridors at half/);
+    const mva = grab(/half capacity \(-(\d+) MVA/);
+    const rows: [string, string][] = [
+      ["Stations in the water", `${n} at surveyed coordinates (UNOSAT 2022 extent)`],
+      ["Demand losing supply", `~${Number(mw).toLocaleString("en-PK")} MW, measured locations plus a district-share estimate for modelled ones`],
+      ["Worst hit", worst ?? "Punjab, Sindh"],
+    ];
+    if (gen)
+      rows.push(["Generation in the water",
+        `~${Number(gen).toLocaleString("en-PK")} MW available (${nOff} plants offline, ${nDer} at half power) - estimated from the flood extent, district-share gated`]);
+    if (nCor)
+      rows.push(["Corridors",
+        `${nCor} at half capacity (−${Number(mva).toLocaleString("en-PK")} MVA) where member lines end at flooded grid stations - estimated; the transfer pool is capped accordingly`]);
+    rows.push(["What falls",
+      "Connected demand, plus generation and corridor capacity. The shortfall can read as improving because disconnected homes stop counting as unserved - that is damage, not relief."]);
     return {
       sentence: `You repeated the 2022 floods: ${n} grid stations go under water and about ${Number(
         mw
-      ).toLocaleString("en-PK")} MW of demand loses supply.`,
-      rows: [
-        ["Stations in the water", `${n} at surveyed coordinates (UNOSAT 2022 extent)`],
-        ["Demand losing supply", `~${Number(mw).toLocaleString("en-PK")} MW, measured locations plus a district-share estimate for modelled ones`],
-        ["Worst hit", worst ?? "Punjab, Sindh"],
-        ["What falls", "Connected demand. The shortfall can read as improving because disconnected homes stop counting as unserved - that is damage, not relief."],
-      ],
+      ).toLocaleString("en-PK")} MW of demand loses supply${
+        gen
+          ? `; flooded plants and lines take ${Number(gen).toLocaleString(
+              "en-PK"
+            )} MW of generation with them`
+          : ""
+      }.`,
+      rows,
     };
   }
   if (desc.startsWith("HEATWAVE")) {
@@ -451,7 +470,8 @@ export function ScenarioResults({
           {result.warnings.length > 0 && (
             <div className="space-y-1.5">
               {result.warnings.map((w, i) =>
-                w.includes("surveyed locations") ? (
+                w.includes("surveyed locations") ||
+                w.includes("Supply damage is estimated") ? (
                   <p key={i} className="text-[11px] leading-snug text-muted">
                     {w}
                   </p>
@@ -712,7 +732,7 @@ function BatteryPanel({ b }: { b: BatteryBlock }) {
    to their base residual deficit (disco_balance.json) -> districts by
    base-year demand share (district_demand.json). Derived. */
 
-interface BalanceBase {
+export interface BalanceBase {
   discos: {
     disco: string;
     zone: string;
@@ -727,7 +747,7 @@ interface BalanceBase {
 
 let baseCache: BalanceBase | null = null;
 
-function useBalanceBase(): BalanceBase | null {
+export function useBalanceBase(): BalanceBase | null {
   const [base, setBase] = useState<BalanceBase | null>(baseCache);
   useEffect(() => {
     if (baseCache) return;
@@ -749,7 +769,7 @@ function useBalanceBase(): BalanceBase | null {
   return base;
 }
 
-function provinceUnserved(rows: ProvinceRow[]): Record<string, number> {
+export function provinceUnserved(rows: ProvinceRow[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rows) {
     if (r.province === "SYSTEM") continue;
@@ -758,11 +778,11 @@ function provinceUnserved(rows: ProvinceRow[]): Record<string, number> {
   return out;
 }
 
-function nationalUnserved(rows: ProvinceRow[]): number {
+export function nationalUnserved(rows: ProvinceRow[]): number {
   return Object.values(provinceUnserved(rows)).reduce((a, b) => a + b, 0);
 }
 
-function discoUnservedFrom(
+export function discoUnservedFrom(
   base: BalanceBase,
   rows: ProvinceRow[]
 ): Record<string, number> {
@@ -783,7 +803,7 @@ function discoUnservedFrom(
   return out;
 }
 
-function districtAlloc(
+export function districtAlloc(
   base: BalanceBase,
   discoU: Record<string, number>
 ): { pcode: string; name: string; disco: string; mw: number }[] {
@@ -844,7 +864,10 @@ function packageActions(batteryMw: number, windMw: number): Action[] {
 }
 
 function withoutPower(res: ScenarioResponse): number {
-  const uA = Math.max(0, -res.system_after_mw);
+  // Per-province unserved after transfers, not the system row: with the
+  // flood's corridor caps a province can be short while the country is
+  // in surplus, and that shortfall is real.
+  const uA = nationalUnserved(res.provinces_after);
   const flood = (res.actions ?? [])
     .filter((a) => a.type === "FLOOD_2022")
     .reduce((s, a) => s + (a.exposed_mw ?? 0), 0);
@@ -855,7 +878,7 @@ let floodCutCache: Record<string, number> | null = null;
 
 /** District name -> MW the 2022 flood extent cuts there (derived allocation,
     from the district climate-risk build). Cached for the session. */
-function useFloodCut(): Record<string, number> | null {
+export function useFloodCut(): Record<string, number> | null {
   const [floodCut, setFloodCut] = useState<Record<string, number> | null>(floodCutCache);
   useEffect(() => {
     if (floodCutCache) return;
@@ -1115,7 +1138,9 @@ export function WorstYearCard({
   const dr = (j.actions ?? []).find((x) => x.type === "DROUGHT");
   const hw = (j.actions ?? []).find((x) => x.type === "HEATWAVE");
   const fl = (a.actions ?? []).find((x) => x.type === "FLOOD_2022");
-  const aShort = Math.max(0, -a.system_after_mw);
+  // per-province unserved: the flood's corridor caps can leave a province
+  // short while the system row still shows a surplus
+  const aShort = nationalUnserved(a.provinces_after);
   const aCut = fl?.exposed_mw ?? 0;
   const aTotal = aShort + aCut;
   const aBaseSurplus = Math.max(0, a.system_before_mw);
@@ -1145,8 +1170,9 @@ export function WorstYearCard({
         <span className="font-semibold">{fmt(jTotal)} MW</span> without
         power at the 11pm peak. In August, floods cut off{" "}
         <span className="font-semibold">{fmt(aCut)} MW</span>
-        {aShort > 0.5 ? ` and leave ${fmt(aShort)} MW more short` : ""} while
-        the monsoon grid otherwise holds.
+        {aShort > 0.5
+          ? ` and leave ${fmt(aShort)} MW more short because plants and grid lines are down.`
+          : "; the monsoon grid absorbs the plant and corridor damage."}
       </p>
 
       {/* June */}
@@ -1232,7 +1258,9 @@ export function WorstYearCard({
           </li>
           {aShort > 0.5 && (
             <li className="flex justify-between">
-              <span className="text-muted">Still short after the floods</span>
+              <span className="text-muted">
+                Short because plants and grid lines are down
+              </span>
               <span className="text-fg">{fmt(aShort)} MW</span>
             </li>
           )}
@@ -1241,6 +1269,16 @@ export function WorstYearCard({
             <span className="text-fg">{fmt(aTotal)} MW</span>
           </li>
         </ul>
+        {(fl?.supply_cut_mw ?? 0) > 0.5 && (
+          <p className="mt-2 text-[11px] leading-snug text-muted">
+            The water also takes out {fmt(fl?.supply_cut_mw)} MW of
+            generation ({fl?.plants_offline} plants offline,{" "}
+            {fl?.plants_derated} at half power) and cuts{" "}
+            {fmt(fl?.corridor_capacity_cut_mw)} MVA of corridor capacity.
+            Estimated from the flood extent.
+            {aShort <= 0.5 && " The monsoon surplus absorbs it at this hour."}
+          </p>
+        )}
         <p className="mt-2 text-[11px] leading-snug text-muted">
           Generation cannot reconnect flooded areas {"\u2013"} no package of
           plants or batteries touches this number. It needs flood-proofed
@@ -1289,10 +1327,13 @@ function isWorstCase(actions: { type: string }[]): boolean {
   return t.has("DROUGHT") && t.has("HEATWAVE") && t.has("FLOOD_2022");
 }
 
-/* Shortfall plus flood-disconnected demand, so "worse" always reads worse. */
+/* Shortfall plus flood-disconnected demand, so "worse" always reads worse.
+   Per-province unserved, not the system row: the flood's corridor caps can
+   leave a province short while the country holds a surplus. */
 function WithoutPowerBlock({ res }: { res: ScenarioResponse }) {
-  const uB = Math.max(0, -res.system_before_mw);
-  const uA = Math.max(0, -res.system_after_mw);
+  const uB = nationalUnserved(res.provinces_before);
+  const uA = nationalUnserved(res.provinces_after);
+  const fl = (res.actions ?? []).find((a) => a.type === "FLOOD_2022");
   const floodCut = (res.actions ?? [])
     .filter((a) => a.type === "FLOOD_2022")
     .reduce((s, a) => s + (a.exposed_mw ?? 0), 0);
@@ -1300,68 +1341,97 @@ function WithoutPowerBlock({ res }: { res: ScenarioResponse }) {
   const worst = isWorstCase(res.actions ?? []);
   const drought = (res.actions ?? []).find((a) => a.type === "DROUGHT");
   const heat = (res.actions ?? []).find((a) => a.type === "HEATWAVE");
-  const stations =
-    (res.actions ?? []).find((a) => a.type === "FLOOD_2022")
-      ?.stations_offline ?? 0;
   const when =
     res.scenario === "peak"
       ? "the 11pm peak"
       : res.scenario === "august_peak"
       ? "the August peak"
       : res.scenario_label;
+  const whenCap = when.charAt(0).toUpperCase() + when.slice(1);
+  const scale = Math.max(total, uB, 1);
   return (
     <div className="rounded-md border border-line bg-panel p-4">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
         Demand without power at {when}
       </p>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-display text-2xl font-extrabold tabular-nums text-fg">
-          <span className="text-muted">{fmt(uB)}</span>
-          <span className="px-1.5 text-base font-normal text-faint"> to </span>
-          <span className={total > uB ? "text-danger" : "text-fg"}>
-            {fmt(total)}
-          </span>
-        </span>
-        <span className="text-sm font-semibold text-muted">MW</span>
         <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
-            total > uB + 0.5
-              ? "bg-danger/10 text-danger"
-              : total < uB - 0.5
-              ? "bg-ok/10 text-ok"
-              : "bg-elevated text-faint"
+          className={`font-display text-2xl font-extrabold tabular-nums ${
+            total > 0.5 ? "text-danger" : "text-fg"
           }`}
         >
-          {total > uB
-            ? `+${fmt(total - uB)} MW`
-            : total < uB
-            ? `\u2212${fmt(uB - total)} MW`
-            : "no change"}
+          {fmt(total)}
         </span>
+        <span className="text-sm font-semibold text-muted">
+          MW without power
+        </span>
+        {uB > 0.5 && total > uB + 0.5 && (
+          <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-bold tabular-nums text-danger">
+            +{fmt(total - uB)} MW
+          </span>
+        )}
       </div>
       <p className="mt-2 text-sm leading-relaxed text-fg">
         {worst
-          ? `In a worst-case climate year, about ${fmt(
-              total
-            )} MW of demand goes without power at ${when}, compared with ${fmt(
-              uB
-            )} MW today.`
-          : `If the 2022 floods hit again, about ${fmt(
-              total
-            )} MW of demand loses power at ${when}. ${stations} grid stations go under water.${
-              uA > 0.5
-                ? ` ${fmt(uA)} MW of that is shortfall left after the floods.`
-                : ""
-            }`}{" "}
-        {worst && (
-          <>
-            Drought takes {fmt(drought?.hydro_lost_mw ?? 0)} MW of hydro, the
-            heatwave adds {fmt(heat?.demand_rise_mw ?? 0)} MW of demand and
-            removes {fmt(heat?.supply_fall_mw ?? 0)} MW of generation, and the
-            floods cut off {fmt(floodCut)} MW of demand.
-          </>
-        )}
+          ? `In a worst-case climate year, about ${fmt(total)} MW of demand ` +
+            `goes without power at ${when}, compared with ${fmt(uB)} MW today. ` +
+            `Drought takes ${fmt(drought?.hydro_lost_mw ?? 0)} MW of hydro, ` +
+            `the heatwave adds ${fmt(heat?.demand_rise_mw ?? 0)} MW of demand ` +
+            `and removes ${fmt(heat?.supply_fall_mw ?? 0)} MW of generation, ` +
+            `and the floods cut off ${fmt(floodCut)} MW of demand.`
+          : uB <= 0.5
+          ? `Normally at ${when}, everyone gets power. After the floods, ` +
+            `about ${fmt(total)} MW of demand loses it: ${fmt(floodCut)} MW ` +
+            `cut off by water` +
+            (uA > 0.5
+              ? `, ${fmt(uA)} MW short because plants and grid lines are down.`
+              : `. The grid absorbs the plant and corridor damage at this hour.`)
+          : `${whenCap} is already ${fmt(uB)} MW short. After the floods, ` +
+            `about ${fmt(total)} MW of demand is without power: ` +
+            `${fmt(floodCut)} MW cut off by water, ${fmt(uA)} MW short ` +
+            `because plants and grid lines are down.`}
       </p>
+      {/* The parts, as one bar: cut off (lighter red) + still short (darker
+          red) = the total without power. Damage is never green. */}
+      {total > 0.5 && (
+        <div className="mt-3">
+          <div className="flex h-4 w-full overflow-hidden rounded bg-line/25">
+            <div
+              className="h-4 bg-danger/45 transition-all duration-500"
+              style={{ width: `${(floodCut / scale) * 100}%` }}
+              title={`${fmt(floodCut)} MW cut off by water`}
+            />
+            <div
+              className="h-4 bg-danger/85 transition-all duration-500"
+              style={{ width: `${(uA / scale) * 100}%` }}
+              title={`${fmt(uA)} MW short`}
+            />
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px]">
+            {floodCut > 0.5 && (
+              <span className="tabular-nums text-danger">
+                <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-danger/45 align-middle" />
+                {fmt(floodCut)} MW cut off by water
+              </span>
+            )}
+            {uA > 0.5 && (
+              <span className="tabular-nums text-danger">
+                <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-danger/85 align-middle" />
+                {fmt(uA)} MW short
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      {fl && (fl.supply_cut_mw ?? 0) > 0.5 && (
+        <p className="mt-2 text-[11px] leading-snug text-muted">
+          The water also takes out {fmt(fl.supply_cut_mw)} MW of generation
+          ({fl.plants_offline} plants offline, {fl.plants_derated} at half
+          power) and cuts {fmt(fl.corridor_capacity_cut_mw)} MVA of corridor
+          capacity, half of {fl.corridor_cuts?.length ?? 0} routes. Estimated
+          from the flood extent.
+        </p>
+      )}
     </div>
   );
 }
@@ -1563,9 +1633,12 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
 
   if (damage) {
     /* Damage runs: both numbers are losses, so both are red. They sum to
-       the DISCO's MW without power. No green anywhere. */
+       the DISCO's MW without power. No green anywhere; companies with no
+       losses are not listed, and a column with nothing in it is dropped
+       rather than shown as a stack of zeros. */
     const scale = Math.max(...rows.map((r) => r.after + r.cut), 1);
-    const showCut = floodMw > 0;
+    const showCut = floodMw > 0 && rows.some((r) => r.cut > 0.5);
+    const showShort = rows.some((r) => r.after > 0.5);
     return (
       <div className="rounded-md border border-line bg-panel p-4">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
@@ -1589,20 +1662,22 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
               </div>
               {showCut && (
                 <span className="w-28 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums text-danger">
-                  {r.cut > 0.5 ? `${fmt(r.cut)} MW cut off` : "·"}
+                  {r.cut > 0.5 ? `${fmt(r.cut)} MW cut off` : ""}
                 </span>
               )}
-              <span
-                className={`w-32 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums ${shortfallClass(r.after)}`}
-              >
-                {fmt(r.after)} MW still short
-              </span>
+              {showShort && (
+                <span className="w-32 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums text-danger">
+                  {r.after > 0.5 ? `${fmt(r.after)} MW still short` : ""}
+                </span>
+              )}
             </div>
           ))}
         </div>
         <p className="mt-2 text-[10px] text-faint">
-          {showCut
+          {showCut && showShort
             ? "MW cut off by floods (lighter red) plus MW still short (darker red) add up to each company's MW without power. Derived allocation."
+            : showCut
+            ? "MW cut off by floods. No company is left short at this hour. Derived allocation."
             : "Red: MW still short. Derived allocation."}
         </p>
       </div>
