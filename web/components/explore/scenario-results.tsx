@@ -44,6 +44,25 @@ function shortfallClass(mw: number): string {
   return mw > 0.5 ? "text-danger" : "text-faint";
 }
 
+/* Damage vs intervention. Floods, drought and heatwaves are damage: nothing
+   they cause is an improvement, so their runs never show green anywhere in
+   this panel. A falling number in a damage run is loss moving around (flooded
+   homes stop counting as unserved), so it reads neutral, and a rising one
+   reads red. Green stays reserved for interventions that close a real gap. */
+const DAMAGE_TYPES = new Set(["FLOOD_2022", "DROUGHT", "HEATWAVE"]);
+
+function hasDamage(actions: { type: string }[] | null | undefined): boolean {
+  return (actions ?? []).some((a) => DAMAGE_TYPES.has(a.type));
+}
+
+/** deltaClass for damage runs: never green. */
+function deltaDamageClass(n: number | null | undefined): string {
+  if (n == null) return "text-muted";
+  if (n < -0.5) return "text-danger font-semibold";
+  if (n > 0.5)  return "text-fg";
+  return "text-faint";
+}
+
 /* The "System balance" KPI strip that used to live here has gone. It showed
    the same result as the headline in the opposite sign convention (−1,673 →
    −1,555, +118) which invited the reader to work out whether two numbers
@@ -59,11 +78,14 @@ const TD = "px-2 py-1.5 text-xs tabular-nums whitespace-nowrap";
 function ProvinceTable({
   before,
   after,
+  damage,
 }: {
   before: ProvinceRow[];
   after:  ProvinceRow[];
+  damage?: boolean;
 }) {
   const beforeMap = Object.fromEntries(before.map((r) => [r.province, r]));
+  const dCls = damage ? deltaDamageClass : deltaClass;
 
   return (
     <div className="overflow-x-auto rounded-md border border-line">
@@ -113,7 +135,7 @@ function ProvinceTable({
                 <td className={TD + " text-right " + balClass(a.balance_mw)}>
                   {fmt(a.balance_mw, { sign: true })}
                 </td>
-                <td className={TD + " text-right " + deltaClass(dLocal)}>
+                <td className={TD + " text-right " + dCls(dLocal)}>
                   {fmt(dLocal, { sign: true })}
                 </td>
                 <td className={TD + " text-right text-muted"}>
@@ -125,7 +147,7 @@ function ProvinceTable({
                 <td className={TD + " text-right " + balClass(a.delivered_balance_mw)}>
                   {fmt(a.delivered_balance_mw, { sign: true })}
                 </td>
-                <td className={TD + " text-right " + deltaClass(dDeliv)}>
+                <td className={TD + " text-right " + dCls(dDeliv)}>
                   {fmt(dDeliv, { sign: true })}
                 </td>
                 <td className="px-2 py-1.5 whitespace-nowrap">
@@ -153,11 +175,14 @@ function ProvinceTable({
 function SimpleProvinceTable({
   before,
   after,
+  damage,
 }: {
   before: ProvinceRow[];
   after:  ProvinceRow[];
+  damage?: boolean;
 }) {
   const beforeMap = Object.fromEntries(before.map((r) => [r.province, r]));
+  const dCls = damage ? deltaDamageClass : deltaClass;
 
   return (
     <div className="overflow-x-auto rounded-md border border-line">
@@ -201,7 +226,7 @@ function SimpleProvinceTable({
                 <td className={TD + " text-right " + balClass(a.delivered_balance_mw)}>
                   {fmt(a.delivered_balance_mw, { sign: true })}
                 </td>
-                <td className={TD + " text-right " + deltaClass(dDeliv)}>
+                <td className={TD + " text-right " + dCls(dDeliv)}>
                   {fmt(dDeliv, { sign: true })}
                 </td>
                 <td className="px-2 py-1.5 whitespace-nowrap">
@@ -362,6 +387,9 @@ export function ScenarioResults({
 }) {
   if (!result && !error) return null;
 
+  const damage = hasDamage(result?.actions);
+  const flood = (result?.actions ?? []).some((a) => a.type === "FLOOD_2022");
+
   return (
     <div className="mt-4 space-y-4">
       {/* Header */}
@@ -404,7 +432,9 @@ export function ScenarioResults({
         <>
           {/* Scenario context */}
           <div className="flex flex-wrap gap-2 text-[11px] text-faint">
-            <span className="pill">{result.scenario}</span>
+            <span className="pill">
+              {result.scenario === "august_peak" ? "August peak" : result.scenario}
+            </span>
             {result.temperature_c != null && (
               <span className="pill">{result.temperature_c}°C</span>
             )}
@@ -416,18 +446,25 @@ export function ScenarioResults({
             )}
           </div>
 
-          {/* Warnings */}
+          {/* Warnings. The flood provenance note is information, not an
+              alert, so it renders as plain text rather than an amber box. */}
           {result.warnings.length > 0 && (
             <div className="space-y-1.5">
-              {result.warnings.map((w, i) => (
-                <div
-                  key={i}
-                  className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2"
-                >
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" strokeWidth={2} />
-                  <p className="text-xs text-warn">{w}</p>
-                </div>
-              ))}
+              {result.warnings.map((w, i) =>
+                w.includes("surveyed locations") ? (
+                  <p key={i} className="text-[11px] leading-snug text-muted">
+                    {w}
+                  </p>
+                ) : (
+                  <div
+                    key={i}
+                    className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2"
+                  >
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" strokeWidth={2} />
+                    <p className="text-xs text-warn">{w}</p>
+                  </div>
+                )
+              )}
             </div>
           )}
 
@@ -472,9 +509,13 @@ export function ScenarioResults({
           {result.emissions && (
             <EmissionsLine
               em={result.emissions}
+              damage={damage}
+              flood={flood}
               when={
                 result.scenario === "peak"
                   ? "at the 11pm peak"
+                  : result.scenario === "august_peak"
+                  ? "at the August peak"
                   : result.scenario === "night_peak"
                   ? "at the winter evening peak"
                   : "in the average hour"
@@ -514,6 +555,7 @@ export function ScenarioResults({
             <SimpleProvinceTable
               before={result.provinces_before}
               after={result.provinces_after}
+              damage={damage}
             />
             <p className="mt-1.5 text-[11px] leading-snug text-faint">
               Spare or short is what a province makes minus what it uses.
@@ -530,6 +572,7 @@ export function ScenarioResults({
                 <ProvinceTable
                   before={result.provinces_before}
                   after={result.provinces_after}
+                  damage={damage}
                 />
               </div>
             </details>
@@ -810,6 +853,28 @@ function withoutPower(res: ScenarioResponse): number {
 
 let floodCutCache: Record<string, number> | null = null;
 
+/** District name -> MW the 2022 flood extent cuts there (derived allocation,
+    from the district climate-risk build). Cached for the session. */
+function useFloodCut(): Record<string, number> | null {
+  const [floodCut, setFloodCut] = useState<Record<string, number> | null>(floodCutCache);
+  useEffect(() => {
+    if (floodCutCache) return;
+    fetch("/data/district_climate_risk.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        floodCutCache = Object.fromEntries(
+          Object.entries(j.districts as Record<string, { flood_cut_mw?: number }>)
+            .map(([n, d]) => [n, d.flood_cut_mw ?? 0])
+            .filter(([, v]) => (v as number) > 0)
+        );
+        setFloodCut(floodCutCache);
+      })
+      .catch(() => {});
+  }, []);
+  return floodCut;
+}
+
 function worstDistricts(
   base: BalanceBase,
   res: ScenarioResponse,
@@ -844,22 +909,7 @@ function PreparedCompare({
   const [prepared, setPrepared] = useState<ScenarioResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const balBase = useBalanceBase();
-  const [floodCut, setFloodCut] = useState<Record<string, number> | null>(floodCutCache);
-  useEffect(() => {
-    if (floodCutCache) return;
-    fetch("/data/district_climate_risk.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!j) return;
-        floodCutCache = Object.fromEntries(
-          Object.entries(j.districts as Record<string, { flood_cut_mw?: number }>)
-            .map(([n, d]) => [n, d.flood_cut_mw ?? 0])
-            .filter(([, v]) => (v as number) > 0)
-        );
-        setFloodCut(floodCutCache);
-      })
-      .catch(() => {});
-  }, []);
+  const floodCut = useFloodCut();
 
   const costBn =
     (batteryMw * BATT_M_PER_MW + windMw * WIND_M_PER_MW) / 1000;
@@ -1171,7 +1221,7 @@ export function WorstYearCard({
               August grid before the floods (measured hour: 01-Aug 00:00,
               monsoon hydro)
             </span>
-            <span className="text-ok">+{fmt(aBaseSurplus)} MW spare</span>
+            <span className="text-fg">+{fmt(aBaseSurplus)} MW spare</span>
           </li>
           <li className="flex justify-between">
             <span className="text-muted">
@@ -1250,8 +1300,15 @@ function WithoutPowerBlock({ res }: { res: ScenarioResponse }) {
   const worst = isWorstCase(res.actions ?? []);
   const drought = (res.actions ?? []).find((a) => a.type === "DROUGHT");
   const heat = (res.actions ?? []).find((a) => a.type === "HEATWAVE");
+  const stations =
+    (res.actions ?? []).find((a) => a.type === "FLOOD_2022")
+      ?.stations_offline ?? 0;
   const when =
-    res.scenario === "peak" ? "the 11pm peak" : res.scenario_label;
+    res.scenario === "peak"
+      ? "the 11pm peak"
+      : res.scenario === "august_peak"
+      ? "the August peak"
+      : res.scenario_label;
   return (
     <div className="rounded-md border border-line bg-panel p-4">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
@@ -1289,11 +1346,13 @@ function WithoutPowerBlock({ res }: { res: ScenarioResponse }) {
             )} MW of demand goes without power at ${when}, compared with ${fmt(
               uB
             )} MW today.`
-          : `With the floods counted honestly, about ${fmt(
+          : `If the 2022 floods hit again, about ${fmt(
               total
-            )} MW of demand goes without power at ${when}: ${fmt(
-              uA
-            )} MW still short plus ${fmt(floodCut)} MW cut off by the water.`}{" "}
+            )} MW of demand loses power at ${when}. ${stations} grid stations go under water.${
+              uA > 0.5
+                ? ` ${fmt(uA)} MW of that is shortfall left after the floods.`
+                : ""
+            }`}{" "}
         {worst && (
           <>
             Drought takes {fmt(drought?.hydro_lost_mw ?? 0)} MW of hydro, the
@@ -1303,18 +1362,26 @@ function WithoutPowerBlock({ res }: { res: ScenarioResponse }) {
           </>
         )}
       </p>
-      <p className="mt-1.5 text-[11px] leading-snug text-muted">
-        Without power = the unserved shortfall plus the demand the floods
-        disconnect. The plain shortfall alone would fall when floods cut
-        people off, which would make the worst case look better than today.
-      </p>
     </div>
   );
 }
 
-function EmissionsLine({ em, when }: { em: EmissionsBlock; when: string }) {
+function EmissionsLine({
+  em,
+  when,
+  damage,
+  flood,
+}: {
+  em: EmissionsBlock;
+  when: string;
+  damage?: boolean;
+  flood?: boolean;
+}) {
   const d = em.delta_t_per_h;
-  const cls = d < -0.5 ? "text-ok" : d > 0.5 ? "text-danger" : "text-muted";
+  /* In damage runs a fall is never good news, so it reads neutral grey;
+     green stays reserved for interventions that cut emissions. */
+  const cls =
+    d < -0.5 ? (damage ? "text-muted" : "text-ok") : d > 0.5 ? "text-danger" : "text-muted";
   const word =
     d < -0.5
       ? `${fmt(Math.abs(d))} tonnes less`
@@ -1327,6 +1394,11 @@ function EmissionsLine({ em, when }: { em: EmissionsBlock; when: string }) {
         Emissions {when}: {fmt(em.before_t_per_h)} {"\u2192"}{" "}
         {fmt(em.after_t_per_h)} tonnes of CO{"\u2082"} per hour.{" "}
         <span className={`font-semibold ${cls}`}>{word}</span>
+        {d < -0.5 && flood && (
+          <span className="text-muted">
+            . Emissions fall only because flooded areas use no power.
+          </span>
+        )}
         {Math.abs(d) <= 0.5 && em.all_running_after && (
           <span className="text-muted">
             {" "}
@@ -1451,7 +1523,31 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
 
 function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
   const base = useBalanceBase();
+  const floodCutByDistrict = useFloodCut();
   if (!base) return null;
+  const damage = hasDamage(res.actions);
+  const floodMw = (res.actions ?? [])
+    .filter((a) => a.type === "FLOOD_2022")
+    .reduce((s, a) => s + (a.exposed_mw ?? 0), 0);
+
+  /* Per-DISCO flood cut: district flood_cut_mw summed by the district's
+     DISCO, scaled so the allocation totals the run's exposed MW. */
+  const cutByDisco: Record<string, number> = {};
+  if (floodMw > 0 && floodCutByDistrict) {
+    const name2disco: Record<string, string> = {};
+    for (const d of Object.values(base.districts))
+      if (d.disco) name2disco[d.name] = d.disco;
+    let sum = 0;
+    for (const [n, mw] of Object.entries(floodCutByDistrict)) {
+      const disco = name2disco[n];
+      if (!disco) continue;
+      cutByDisco[disco] = (cutByDisco[disco] ?? 0) + mw;
+      sum += mw;
+    }
+    if (sum > 0)
+      for (const k of Object.keys(cutByDisco)) cutByDisco[k] *= floodMw / sum;
+  }
+
   const before = discoUnservedFrom(base, res.provinces_before);
   const after = discoUnservedFrom(base, res.provinces_after);
   const rows = base.discos
@@ -1459,10 +1555,60 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
       disco: d.disco,
       before: before[d.disco] ?? 0,
       after: after[d.disco] ?? 0,
+      cut: cutByDisco[d.disco] ?? 0,
     }))
-    .filter((r) => r.before > 0.5 || r.after > 0.5)
-    .sort((a, b) => b.before - a.before);
+    .filter((r) => r.before > 0.5 || r.after > 0.5 || r.cut > 0.5)
+    .sort((a, b) => b.after + b.cut - (a.after + a.cut) || b.before - a.before);
   if (rows.length === 0) return null;
+
+  if (damage) {
+    /* Damage runs: both numbers are losses, so both are red. They sum to
+       the DISCO's MW without power. No green anywhere. */
+    const scale = Math.max(...rows.map((r) => r.after + r.cut), 1);
+    const showCut = floodMw > 0;
+    return (
+      <div className="rounded-md border border-line bg-panel p-4">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+          By distribution company · MW without power
+        </p>
+        <div className="mt-2.5 space-y-2">
+          {rows.map((r) => (
+            <div key={r.disco} className="flex items-center gap-2">
+              <span className="w-14 shrink-0 text-[11px] font-semibold text-fg">
+                {r.disco}
+              </span>
+              <div className="flex h-3.5 flex-1 overflow-hidden rounded bg-line/25">
+                <div
+                  className="h-3.5 bg-danger/40"
+                  style={{ width: `${(r.cut / scale) * 100}%` }}
+                />
+                <div
+                  className="h-3.5 bg-danger/85"
+                  style={{ width: `${(r.after / scale) * 100}%` }}
+                />
+              </div>
+              {showCut && (
+                <span className="w-28 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums text-danger">
+                  {r.cut > 0.5 ? `${fmt(r.cut)} MW cut off` : "·"}
+                </span>
+              )}
+              <span
+                className={`w-32 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums ${shortfallClass(r.after)}`}
+              >
+                {fmt(r.after)} MW still short
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-[10px] text-faint">
+          {showCut
+            ? "MW cut off by floods (lighter red) plus MW still short (darker red) add up to each company's MW without power. Derived allocation."
+            : "Red: MW still short. Derived allocation."}
+        </p>
+      </div>
+    );
+  }
+
   const scale = Math.max(...rows.map((r) => Math.max(r.before, r.after)), 1);
   return (
     <div className="rounded-md border border-line bg-panel p-4">
@@ -1515,7 +1661,12 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
 
 function DistrictImpact({ res }: { res: ScenarioResponse }) {
   const base = useBalanceBase();
+  const floodCutByDistrict = useFloodCut();
   if (!base) return null;
+  const damage = hasDamage(res.actions);
+  const floodMw = (res.actions ?? [])
+    .filter((a) => a.type === "FLOOD_2022")
+    .reduce((s, a) => s + (a.exposed_mw ?? 0), 0);
   const before = districtAlloc(
     base,
     discoUnservedFrom(base, res.provinces_before)
@@ -1538,6 +1689,77 @@ function DistrictImpact({ res }: { res: ScenarioResponse }) {
     .filter((d) => d.after > 0.5)
     .sort((a, b) => b.after - a.after)
     .slice(0, 8);
+
+  if (damage) {
+    /* Damage runs: nobody benefits, so there is no green list. Floods get
+       a red "cut off" list instead; drought and heat show only what is
+       still short. Scaled so the district cuts total the run's exposed MW. */
+    let cutList: { name: string; mw: number }[] = [];
+    if (floodMw > 0 && floodCutByDistrict) {
+      const all = Object.entries(floodCutByDistrict);
+      const sum = all.reduce((s, [, mw]) => s + mw, 0);
+      cutList = all
+        .map(([name, mw]) => ({ name, mw: sum > 0 ? (mw * floodMw) / sum : mw }))
+        .sort((a, b) => b.mw - a.mw)
+        .slice(0, 8);
+    }
+    if (cutList.length === 0 && still.length === 0) return null;
+    return (
+      <div className={`grid gap-3 ${cutList.length ? "sm:grid-cols-2" : ""}`}>
+        {cutList.length > 0 && (
+          <div className="rounded-md border border-line bg-panel p-4">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-danger">
+              Cut off by floods · worst districts
+            </p>
+            <ul className="mt-2 space-y-1">
+              {cutList.map((d, i) => (
+                <li
+                  key={d.name}
+                  className="flex justify-between gap-2 text-[11px] tabular-nums"
+                >
+                  <span className="truncate text-fg">
+                    {i + 1}. {d.name}
+                  </span>
+                  <span className="whitespace-nowrap font-semibold text-danger">
+                    {fmt(d.mw)} MW
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="rounded-md border border-line bg-panel p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-danger">
+            Still in shortfall
+          </p>
+          {still.length ? (
+            <ul className="mt-2 space-y-1">
+              {still.map((d, i) => (
+                <li
+                  key={d.pcode}
+                  className="flex justify-between gap-2 text-[11px] tabular-nums"
+                >
+                  <span className="truncate text-fg">
+                    {i + 1}. {d.name}
+                    <span className="text-faint"> · {d.disco}</span>
+                  </span>
+                  <span className="whitespace-nowrap font-semibold text-danger">
+                    {fmt(d.after)} MW
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-[11px] text-muted">
+              No district is in supply shortfall at this hour. The damage
+              above is disconnection, not generation.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (benefit.length === 0 && still.length === 0) return null;
   return (
     <div className="grid gap-3 sm:grid-cols-2">

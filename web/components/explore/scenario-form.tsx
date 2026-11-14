@@ -660,7 +660,7 @@ function FloodForm({
     e.preventDefault();
     onSubmit({
       action: { type: "FLOOD_2022" },
-      scenario: "peak",
+      scenario: "august_peak",
       temperature_c: null,
     });
   }
@@ -668,10 +668,11 @@ function FloodForm({
     <form onSubmit={handleSubmit} className="mt-3 space-y-3">
       <p className="text-[11px] leading-snug text-muted">
         Puts the 2022 flood-peak water (UNOSAT, late Aug {"\u2013"} early
-        Sep) back on the grid: 27 stations at surveyed locations go under,
-        and the demand they serve {" \u2014 "}an estimated 2,797 MW, mostly
-        Sindh{" \u2014 "}loses supply. Turn on the {"\u201c"}2022 flood
-        exposure{"\u201d"} map layer to see the water.
+        Sep) back on the grid at the measured August peak, with August
+        demand and hydro: 27 stations at surveyed locations go under, and
+        the demand they serve, an estimated 2,797 MW, mostly Sindh, loses
+        supply. Turn on the {"\u201c"}2022 flood exposure{"\u201d"} map
+        layer to see the water.
       </p>
       <SubmitBtn loading={loading} label="Add 2022 floods to plan" />
     </form>
@@ -696,7 +697,7 @@ function DroughtForm({
   return (
     <form onSubmit={handleSubmit} className="mt-3 space-y-3">
       <p className="text-[11px] leading-snug text-muted">
-        Drops every dam to its worst recorded June {"\u2014"} 2022, when
+        Drops every dam to its worst recorded June: 2022, when
         hydro ran at 44% of installed capacity against 65% in June 2025
         (NEPRA generation and capacity figures). About 2,300 MW less at
         the evening peak.
@@ -724,7 +725,7 @@ function WorstCaseForm({
         rather than one impossible season: <strong>June</strong>, when
         drought (hydro at its 2022 low) and a 2050 SSP5-8.5 heatwave hit
         the 11pm peak; and <strong>August</strong>, when 2022-scale floods
-        arrive after the monsoon has refilled the dams {"\u2014"} measured
+        arrive after the monsoon has refilled the dams, with measured
         August demand and August hydro, where the harm is disconnection,
         not shortfall.
       </p>

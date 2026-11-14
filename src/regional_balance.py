@@ -1024,12 +1024,9 @@ def _do_flood_2022(action: dict, w: _Working) -> dict:
     n_located = int(fs["located_stations_flooded"]) + int(fs["ntdc_subs_flooded"])
     top = sorted(per_prov, key=per_prov.get, reverse=True)[:2]
     w.warnings.append(
-        "Flood exposure mixes measured and estimated locations: "
-        f"{fs['located_stations_flooded']} demand stations and "
-        f"{fs['ntdc_subs_flooded']} NTDC grid stations sit in the mapped "
-        f"water at surveyed coordinates ({fs['located_stations_flooded_mw']:.0f} MW), "
-        f"while {fs['modelled_expected_mw']:.0f} MW is an expected value "
-        "over stations whose coordinates are district-modelled.")
+        f"{n_located} stations are at surveyed locations "
+        f"({fs['located_stations_flooded_mw']:.0f} MW). The rest is an "
+        "estimate based on how much of each district flooded.")
     return dict(
         type="FLOOD_2022", province=None,
         stations_offline=n_located, exposed_mw=round(tot, 1),
