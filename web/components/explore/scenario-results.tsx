@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import { featureName } from "@/lib/i18n/feature-names";
 import { X, AlertTriangle, ChevronRight } from "lucide-react";
-import type { Action, BatteryBlock, EmissionsBlock, ScenarioResponse, ProvinceRow } from "@/lib/api";
+import type {
+  Action, BatteryBlock, DiscoLossesFile, EmissionsBlock,
+  LoadSheddingBlock, ScenarioResponse, ProvinceRow,
+} from "@/lib/api";
 import { postScenario } from "@/lib/api";
 
 // ── Number formatting ─────────────────────────────────────────────────────────
@@ -317,6 +320,19 @@ export function describeAction(desc: string): {
       rows,
     };
   }
+  if (desc.startsWith("CUT_LOSSES")) {
+    const who = grab(/CUT_LOSSES: (.+?) to the NEPRA/) ?? "the chosen DISCOs";
+    const mw = grab(/demand -([\d,]+) MW/);
+    const rs = grab(/Rs ([\d,]+) bn\/yr/);
+    return {
+      sentence: `You cut T&D losses to the NEPRA target in ${who}.`,
+      rows: [
+        ["Loss levels", "FY2024-25 actual vs NEPRA allowed losses, per DISCO (NEPRA SIR 2025; the Pakistan Electricity Review 2026 p.31 reprints the table)"],
+        ["Demand effect", `−${mw ?? "?"} MW at the hour: half the excess becomes paid demand (still drawn), half disappears once people pay - estimated split`],
+        ["Yearly saving", `~Rs ${rs ?? "?"} billion: NEPRA's own valuation of units lost beyond target`],
+      ],
+    };
+  }
   if (desc.startsWith("HEATWAVE")) {
     const dt = grab(/\+([\d.]+) degC/);
     const label = grab(/\(([^:]+):/) ?? "today";
@@ -397,12 +413,17 @@ export function ScenarioResults({
   error,
   onClear,
   lastActions,
+  shedMode = "loss_based",
+  onShedMode,
 }: {
   result: ScenarioResponse | null;
   error:  string | null;
   onClear: () => void;
   /** the request actions of the shown run, for the prepared comparison */
   lastActions?: Action[] | null;
+  /** how cuts are shared across DISCOs - lifted so the map follows it */
+  shedMode?: ShedMode;
+  onShedMode?: (m: ShedMode) => void;
 }) {
   if (!result && !error) return null;
 
@@ -543,9 +564,18 @@ export function ScenarioResults({
             />
           )}
 
+          {/* How cuts are shared: hourly load-shedding comparison */}
+          {result.load_shedding && (
+            <LoadSheddingCard
+              ls={result.load_shedding}
+              mode={shedMode}
+              onMode={onShedMode}
+            />
+          )}
+
           {/* DISCO breakdown + district impact (derived allocation) */}
-          <DiscoBreakdown res={result} />
-          <DistrictImpact res={result} />
+          <DiscoBreakdown res={result} mode={shedMode} />
+          <DistrictImpact res={result} mode={shedMode} />
 
           {/* Battery evening-window analysis - ADD_BATTERY only */}
           {(result.batteries?.length
@@ -782,23 +812,113 @@ export function nationalUnserved(rows: ProvinceRow[]): number {
   return Object.values(provinceUnserved(rows)).reduce((a, b) => a + b, 0);
 }
 
+/* ── How cuts are shared ──────────────────────────────────────────────
+   equal        every DISCO sheds the same share of its load (pro rata).
+   loss_based   today's practice: cuts go to DISCOs in proportion to
+                their AT&C losses above the system average (wire losses
+                plus unpaid bills); low-loss DISCOs are touched only
+                after the high-loss group is fully shed. Derived. */
+export type ShedMode = "equal" | "loss_based";
+
+export const SHED_MODES: { id: ShedMode; label: string }[] = [
+  { id: "loss_based", label: "Loss-based (today's practice)" },
+  { id: "equal", label: "Equal hours" },
+];
+
+let lossesCache: DiscoLossesFile | null = null;
+
+/** FY25 DISCO losses (NEPRA SIR 2025 derived file). Cached for the tab. */
+export function useDiscoLosses(): DiscoLossesFile | null {
+  const [losses, setLosses] = useState<DiscoLossesFile | null>(lossesCache);
+  useEffect(() => {
+    if (lossesCache) return;
+    fetch("/data/disco_losses.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j) {
+          lossesCache = j;
+          setLosses(j);
+        }
+      })
+      .catch(() => {});
+  }, []);
+  return losses;
+}
+
+/** Waterfill: split `total` proportional to `weights`, capped per key,
+    like the engine's pool rule. Anything the weighted group cannot take
+    is left to the caller. */
+function rationShare(
+  total: number,
+  weights: Record<string, number>,
+  caps: Record<string, number>
+): Record<string, number> {
+  const alloc: Record<string, number> = {};
+  for (const k in caps) alloc[k] = 0;
+  let active = Object.keys(caps).filter(
+    (k) => (weights[k] ?? 0) > 0 && caps[k] > 1e-9
+  );
+  let rem = total;
+  for (let i = 0; i <= Object.keys(caps).length; i++) {
+    if (rem <= 1e-9 || active.length === 0) break;
+    const wsum = active.reduce((s, k) => s + weights[k], 0);
+    const over = active.filter(
+      (k) => alloc[k] + (rem * weights[k]) / wsum > caps[k] + 1e-9
+    );
+    if (over.length === 0) {
+      for (const k of active) alloc[k] += (rem * weights[k]) / wsum;
+      break;
+    }
+    for (const k of over) {
+      rem -= caps[k] - alloc[k];
+      alloc[k] = caps[k];
+    }
+    active = active.filter((k) => !over.includes(k));
+  }
+  return alloc;
+}
+
+/** Each zone's unserved MW shared across its DISCOs under the chosen
+    rule. Capped at each DISCO's demand; overflow spills pro rata to the
+    DISCOs with headroom left. Derived allocation. */
 export function discoUnservedFrom(
   base: BalanceBase,
-  rows: ProvinceRow[]
+  rows: ProvinceRow[],
+  losses: DiscoLossesFile | null,
+  mode: ShedMode = "loss_based"
 ): Record<string, number> {
   const pu = provinceUnserved(rows);
-  const deficit: Record<string, number> = {};
-  const zoneDef: Record<string, number> = {};
-  for (const d of base.discos) {
-    deficit[d.disco] = Math.max(0, d.demand_2300_mw - d.avail_supply_mw);
-    zoneDef[d.zone] = (zoneDef[d.zone] ?? 0) + deficit[d.disco];
-  }
+  const atc: Record<string, number> = {};
+  for (const d of losses?.discos ?? []) atc[d.disco] = d.atc_pct;
+  const avg = losses?.atc_avg_pct ?? 0;
+  const zones: Record<string, typeof base.discos> = {};
+  for (const d of base.discos) (zones[d.zone] ??= []).push(d);
   const out: Record<string, number> = {};
-  for (const d of base.discos) {
-    out[d.disco] =
-      zoneDef[d.zone] > 0
-        ? ((pu[d.zone] ?? 0) * deficit[d.disco]) / zoneDef[d.zone]
-        : 0;
+  for (const [zone, members] of Object.entries(zones)) {
+    const S = pu[zone] ?? 0;
+    const dem: Record<string, number> = {};
+    for (const m of members) dem[m.disco] = m.demand_2300_mw;
+    let weights: Record<string, number> = { ...dem };
+    if (mode === "loss_based" && losses) {
+      weights = {};
+      for (const m of members)
+        weights[m.disco] =
+          m.demand_2300_mw * Math.max(0, (atc[m.disco] ?? avg) - avg);
+      if (Object.values(weights).every((w) => w <= 0)) weights = { ...dem };
+    }
+    const alloc = rationShare(S, weights, dem);
+    const used = Object.values(alloc).reduce((a, b) => a + b, 0);
+    if (S - used > 1e-6) {
+      const head: Record<string, number> = {};
+      const w2: Record<string, number> = {};
+      for (const m of members) {
+        head[m.disco] = dem[m.disco] - alloc[m.disco];
+        w2[m.disco] = head[m.disco] > 1e-9 ? dem[m.disco] : 0;
+      }
+      const spill = rationShare(S - used, w2, head);
+      for (const k in spill) alloc[k] += spill[k];
+    }
+    Object.assign(out, alloc);
   }
   return out;
 }
@@ -901,9 +1021,11 @@ export function useFloodCut(): Record<string, number> | null {
 function worstDistricts(
   base: BalanceBase,
   res: ScenarioResponse,
-  floodCut: Record<string, number>
+  floodCut: Record<string, number>,
+  losses: DiscoLossesFile | null
 ): { name: string; mw: number }[] {
-  const alloc = districtAlloc(base, discoUnservedFrom(base, res.provinces_after));
+  const alloc = districtAlloc(
+    base, discoUnservedFrom(base, res.provinces_after, losses));
   const byName: Record<string, number> = {};
   for (const d of alloc) byName[d.name] = (byName[d.name] ?? 0) + d.mw;
   const hasFlood = (res.actions ?? []).some((a) => a.type === "FLOOD_2022");
@@ -933,6 +1055,7 @@ function PreparedCompare({
   const [err, setErr] = useState<string | null>(null);
   const balBase = useBalanceBase();
   const floodCut = useFloodCut();
+  const discoLosses = useDiscoLosses();
 
   const costBn =
     (batteryMw * BATT_M_PER_MW + windMw * WIND_M_PER_MW) / 1000;
@@ -1058,7 +1181,7 @@ function PreparedCompare({
                 </p>
                 {balBase && floodCut && (
                   <ul className="mt-1.5 space-y-0.5">
-                    {worstDistricts(balBase, res, floodCut).map((d) => (
+                    {worstDistricts(balBase, res, floodCut, discoLosses).map((d) => (
                       <li
                         key={d.name}
                         className="flex justify-between text-[11px]"
@@ -1496,14 +1619,29 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
      point of the number is that it is the hour the country runs short. */
   const when = res.scenario === "peak" ? "the 11pm peak" : res.scenario_label;
   const cut = Math.abs(delta);
+  const cl = (res.actions ?? []).find((a) => a.type === "CUT_LOSSES");
+  const clWho =
+    cl && (cl.discos?.length ?? 0) >= 8
+      ? "every DISCO"
+      : cl?.discos?.join(", ") ?? "";
+  const clRs = cl?.rs_bn_saved;
   const sentence =
-    uB <= 0.5
-      ? `There is no shortfall to cut at ${when} in this scenario.`
-      : Math.abs(delta) < 0.5
-      ? `At ${when}, this leaves the shortfall unchanged at ${fmt(uB)} MW.`
-      : delta < 0
-      ? `At ${when}, this cuts the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW. ${fmt(cut)} MW less load-shedding, about ${Math.abs(pct).toFixed(0)}% of the gap.`
-      : `At ${when}, this raises the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW. ${fmt(cut)} MW more load-shedding, about ${Math.abs(pct).toFixed(0)}% worse.`;
+    cl && res.actions?.length === 1 && uB > 0.5 && delta < -0.5
+      ? `If ${clWho === "every DISCO" ? "every DISCO" : clWho} hit ` +
+        `${clWho === "every DISCO" || (cl.discos?.length ?? 0) > 1 ? "their loss targets" : "its loss target"}, ` +
+        `the ${res.scenario === "peak" ? "11pm" : ""} shortfall falls from ` +
+        `${fmt(uB)} to ${fmt(uA)} MW and the sector saves about ` +
+        `Rs ${fmt(clRs)} billion a year.`
+      : (uB <= 0.5
+          ? `There is no shortfall to cut at ${when} in this scenario.`
+          : Math.abs(delta) < 0.5
+          ? `At ${when}, this leaves the shortfall unchanged at ${fmt(uB)} MW.`
+          : delta < 0
+          ? `At ${when}, this cuts the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW. ${fmt(cut)} MW less load-shedding, about ${Math.abs(pct).toFixed(0)}% of the gap.`
+          : `At ${when}, this raises the shortfall from ${fmt(uB)} MW to ${fmt(uA)} MW. ${fmt(cut)} MW more load-shedding, about ${Math.abs(pct).toFixed(0)}% worse.`) +
+        (cl && (clRs ?? 0) > 0
+          ? ` The loss cut saves about Rs ${fmt(clRs)} billion a year (NEPRA valuation).`
+          : "");
 
   return (
     <div className="rounded-md border border-line bg-panel p-4">
@@ -1589,11 +1727,97 @@ function HeadlineBlock({ res }: { res: ScenarioResponse }) {
   );
 }
 
+/* ── How cuts are shared: hours of darkness per DISCO ─────────────────── */
+
+function LoadSheddingCard({
+  ls,
+  mode,
+  onMode,
+}: {
+  ls: LoadSheddingBlock;
+  mode: ShedMode;
+  onMode?: (m: ShedMode) => void;
+}) {
+  const m = ls.modes[mode];
+  if (!m) return null;
+  const rows = m.discos.filter((d) => d.hours_per_day > 0.005);
+  const maxH = Math.max(...rows.map((d) => d.hours_per_day), 0.01);
+  const lb = ls.modes.loss_based.unpaid_avoided_rs_mn_day;
+  const eq = ls.modes.equal.unpaid_avoided_rs_mn_day;
+  return (
+    <div className="rounded-md border border-line bg-panel p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
+          How cuts are shared · hours without power per day
+        </p>
+        <div className="flex gap-1">
+          {SHED_MODES.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => onMode?.(s.id)}
+              aria-pressed={mode === s.id}
+              className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+                mode === s.id
+                  ? "border-amber bg-amber/10 font-semibold text-fg"
+                  : "border-line text-muted hover:bg-elevated"
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-2.5 space-y-2">
+        {rows.map((d) => (
+          <div key={d.disco} className="flex items-center gap-2">
+            <span className="w-14 shrink-0 text-[11px] font-semibold text-fg">
+              {d.disco}
+            </span>
+            <div className="h-3.5 flex-1 overflow-hidden rounded bg-line/25">
+              <div
+                className="h-3.5 bg-danger/80"
+                style={{ width: `${(d.hours_per_day / maxH) * 100}%` }}
+              />
+            </div>
+            <span className="w-20 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums text-danger">
+              {d.hours_per_day.toFixed(d.hours_per_day >= 10 ? 1 : 2)} h/day
+            </span>
+            <span className="w-24 shrink-0 whitespace-nowrap text-right text-[11px] tabular-nums text-muted">
+              {fmt(d.unserved_mwh)} MWh
+            </span>
+          </div>
+        ))}
+        {rows.length === 0 && (
+          <p className="text-[11px] text-muted">
+            No company is shed under this rule at this shortfall.
+          </p>
+        )}
+      </div>
+      <p className="mt-2.5 text-[11px] leading-snug text-fg">
+        Loss-based sharing avoids supplying about{" "}
+        <span className="font-semibold tabular-nums">Rs {fmt(lb)} million</span>{" "}
+        a day of electricity that would never be paid for; equal hours avoids
+        Rs {fmt(eq)} million. Difference: about Rs{" "}
+        {fmt(ls.rs_saved_loss_based_vs_equal_mn_day)} million a day.
+      </p>
+      <p className="mt-1.5 text-[10px] leading-snug text-faint">
+        Average hours per day a customer goes without power, from the
+        peak-day hourly simulation. AT&C (wire losses plus unpaid bills,
+        system average {ls.atc_avg_pct.toFixed(1)}%) mixes FY25 T&D losses
+        with FY24 recovery ratios. Money: NEPRA average sale rate Rs{" "}
+        {ls.sale_rate.rs_per_kwh}/kWh (derived from SIR 2025 billing,
+        estimated) times each company&apos;s AT&C share. {ls.improvement_note}
+      </p>
+    </div>
+  );
+}
+
 /* ── DISCO breakdown ─────────────────────────────────────────────────── */
 
-function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
+function DiscoBreakdown({ res, mode }: { res: ScenarioResponse; mode: ShedMode }) {
   const base = useBalanceBase();
   const floodCutByDistrict = useFloodCut();
+  const losses = useDiscoLosses();
   if (!base) return null;
   const damage = hasDamage(res.actions);
   const floodMw = (res.actions ?? [])
@@ -1618,8 +1842,8 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
       for (const k of Object.keys(cutByDisco)) cutByDisco[k] *= floodMw / sum;
   }
 
-  const before = discoUnservedFrom(base, res.provinces_before);
-  const after = discoUnservedFrom(base, res.provinces_after);
+  const before = discoUnservedFrom(base, res.provinces_before, losses, mode);
+  const after = discoUnservedFrom(base, res.provinces_after, losses, mode);
   const rows = base.discos
     .map((d) => ({
       disco: d.disco,
@@ -1734,9 +1958,10 @@ function DiscoBreakdown({ res }: { res: ScenarioResponse }) {
 
 /* ── District impact lists ───────────────────────────────────────────── */
 
-function DistrictImpact({ res }: { res: ScenarioResponse }) {
+function DistrictImpact({ res, mode }: { res: ScenarioResponse; mode: ShedMode }) {
   const base = useBalanceBase();
   const floodCutByDistrict = useFloodCut();
+  const losses = useDiscoLosses();
   if (!base) return null;
   const damage = hasDamage(res.actions);
   const floodMw = (res.actions ?? [])
@@ -1744,12 +1969,12 @@ function DistrictImpact({ res }: { res: ScenarioResponse }) {
     .reduce((s, a) => s + (a.exposed_mw ?? 0), 0);
   const before = districtAlloc(
     base,
-    discoUnservedFrom(base, res.provinces_before)
+    discoUnservedFrom(base, res.provinces_before, losses, mode)
   );
   const afterMap = Object.fromEntries(
-    districtAlloc(base, discoUnservedFrom(base, res.provinces_after)).map(
-      (d) => [d.pcode, d]
-    )
+    districtAlloc(
+      base, discoUnservedFrom(base, res.provinces_after, losses, mode)
+    ).map((d) => [d.pcode, d])
   );
   const joined = before.map((b) => ({
     ...b,

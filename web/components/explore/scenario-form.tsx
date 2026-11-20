@@ -736,7 +736,7 @@ function WorstCaseForm({
   );
 }
 
-export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave" | "flood" | "drought" | "worst";
+export type ToolId = "solar" | "wind" | "retire" | "demand" | "battery" | "heatwave" | "flood" | "drought" | "worst" | "losses";
 
 export function ScenarioForm({
   tool,
@@ -773,6 +773,7 @@ export function ScenarioForm({
         {tool === "flood" && "Repeat the 2022 floods"}
         {tool === "drought" && "Run a drought year"}
         {tool === "worst" && "Run a worst-case climate year"}
+        {tool === "losses" && "Cut losses to NEPRA target"}
       </div>
 
       {(tool === "solar" || tool === "wind") && (
@@ -799,6 +800,124 @@ export function ScenarioForm({
       {tool === "worst" && (
         <WorstCaseForm onRunWorstYear={onRunWorstYear} loading={loading} />
       )}
+      {tool === "losses" && (
+        <CutLossesForm onSubmit={onSubmit} loading={loading} />
+      )}
     </div>
+  );
+}
+
+// ── Cut losses to NEPRA target ───────────────────────────────────────────────
+
+interface LossRowLite {
+  disco: string;
+  excess_pts: number;
+  impact_rs_bn: number | null;
+  in_scenario: boolean;
+}
+
+function CutLossesForm({
+  onSubmit,
+  loading,
+}: {
+  onSubmit: (req: ScenarioRequest) => void;
+  loading: boolean;
+}) {
+  const [rows, setRows] = useState<LossRowLite[] | null>(null);
+  const [all, setAll] = useState(true);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    fetch("/data/disco_losses.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) =>
+        setRows(
+          j
+            ? (j.discos as LossRowLite[])
+                .filter((d) => d.in_scenario)
+                .sort((a, b) => b.excess_pts - a.excess_pts)
+            : []
+        )
+      )
+      .catch(() => setRows([]));
+  }, []);
+
+  function togglePick(name: string) {
+    setAll(false);
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const discos = all ? undefined : Array.from(picked);
+    onSubmit({
+      action: { type: "CUT_LOSSES", ...(discos ? { discos } : {}) },
+      scenario: "peak",
+      temperature_c: null,
+    });
+  }
+
+  const nothing = !all && picked.size === 0;
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      <p className="text-[11px] leading-snug text-muted">
+        Brings T&amp;D losses down to NEPRA&apos;s allowed level in the
+        companies you pick (FY25 actual vs allowed, NEPRA SIR 2025). Half
+        the excess becomes paid demand and half disappears once people
+        pay, so the 11pm peak shrinks by half the excess (estimated
+        split). The yearly saving is NEPRA&apos;s own valuation of the
+        units lost beyond target.
+      </p>
+      <label className="flex cursor-pointer items-center gap-2 text-xs text-fg">
+        <input
+          type="checkbox"
+          checked={all}
+          onChange={() => {
+            setAll((v) => !v);
+            setPicked(new Set());
+          }}
+        />
+        All DISCOs with losses above target
+      </label>
+      {!all && (
+        <div className="grid grid-cols-2 gap-1">
+          {(rows ?? []).map((d) => (
+            <label
+              key={d.disco}
+              className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-[11px] text-fg hover:bg-elevated"
+            >
+              <input
+                type="checkbox"
+                checked={picked.has(d.disco)}
+                onChange={() => togglePick(d.disco)}
+              />
+              {d.disco}
+              <span className="ml-auto tabular-nums text-faint">
+                +{d.excess_pts.toFixed(1)} pts
+              </span>
+            </label>
+          ))}
+          {rows === null && (
+            <p className="col-span-2 text-[11px] text-faint">
+              Loading loss data…
+            </p>
+          )}
+        </div>
+      )}
+      <p className="text-[10px] leading-snug text-faint">
+        TESCO is already below its target and HAZECO has no separate NEPRA
+        figure; neither can be cut here.
+      </p>
+      <SubmitBtn
+        loading={loading}
+        disabled={nothing}
+        label="Add loss cut to plan"
+      />
+    </form>
   );
 }

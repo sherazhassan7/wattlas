@@ -61,6 +61,8 @@ from corridor_stress import (           # noqa: E402
 )
 from battery_scenario import evening_battery_analysis  # noqa: E402
 from emissions import annotate_emissions, dispatch_emissions  # noqa: E402
+from load_shedding import shedding_block  # noqa: E402
+from regional_balance import AVAIL, disco_losses  # noqa: E402
 
 # ── Application state ─────────────────────────────────────────────────────────
 
@@ -70,6 +72,7 @@ _corridors: list = []       # measured cut-set edges, populated at startup
 _siting_df: Optional[pd.DataFrame] = None   # siting grid (api/data), at startup
 _siting_meta: dict = {}
 _siting_top10: dict = {}
+_day_sim: dict = {}        # peak-day hourly simulator (load-shedding block)
 
 SITING_DATA = Path(__file__).resolve().parent / "data"
 SITING_CELL_DEG = 0.1
@@ -91,6 +94,7 @@ REQUIRED_RUNTIME_FILES = [
     "data/clean/flood_2022_summary.json",         # FLOOD_2022
     "data/clean/flood_supply_impact.json",        # FLOOD_2022 supply side
     "data/clean/drought_reference.json",          # DROUGHT
+    "data/clean/disco_losses_fy25.json",          # CUT_LOSSES + shedding
     # corridors (the heatwave derate scales these rows)
     "analysis/psse_corridor_capacity.csv",
     # battery evening analysis
@@ -117,7 +121,8 @@ def _check_runtime_files() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _state, _plants_df, _corridors, _siting_df, _siting_meta, _siting_top10
+    global _state, _plants_df, _corridors, _siting_df, _siting_meta, \
+        _siting_top10, _day_sim
     _check_runtime_files()
     _state = load_regional_state(
         plants_path  = str(ROOT / "data" / "clean" / "plants_master.csv"),
@@ -133,6 +138,8 @@ async def lifespan(app: FastAPI):
     import json as _json
     _siting_meta = _json.loads((SITING_DATA / "siting_grid_meta.json").read_text())
     _siting_top10 = _json.loads((SITING_DATA / "siting_top10.json").read_text())
+    _day_sim = _json.loads(
+        (ROOT / "web" / "public" / "data" / "day_sim.json").read_text())
     yield
 
 
@@ -326,6 +333,8 @@ class ActionBody(BaseModel):
     # ADD_BATTERY (also uses province)
     power_mw: Optional[float] = None
     duration_h: Optional[float] = None
+    # CUT_LOSSES: DISCO names, or omit for all with losses above target
+    discos: Optional[list[str]] = None
 
 
 MAX_ACTIONS = 10
@@ -507,7 +516,23 @@ def scenario(request: Request, req: ScenarioRequest):
         "label": em_after["label"],
     }
 
+    # How the cuts are shared: the hourly load-shedding comparison (equal
+    # vs loss-based on AT&C), computed over the peak-day simulator when
+    # the solved day actually runs short. Derived; None otherwise.
+    ls_block = None
+    try:
+        losses_data = disco_losses()
+        if losses_data is not None:
+            ls_block = shedding_block(
+                _day_sim, losses_data, result.after_prov,
+                result.plants_after, req.scenario,
+                solar_avail_zero=AVAIL[req.scenario].get("solar", 0) == 0)
+    except Exception:
+        logging.getLogger("uvicorn.error").exception(
+            "load-shedding block failed; response continues without it")
+
     return _json_safe({
+        "load_shedding": ls_block,
         "emissions": emissions_block,
         "battery": battery_block,
         "batteries": batteries,
@@ -526,7 +551,9 @@ def scenario(request: Request, req: ScenarioRequest):
               "supply_cut_mw", "plants_offline", "plants_derated",
               "plants_affected", "corridor_cuts",
               "corridor_capacity_cut_mw", "stations_flooded_names",
-              "demand_stations_flooded")}
+              "demand_stations_flooded",
+              # CUT_LOSSES (estimated split; NEPRA valuation)
+              "discos", "per_disco", "demand_cut_mw", "rs_bn_saved")}
             for f in result.actions
         ],
         "scenario": result.scenario,

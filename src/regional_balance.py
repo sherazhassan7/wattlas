@@ -1188,10 +1188,112 @@ def _do_drought(action: dict, w: _Working) -> dict:
     )
 
 
+# DISCO-wise T&D losses vs NEPRA targets (FY2024-25, SIR 2025), built by
+# data/scripts/build_disco_losses.py. Carries each DISCO's peak demand
+# share, excess loss points and NEPRA's rupee valuation of the excess.
+_DISCO_LOSS_PATH = "data/clean/disco_losses_fy25.json"
+_disco_loss_cache: Optional[dict] = None
+
+
+def disco_losses() -> Optional[dict]:
+    global _disco_loss_cache
+    if _disco_loss_cache is None:
+        import json as _json
+        from pathlib import Path as _Path
+        for base in (_Path(_DISCO_LOSS_PATH),
+                     _Path(__file__).resolve().parent.parent / _DISCO_LOSS_PATH):
+            if base.exists():
+                _disco_loss_cache = _json.loads(base.read_text())
+                break
+    return _disco_loss_cache
+
+
+def _do_cut_losses(action: dict, w: _Working) -> dict:
+    """Cut T&D losses to the NEPRA target in the chosen DISCOs.
+
+    The excess share of each DISCO's peak demand is freed; HALF becomes
+    paid demand (still drawn) and HALF disappears (people use less once
+    they pay), so demand falls by half the excess - ESTIMATED split. The
+    yearly saving is NEPRA's own valuation of units lost beyond target
+    (SIR 2025). TESCO is already below target; HAZECO has no separate
+    NEPRA determination - neither can be cut here.
+    """
+    data = disco_losses()
+    if data is None:
+        raise ValueError(
+            "disco_losses_fy25.json is missing - run "
+            "data/scripts/build_disco_losses.py first.")
+    by_name = {d["disco"]: d for d in data["discos"]}
+    eligible = {n: d for n, d in by_name.items() if d["in_scenario"]}
+    sel_raw = action.get("discos")
+    if not sel_raw or sel_raw == "all":
+        sel = sorted(eligible)
+        all_chosen = True
+    else:
+        req = [str(s).strip().upper() for s in sel_raw]
+        unknown = [s for s in req if s not in by_name]
+        if unknown:
+            raise ValueError(
+                f"Unknown DISCO(s): {', '.join(unknown)}. "
+                f"Use: {sorted(by_name)}")
+        skipped = [s for s in req if s not in eligible]
+        if skipped:
+            w.warnings.append(
+                f"{', '.join(skipped)}: already at or below the NEPRA "
+                "loss target, or no separate NEPRA figure (HAZECO); "
+                "nothing to cut there.")
+        sel = sorted(s for s in req if s in eligible)
+        all_chosen = False
+        if not sel:
+            raise ValueError(
+                "None of the chosen DISCOs has losses above its NEPRA "
+                "target.")
+
+    per_prov: dict[str, float] = {}
+    per_disco = []
+    cut_total = 0.0
+    rs_bn = 0.0
+    for name in sel:
+        d = eligible[name]
+        freed = d["peak_demand_mw"] * d["excess_pts"] / 100.0
+        cut = freed * 0.5
+        per_prov[d["zone"]] = per_prov.get(d["zone"], 0.0) + cut
+        cut_total += cut
+        rs_bn += d["impact_rs_bn"] or 0.0
+        per_disco.append(dict(
+            disco=name, cut_mw=round(cut, 1),
+            excess_pts=d["excess_pts"],
+            rs_bn=d["impact_rs_bn"]))
+
+    old_nat = w.nat_mw
+    new_nat = old_nat - cut_total
+    for p in w.dem_share:
+        less = per_prov.get(p, 0.0)
+        w.dem_share[p] = max(0.0, (w.dem_share[p] * old_nat - less)) / new_nat
+    w.nat_mw = new_nat
+
+    who = "every DISCO" if all_chosen else ", ".join(sel)
+    return dict(
+        type="CUT_LOSSES", province=None,
+        discos=sel, per_disco=per_disco,
+        demand_cut_mw=round(cut_total, 1),
+        rs_bn_saved=round(rs_bn, 1),
+        desc=(f"CUT_LOSSES: {who} to the NEPRA loss target | demand "
+              f"-{cut_total:.0f} MW at the hour (half the excess becomes "
+              f"paid demand, half disappears, estimated) | saves "
+              f"~Rs {rs_bn:.0f} bn/yr (NEPRA SIR 2025 valuation)"),
+        sentence=(f"cut T&D losses to the NEPRA target in {who}: peak "
+                  f"demand falls {cut_total:,.0f} MW (half the excess, "
+                  f"estimated) and the sector saves about "
+                  f"Rs {rs_bn:,.0f} billion a year"),
+    )
+
+
 _ACTION_HANDLERS = {
     "HEATWAVE":     _do_heatwave,
     "FLOOD_2022":   _do_flood_2022,
     "DROUGHT":      _do_drought,
+    "CUT_LOSSES":   _do_cut_losses,
     "ADD_PLANT":    _do_add_plant,
     "ADD_BATTERY":  _do_add_battery,
     "RETIRE_PLANT": _do_retire_plant,
@@ -1333,7 +1435,7 @@ def apply_regional_scenarios(
 
     nat_override = (w.nat_mw
                     if any(f["type"] in ("ADD_DEMAND", "HEATWAVE",
-                                         "FLOOD_2022")
+                                         "FLOOD_2022", "CUT_LOSSES")
                            and f.get("demand_rise_mw", 1) != 0
                            for f in facts)
                     else baseline_nat_mw)

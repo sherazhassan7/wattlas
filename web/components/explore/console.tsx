@@ -15,13 +15,13 @@ import {
   Loader2,
   ChevronRight,
   Thermometer,
-ThermometerSun, Waves, CloudOff, CloudLightning } from "lucide-react";
+ThermometerSun, Waves, CloudOff, CloudLightning, Banknote } from "lucide-react";
 import type { DamageOverlay, Selection } from "./grid-map";
 import { ScenarioForm, type ToolId } from "./scenario-form";
 import {
   ScenarioResults, WorstYearCard, describeAction,
-  hasDamage, useBalanceBase, useFloodCut,
-  districtAlloc, discoUnservedFrom,
+  hasDamage, useBalanceBase, useFloodCut, useDiscoLosses,
+  districtAlloc, discoUnservedFrom, type ShedMode,
 } from "./scenario-results";
 import { ScenarioHistory, type HistoryEntry } from "./scenario-history";
 import { InfoTip } from "./info-tip";
@@ -95,6 +95,10 @@ function planSentence(a: Action): string {
       return "Repeat the 2022 floods";
     case "DROUGHT":
       return "Drought year: hydro at the 2022 low";
+    case "CUT_LOSSES":
+      return `Cut losses to NEPRA target (${
+        a.discos?.length ? a.discos.join(", ") : "all DISCOs"
+      })`;
     case "HEATWAVE":
       return `Heatwave: +${a.delta_c}\u00b0C${
         a.year && a.year !== "today"
@@ -115,6 +119,7 @@ const LAYERS = [
   { id: "provinces",   group: "Analysis",    label: "Supply vs demand by province", tip: "Modelled: does each province make enough power for its own demand? Red = short, green = spare.", swatch: "#B23A2E", count: 5,  estimated: true,  advanced: false },
   { id: "climaterisk", group: "Analysis",   label: "Climate risk by district",  tip: "Derived index, equal weights: 2022 flood share + unserved MW at today's peak + extra MW without power in a worst-case climate year.", swatch: "#B23A2E", count: 160, estimated: true, advanced: false },
   { id: "flood2022",   group: "Analysis",    label: "2022 flood exposure",       tip: "The 2022 flood-peak water (UNOSAT VIIRS, late Aug-early Sep 2022, 74,836 km2). 27 grid stations at surveyed locations stood in it.", swatch: "#3E7FA8", count: 27, estimated: false, advanced: false },
+  { id: "discolosses", group: "Analysis",    label: "Losses and theft by DISCO", tip: "FY25 T&D losses vs NEPRA's allowed target, per distribution company (NEPRA SIR 2025). Darker red = more power lost above target. 'Actual minus allowed' is the theft and admin-loss proxy; estimated.", swatch: "#B23A2E", count: 12, estimated: true, advanced: false },
   { id: "corridor",    group: "Analysis",    label: "Congested power routes",    tip: "Where the power that needs to move between regions gets close to what the lines can carry.", swatch: "#2E9E8B", count: 7, estimated: false, advanced: false },
   { id: "ntdc500",     group: "Power lines", label: "Main grid lines",           tip: "500 kV, the highest-voltage national backbone · NTDC", swatch: "#B23A2E", count: 73,    estimated: false, advanced: false },
   { id: "ntdc220",     group: "Power lines", label: "High-voltage lines",        tip: "220 kV · NTDC", swatch: "#C47E25", count: 115,   estimated: false, advanced: false },
@@ -186,6 +191,14 @@ const SCENARIO_TOOLS = [
     desc: "Heat raises demand and derates gas, solar and lines.",
     icon: ThermometerSun,
     color: "#C94F2E",
+  },
+  {
+    id: "losses",
+    short: "Cut losses",
+    label: "Cut losses to NEPRA target",
+    desc: "Bring DISCO losses down to the allowed level and shrink the evening peak.",
+    icon: Banknote,
+    color: "#3F7D5A",
   },
   {
     id: "battery",
@@ -268,7 +281,7 @@ export function ExploreConsole() {
     plants: true, provinces: true, corridor: true, ntdc500: true,
     ntdc220: true, ntdcPlanned: true, subs: true, stations: true,
     "132": true, "66": true, osmhv: true, unknown: true, mv: true,
-    flood2022: false, climaterisk: false,
+    flood2022: false, climaterisk: false, discolosses: false,
   });
 
   // Scenario state
@@ -343,6 +356,11 @@ export function ExploreConsole() {
      it is the worse of the two. */
   const balanceBase = useBalanceBase();
   const floodCutByDistrict = useFloodCut();
+  const discoLosses = useDiscoLosses();
+  /* How cuts are shared across DISCOs: drives the result panel's DISCO
+     and district allocations AND the map's damage districts, so both
+     always tell the same story. */
+  const [shedMode, setShedMode] = useState<ShedMode>("loss_based");
   const damageRes: ScenarioResponse | null =
     result && hasDamage(result.actions)
       ? result
@@ -355,12 +373,15 @@ export function ExploreConsole() {
     const loss: Record<string, number> = {};
     if (balanceBase) {
       for (const d of districtAlloc(
-        balanceBase, discoUnservedFrom(balanceBase, damageRes.provinces_after)))
+        balanceBase,
+        discoUnservedFrom(balanceBase, damageRes.provinces_after,
+                          discoLosses, shedMode)))
         if (d.mw > 0.5) loss[d.name] = (loss[d.name] ?? 0) + d.mw;
       if (!result && worstPair) {
         for (const d of districtAlloc(
           balanceBase,
-          discoUnservedFrom(balanceBase, worstPair.june.provinces_after)))
+          discoUnservedFrom(balanceBase, worstPair.june.provinces_after,
+                            discoLosses, shedMode)))
           if (d.mw > 0.5)
             loss[d.name] = Math.max(loss[d.name] ?? 0, d.mw);
       }
@@ -1068,6 +1089,8 @@ export function ExploreConsole() {
                 error={scenarioError}
                 onClear={clearResults}
                 lastActions={lastRunActions}
+                shedMode={shedMode}
+                onShedMode={setShedMode}
               />
             </div>
           )}

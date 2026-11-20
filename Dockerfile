@@ -23,6 +23,7 @@ COPY data/clean/plants_master.csv data/clean/pk_spatial_weights.csv \
      data/clean/flood_2022_summary.json \
      data/clean/flood_supply_impact.json \
      data/clean/drought_reference.json \
+     data/clean/disco_losses_fy25.json \
      data/clean/
 COPY analysis/psse_corridor_capacity.csv analysis/
 COPY web/public/data/day_sim.json web/public/data/

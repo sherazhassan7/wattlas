@@ -150,6 +150,8 @@ export interface ScenarioResponse {
   /* CO2 at the scenario hour, before and after (derived: merit dispatch
      over the same availability-derated fleet as the balance) */
   emissions?:          EmissionsBlock | null;
+  /* hourly load-shedding comparison when the solved day runs short */
+  load_shedding?:      LoadSheddingBlock | null;
 }
 
 export interface EmissionsBlock {
@@ -238,10 +240,19 @@ export interface DroughtAction {
   type: "DROUGHT";
 }
 
+/** Cut T&D losses to the NEPRA target. Omit `discos` for every DISCO
+    with losses above target. Half the excess becomes paid demand, half
+    disappears (estimated split). */
+export interface CutLossesAction {
+  type: "CUT_LOSSES";
+  discos?: string[];
+}
+
 export type Action =
   | DroughtAction
   | FloodAction
   | HeatwaveAction
+  | CutLossesAction
   | AddPlantAction
   | RetirePlantAction
   | AddDemandAction
@@ -310,6 +321,60 @@ export interface AppliedAction {
   corridor_capacity_cut_mw?: number;
   stations_flooded_names?:   string[];
   demand_stations_flooded?:  string[];
+  /* CUT_LOSSES (estimated split; NEPRA SIR 2025 valuation) */
+  discos?:        string[];
+  per_disco?:     { disco: string; cut_mw: number; excess_pts: number;
+                    rs_bn: number | null }[];
+  demand_cut_mw?: number;
+  rs_bn_saved?:   number;
+}
+
+// ── DISCO losses + load-shedding ─────────────────────────────────────────────
+
+/** One DISCO's FY25 losses (web/public/data/disco_losses.json, derived
+    from NEPRA SIR 2025; AT&C mixes FY25 T&D with FY24 recovery). */
+export interface DiscoLossRow {
+  disco:                 string;
+  zone:                  string;
+  peak_demand_mw:        number;
+  actual_pct:            number;
+  allowed_pct:           number;
+  excess_pts:            number;
+  atc_pct:               number;
+  impact_rs_bn:          number | null;
+  recovery_pct_fy2024:   number | null;
+  recovery_pct_fy2025:   number | null;
+  loss_basis:            string;
+  in_scenario:           boolean;
+}
+
+export interface DiscoLossesFile {
+  label:        string;
+  atc_label:    string;
+  atc_avg_pct:  number;
+  sale_rate:    { rs_per_kwh: number; basis: string };
+  discos:       DiscoLossRow[];
+}
+
+/** How cuts are shared: the hourly load-shedding comparison. Derived. */
+export interface SheddingModeRow {
+  disco:          string;
+  atc_pct:        number;
+  hours_per_day:  number;
+  unserved_mwh:   number;
+}
+
+export interface LoadSheddingBlock {
+  label:        string;
+  atc_avg_pct:  number;
+  sale_rate:    { rs_per_kwh: number; basis: string };
+  modes: Record<"equal" | "loss_based", {
+    discos: SheddingModeRow[];
+    total_unserved_mwh: number;
+    unpaid_avoided_rs_mn_day: number;
+  }>;
+  rs_saved_loss_based_vs_equal_mn_day: number;
+  improvement_note: string;
 }
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────

@@ -372,8 +372,11 @@ export function GridMap({ layers, onSelect, corridors, zones, damage }: Props) {
     // canvas; both fills at once are unreadable, so provinces yield.
     // While a damage result is showing, the damage choropleth owns the
     // district canvas and the risk layer stands down too.
-    set("province-fill", !!cur.provinces && !cur.climaterisk);
-    set("province-outline", !!cur.provinces && !cur.climaterisk);
+    // one district canvas: damage wins, then climate risk, then losses;
+    // the province balance fill yields to all of them
+    const lossesOn = !!cur.discolosses && !cur.climaterisk && !dmg;
+    set("province-fill", !!cur.provinces && !cur.climaterisk && !lossesOn);
+    set("province-outline", !!cur.provinces && !cur.climaterisk && !lossesOn);
     set("ntdc-subs", !!cur.subs);
     // a flood result turns the 2022 water on by itself; clearing the
     // result hands the layer back to the checkbox
@@ -381,6 +384,8 @@ export function GridMap({ layers, onSelect, corridors, zones, damage }: Props) {
     set("flood-2022-line", !!cur.flood2022 || !!dmg?.flood);
     set("district-risk-fill", !!cur.climaterisk && !dmg);
     set("district-risk-line", !!cur.climaterisk && !dmg);
+    set("disco-loss-fill", lossesOn);
+    set("disco-loss-line", lossesOn);
     set("district-damage-fill", !!dmg);
     set("district-damage-line", !!dmg);
     set("damage-subs", !!dmg?.flood);
@@ -679,13 +684,18 @@ export function GridMap({ layers, onSelect, corridors, zones, damage }: Props) {
       const riskDataRef = { current: null as Record<string, {
         flood_share: number; unserved_today_mw: number;
         added_worst_mw: number; rating: string }> | null };
+      // "Losses and theft by DISCO": per-district hover lines, composed
+      // from the published loss file - never hard-coded numbers.
+      const lossHoverRef = { current: null as Record<string, string> | null };
       // district climate-risk choropleth (off by default). Colour by the
       // derived low/medium/high rating; hover card carries the three
       // components in plain words.
       try {
-        const [riskResp, distResp] = await Promise.all([
+        const [riskResp, distResp, lossResp, ddResp] = await Promise.all([
           fetch("/data/district_climate_risk.json"),
           fetch("/data/pk_districts_simplified.geojson"),
+          fetch("/data/disco_losses.json").catch(() => null),
+          fetch("/data/district_demand.json").catch(() => null),
         ]);
         if (riskResp.ok && distResp.ok) {
           const risk = await riskResp.json();
@@ -741,6 +751,70 @@ export function GridMap({ layers, onSelect, corridors, zones, damage }: Props) {
             paint: { "line-color": "#B23A2E", "line-width": 0.5,
                      "line-opacity": 0 },
           });
+
+          // ── Losses and theft by DISCO ────────────────────────────────
+          // Each district wears its DISCO's excess T&D loss above the
+          // NEPRA target, light to dark red (FY25, SIR 2025; estimated
+          // proxy for theft and admin loss). Values and hover words come
+          // from the published data file.
+          if (lossResp?.ok && ddResp?.ok) {
+            const lossJ = await lossResp.json();
+            const ddJ = await ddResp.json();
+            const byDisco: Record<string, any> = {};
+            for (const d of lossJ.discos ?? []) byDisco[d.disco] = d;
+            const name2disco: Record<string, string> = {};
+            for (const d of Object.values(ddJ.districts ?? {}) as any[])
+              if (d?.disco) name2disco[d.name] = d.disco;
+            const fillExpr: any[] = ["match", ["get", "adm2_name"]];
+            const hover: Record<string, string> = {};
+            for (const f of dgj.features) {
+              const name = f.properties.adm2_name as string;
+              const disco = name2disco[name];
+              const L = disco ? byDisco[disco] : null;
+              if (!L) continue;
+              const t = Math.min(1, Math.max(0, L.excess_pts) / 25);
+              fillExpr.push(
+                name,
+                L.excess_pts > 0
+                  ? `rgba(178,58,46,${(0.08 + 0.5 * t).toFixed(3)})`
+                  : "rgba(120,120,120,0.06)"
+              );
+              const rs =
+                L.impact_rs_bn != null && L.excess_pts > 0
+                  ? ` That costs about Rs ${Math.round(L.impact_rs_bn)} billion a year.`
+                  : "";
+              const proxyNote = L.loss_basis?.startsWith("estimated")
+                ? `No separate NEPRA figure for ${disco}; PESCO's level applies (estimated). `
+                : "";
+              const main =
+                L.excess_pts > 0
+                  ? `${disco} loses ${Math.round(L.actual_pct)}% of the power it buys, ` +
+                    `${Math.round(L.excess_pts)} points above NEPRA's target.${rs}`
+                  : `${disco} loses ${Math.round(L.actual_pct)}% of the power it buys, within NEPRA's target.`;
+              hover[name] =
+                `<strong>${disco}</strong> · ${name}<br/>` +
+                `<span>${proxyNote}${main}</span><br/>` +
+                `<span>With unpaid bills counted, ${Math.round(L.atc_pct)}% of its ` +
+                `power is never paid for (AT&C, estimated).</span>`;
+            }
+            fillExpr.push("rgba(0,0,0,0)");
+            lossHoverRef.current = hover;
+            map.addLayer({
+              id: "disco-loss-fill",
+              type: "fill",
+              source: "district-risk",
+              layout: { visibility: "none" },
+              paint: { "fill-color": fillExpr as any },
+            });
+            map.addLayer({
+              id: "disco-loss-line",
+              type: "line",
+              source: "district-risk",
+              layout: { visibility: "none" },
+              paint: { "line-color": "#8A8275", "line-width": 0.4,
+                       "line-opacity": 0.45 },
+            });
+          }
         }
       } catch {
         /* risk layer missing: the toggle shows nothing */
@@ -1183,6 +1257,10 @@ export function GridMap({ layers, onSelect, corridors, zones, damage }: Props) {
         map.moveLayer("district-risk-line", above);
         map.moveLayer("district-damage-fill", above);
         map.moveLayer("district-damage-line", above);
+        if (map.getLayer("disco-loss-fill")) {
+          map.moveLayer("disco-loss-fill", above);
+          map.moveLayer("disco-loss-line", above);
+        }
       }
 
       const riskPopup = new maplibregl.Popup({
@@ -1236,6 +1314,18 @@ export function GridMap({ layers, onSelect, corridors, zones, damage }: Props) {
           .addTo(map);
       });
       map.on("mouseleave", "district-damage-fill", () => riskPopup.remove());
+
+      // Losses-and-theft hover: the DISCO's line, from the data file.
+      map.on("mousemove", "disco-loss-fill", (e) => {
+        if (pickPoint(e.point) !== null) { riskPopup.remove(); return; }
+        const name = e.features?.[0]?.properties?.adm2_name as
+          string | undefined;
+        const html = name ? lossHoverRef.current?.[name] : undefined;
+        if (!html) { riskPopup.remove(); return; }
+        provincePopup.remove();
+        riskPopup.setLngLat(e.lngLat).setHTML(html).addTo(map);
+      });
+      map.on("mouseleave", "disco-loss-fill", () => riskPopup.remove());
 
       const HIT_RADIUS = 20;
       const hitPaint: any = {
